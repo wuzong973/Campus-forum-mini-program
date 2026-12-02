@@ -388,6 +388,8 @@ Page({
         meta: { coverUrl: activity.coverUrl || '', images: Array.isArray(activity.images) ? activity.images : [] },
         detailTitle: activity.detailTitle || '', detailContent: activity.detailContent || '',
         signupTitle: activity.signupTitle || '', signupContent: activity.signupContent || '',
+        // 报名卡图片（群二维码等）：详情页「报名提示」卡片下方的图片，此前后台改不了
+        signupImages: Array.isArray(activity.signupImages) ? activity.signupImages : [],
         status: activity.status ? 1 : 0
       }
     })
@@ -527,12 +529,16 @@ Page({
     this.setData(flat ? { ['form.' + key]: '' } : { ['form.meta.' + key]: '' })
   },
 
-  // 多图上传（社团/群聊/活动 的 meta.images；驾校/推送群 的扁平 form.images）
+  // 多图上传（社团/群聊/活动 的 meta.images；驾校/推送群 的扁平 form.images；
+  // data-field 指定的扁平字段优先，如活动的报名图片 form.signupImages）
   addImages(e) {
     const scope = this.data.scope
     const max = Number(e.currentTarget.dataset.max) || 5
+    const field = e.currentTarget.dataset.field || ''
     const flat = scope === 'drivingSchool' || scope === 'pushGroup' || scope === 'activity'
-    const current = flat ? (this.data.form.images || []) : ((this.data.form.meta && this.data.form.meta.images) || [])
+    const current = field
+      ? (this.data.form[field] || [])
+      : (flat ? (this.data.form.images || []) : ((this.data.form.meta && this.data.form.meta.images) || []))
     const remain = max - current.length
     if (remain <= 0) { wx.showToast({ title: '最多上传 ' + max + ' 张图片', icon: 'none' }); return }
     wx.chooseMedia({
@@ -546,8 +552,9 @@ Page({
           const valid = (urls || []).filter((url) => /^https:\/\//.test(url))
           if (!valid.length) throw new Error('upload failed')
           const next = current.concat(valid).slice(0, max)
-          // 活动表单的图片在 meta.images 下，驾校/推送群在扁平 images 下
-          if (flat) this.setData({ 'form.images': next })
+          // data-field 指定字段（如活动报名图片）；其余活动表单图片在 meta.images 下，驾校/推送群在扁平 images 下
+          if (field) this.setData({ ['form.' + field]: next })
+          else if (flat) this.setData({ 'form.images': next })
           else this.setData({ 'form.meta.images': next })
         }).catch(() => {
           wx.hideLoading()
@@ -559,19 +566,26 @@ Page({
   removeImage(e) {
     const index = Number(e.currentTarget.dataset.index)
     const scope = this.data.scope
+    const field = e.currentTarget.dataset.field || ''
     const flat = scope === 'drivingSchool' || scope === 'pushGroup' || scope === 'activity'
-    const current = flat ? ((this.data.form.images) || []).slice() : (((this.data.form.meta && this.data.form.meta.images) || [])).slice()
+    const current = (field
+      ? (this.data.form[field] || [])
+      : (flat ? ((this.data.form.images) || []) : (((this.data.form.meta && this.data.form.meta.images) || [])))).slice()
     if (index < 0 || index >= current.length) return
     current.splice(index, 1)
-    if (flat) this.setData({ 'form.images': current })
+    if (field) this.setData({ ['form.' + field]: current })
+    else if (flat) this.setData({ 'form.images': current })
     else this.setData({ 'form.meta.images': current })
   },
   previewImage(e) {
     const url = e.currentTarget.dataset.url
     const scope = this.data.scope
+    const field = e.currentTarget.dataset.field || ''
     const flat = scope === 'drivingSchool' || scope === 'pushGroup' || scope === 'activity'
-    const images = (flat ? (this.data.form.images || []) : ((this.data.form.meta && this.data.form.meta.images) || []))
-    if (url) wx.previewImage({ urls: images.length ? images : [url], current: url })
+    const images = field
+      ? (this.data.form[field] || [])
+      : (flat ? (this.data.form.images || []) : ((this.data.form.meta && this.data.form.meta.images) || []))
+    if (url) wx.previewImage({ urls: images.length ? images : [url], current: url, showmenu: true })
   },
 
   // 驾校专用：封面 / 二维码 / 坐标
@@ -683,8 +697,23 @@ Page({
         if (fixed.changed) form.meta.link = fixed.value
       }
       const payload = Object.assign({}, form)
-      if (form.type === 'banner' || form.type === 'notice' || form.type === 'publish_banner') payload.body = JSON.stringify(form.meta || {})
+      // 发布横幅已拆成 publish_banner_post / publish_banner_errand / hall_banner 三个独立 type，
+      // 三者共用同一套 body 字段，按前缀 + hall 白名单一并处理
+      const isBannerContent = String(form.type || '').indexOf('publish_banner') === 0 || form.type === 'hall_banner'
+      if (form.type === 'banner' || form.type === 'notice' || isBannerContent) payload.body = JSON.stringify(form.meta || {})
       if (form.type === 'tag') payload.body = JSON.stringify({ text: String(form.body || ''), bgColor: form.meta.bgColor || '', textColor: form.meta.textColor || '' })
+      // 版本更新说明：body 存 { releasedAt, notes }（notes 每行一条，去掉空行），
+      // 服务端 configController.appVersion 原样下发给用户端更新弹窗
+      if (form.type === 'app_version_notes') {
+        const notes = String((form.meta && form.meta.notesText) || '').split('\n').map((s) => s.trim()).filter(Boolean)
+        if (!String(form.title || '').trim()) return toast('请填写版本号')
+        if (!notes.length) return toast('请至少填写一条更新说明')
+        // 公告配图：与后台表单同口径（https、最多 3 张），随说明一起存进 body JSON
+        const images = (Array.isArray(form.meta && form.meta.images) ? form.meta.images : [])
+          .filter((u) => typeof u === 'string' && /^https:\/\//i.test(u))
+          .slice(0, 3)
+        payload.body = JSON.stringify({ releasedAt: String((form.meta && form.meta.releasedAt) || '').trim(), notes, images })
+      }
       if (form.type === 'banner' && (!String(form.title || '').trim() || !(form.meta && form.meta.image))) return toast('请填写标题并上传轮播图片')
       if (form.type === 'notice' && !String(form.title || '').trim()) return toast('请填写公告文字')
       // 首页轮播的跳转链接：先查格式（#小程序:// 短链、javascript: 等），再查页面是否真的存在。
@@ -828,6 +857,7 @@ Page({
       payload.signupContent = String(form.signupContent || '').trim()
       payload.coverUrl = (form.meta && form.meta.coverUrl) || ''
       payload.images = Array.isArray(form.meta && form.meta.images) ? form.meta.images : []
+      payload.signupImages = Array.isArray(form.signupImages) ? form.signupImages : []
       const capacity = parseInt(form.capacity, 10)
       payload.capacity = Number.isInteger(capacity) && capacity > 0 ? capacity : 0
       await admin.updateActivity(form.id, payload)
@@ -883,6 +913,11 @@ Page({
       // 通知后台列表刷新（后台 onShow 读取后清理）
       const app = getApp()
       if (app && app.globalData) app.globalData.adminEditDone = { scope, ts: Date.now() }
+      // 改了「版本更新说明」→ 清掉端上的版本信息缓存：
+      // 否则回首页时可能还在 15s 缓存窗口内，看不到新内容、以为没生效
+      if (scope === 'content' && this.data.form && this.data.form.type === 'app_version_notes') {
+        try { require('../../../utils/version-update').clearVersionInfoCache() } catch (e) {}
+      }
       this._snapshot = null
       setTimeout(() => wx.navigateBack({ delta: 1 }), 600)
     } catch (e) {

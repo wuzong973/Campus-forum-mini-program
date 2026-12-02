@@ -3,6 +3,7 @@ const request = require('../../utils/request')
 const qr = require('../../utils/qr')
 const { runPullDownRefresh } = require('../../utils/refresh')
 const errandStatus = require('../../utils/errand-status')
+const nav = require('../../utils/nav')
 
 // 订单信息统一使用 YYYY-MM-DD HH:mm:ss 展示（与订单编号的紧凑时间规则一致）
 function toDashText(value) {
@@ -13,11 +14,8 @@ function toDashText(value) {
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds())
 }
 
-// 期望完成时间为手动填写的自由文本：能解析成时间则格式化，否则原样展示
-function toAppointmentText(value) {
-  if (!value) return ''
-  return toDashText(value) || String(value)
-}
+// 期望完成时间独立展示行已删除（2026-11-10）：该信息改由公开描述正文的
+// 「期望完成时间：」快捷标签承载，详情页不再单独解析/展示。
 
 // 订单记录动作 → 展示文案（与后端 errand_order_log.action 对应）
 // 订单流水文案：取消申请已改为「谁申请、对方批」的双向流程，同一个 action 双方都会用到。
@@ -75,6 +73,7 @@ Page({
     reviewing: false,
     showContactSheet: false,
     contactPhoneText: '',
+    contactWechat: '',
     // 进行中的订单（非发单人非接单人）打开时提示「已被接走」并引导返回接单大厅
     showTakenPopup: false,
     takenAcceptorName: '',
@@ -93,7 +92,7 @@ Page({
 
   onLoad(options) {
     if (!auth.requireLogin('查看订单详情需要先登录')) {
-      setTimeout(() => wx.navigateBack(), 300)
+      setTimeout(() => nav.goBack('/pages/errand/index'), 300)
       return
     }
     const app = getApp()
@@ -121,15 +120,37 @@ Page({
   },
 
   goBack() {
-    wx.navigateBack()
+    // 订单详情是群播报短链 / 订阅消息的落地页，可能是冷启动进来的第一页：
+    // 那时页面栈里只有本页，wx.navigateBack 会失败，按钮看起来「点了没反应」
+    // （2026-11-24 录屏反馈）。没有上一页就回接单大厅。
+    nav.goBack('/pages/errand/index')
   },
 
   loadOrder() {
     if (!this.data.id) return
     this.setData({ loading: true })
     request.get('/errand/' + this.data.id, {}, true).then((data) => {
-      this.applyOrder(this.normalizeOrder(data.order), data.cancelRequest || null, !!data.canViewRemark)
+      const order = this.normalizeOrder(data.order)
+      this.applyOrder(order, data.cancelRequest || null, !!data.canViewRemark)
+      this.reconcilePendingPayment(order)
     }).catch(() => this.setData({ loading: false }))
+  },
+
+  // 支付后小程序被杀（没点「返回商家」）时客户端轮询中断，订单会短暂停留在「待支付」。
+  // 发单人打开这类订单时主动问一次服务端支付状态（服务端向微信查单并入账），
+  // 已扣款的单当场变「待接单」—— 与回调、卡单兜底任务形成三重保险
+  reconcilePendingPayment(order) {
+    if (!order || order.role !== 'publisher' || order.status !== 'pending') return
+    if (this._reconciledSuccess === this.data.id) return
+    const payStatus = String(order.paymentStatus || order.payment_status || '').toUpperCase()
+    if (['SUCCESS', 'REFUNDED', 'REFUNDING'].indexOf(payStatus) > -1) return
+    request.get('/errand/' + this.data.id + '/payment-status', {}, true, { silent: true, retries: 0 }).then((state) => {
+      if (state && state.status === 'SUCCESS' && this._reconciledSuccess !== this.data.id) {
+        this._reconciledSuccess = this.data.id
+        wx.showToast({ title: '支付已确认，订单生效', icon: 'success' })
+        this.loadOrder()
+      }
+    }).catch(() => {})
   },
 
   applyOrder(order, cancelRequest, canViewRemark) {
@@ -183,7 +204,9 @@ Page({
       // 隐私信息卡（收件人/电话/楼栋房号等）：接单后仅订单双方可见
       privacyVisible: !!order && canViewRemark !== false &&
         ['accepted', 'finishing', 'disputed', 'finished'].indexOf(status) > -1,
+      privacyHasContent: this.hasPrivacyContent(order),
       contactPhoneText: this.buildContactPhoneText(order),
+      contactWechat: this.buildContactWechat(order),
       showTakenPopup: showTaken,
       takenAcceptorName: (order && order.acceptorName) || '其他同学',
       takenAcceptorAvatar: (order && order.acceptorAvatar) || ''
@@ -220,21 +243,49 @@ Page({
   // 电话联系文案：接单方优先拨"发单方发布订单时填写的手机号"（receiver_phone），
   // 发单人联系接单方时展示接单人注册手机号（服务端 contact_phone）
   buildContactPhoneText(order) {
+    return this.getContactPhone(order) ? '拨打 ' + this.getContactPhone(order) : ''
+  },
+
+  // 联系方式里的电话：只认真正的 11 位大陆手机号。
+  // 历史订单的 receiver_phone 有可能存的是微信号（旧版发布页在没填手机号时会把微信号塞进这个字段，
+  // 详见 server/utils/migrations.js 的 backfillErrandWechatId），拿它去拨号只会打不通。
+  getContactPhone(order) {
     if (!order) return ''
-    const phone = order.role === 'publisher'
+    const raw = order.role === 'publisher'
       ? (order.contactPhone || '')
       : (order.receiverPhone || order.contactPhone || '')
-    return phone ? '拨打 ' + phone : '对方暂未提供电话'
+    return /^1[3-9]\d{9}$/.test(String(raw).trim()) ? String(raw).trim() : ''
+  },
+
+  // 微信号：接单人用发单人发布时留的订单级微信号（wechat_id）；
+  // 发单人联系接单人用接单人的用户级微信号（服务端 detail 下发的 contact_wechat）。
+  // 没值时返回空串，弹窗里就不显示这一行，避免出现点了没反应的入口。
+  buildContactWechat(order) {
+    if (!order) return ''
+    if (order.role === 'publisher') {
+      return String(order.contactWechat || order.contact_wechat || '').trim()
+    }
+    return String(order.wechatId || order.wechat_id || '').trim()
+  },
+
+  // 隐私信息卡有没有内容可展示：全空时按参考版式显示居中的「暂无隐私信息」，
+  // 不留一张只有标题的空卡。
+  // 接单方视角（2026-11-10）：结构化行已删，只看发单人写的原文（privateInfo）与图片
+  hasPrivacyContent(order) {
+    if (!order) return false
+    if (order.role === 'publisher') return !!(order.acceptorName || order.contactPhone || order.acceptedText)
+    return !!(order.privateInfo || (order.privateImages || []).length)
   },
 
   normalizeOrder(order) {
     if (!order) return null
-    const appointmentTime = order.appointmentTime || order.appointment_time || ''
     const createdText = toDashText(order.createdAt || order.created_at)
     const deadlineText = toDashText(order.acceptDeadline || order.accept_deadline)
     const acceptedRaw = order.acceptedAt || order.accepted_at
     const finishedRaw = order.finishedAt || order.finished_at
     const contactPhone = order.contact_phone || ''
+    // 接单人的用户级微信号（服务端只对发单人下发，联系方式弹窗的「微信联系」用）
+    const contactWechat = order.contactWechat || order.contact_wechat || ''
     const finishImages = order.finishImages || order.finish_images || []
     const orderImages = order.images || []
     // 订单编号：按图四版式 “e + 下单时间 + 订单id” 展示
@@ -256,6 +307,8 @@ Page({
       deliveryAddr: order.deliveryAddr || order.delivery_addr || '',
       receiverName: order.receiverName || order.receiver_name || '',
       receiverPhone: order.receiverPhone || order.receiver_phone || '',
+      // 发单人发布时填的微信号（服务端只对订单双方下发）
+      wechatId: order.wechatId || order.wechat_id || '',
       deliveryBuilding: order.deliveryBuilding || order.delivery_building || '',
       deliveryRoom: order.deliveryRoom || order.delivery_room || '',
       // 发布页「隐私信息」（取件码/门牌号等）：仅订单双方可见，服务端对 viewer 剔除
@@ -267,13 +320,13 @@ Page({
       description: order.description || order.desc || '',
       genderRequirement: order.genderRequirement || order.gender_requirement || '',
       pickupTimeType: order.pickupTimeType || order.pickup_time_type || '尽快',
-      appointmentText: toAppointmentText(appointmentTime),
       createdText,
       deadlineText,
       acceptedText: toDashText(acceptedRaw),
       finishedText: toDashText(finishedRaw),
       orderNoText: orderNo,
       contactPhone,
+      contactWechat,
       finishImages: Array.isArray(finishImages) ? finishImages : [],
       orderImages: Array.isArray(orderImages) ? orderImages : [],
       finishDescription: order.finish_description || order.finishDescription || '',
@@ -292,9 +345,15 @@ Page({
     })
   },
 
-  onAccept() {
+  // 接单：大厅与详情页两个入口都必须过学生认证守卫。
+  // 此前详情页没有守卫，未认证用户从详情页点「立即接单」会直接撞到服务端的 403，
+  // 只看到一句错误提示而得不到「去认证」的引导。
+  async onAccept() {
     const order = this.data.order
     if (!order || order.status !== 'pending' || this.data.accepting) return
+    if (!(await auth.requireStudentReady())) return
+    // 联系方式预检：本地两个都空时引导先去资料页填写（服务端 accept 仍会兜底校验）
+    if (!(await auth.requireContactReady())) return
     wx.showModal({
       title: '确认接单',
       content: '接单后请尽快完成订单，30分钟内因自身原因可直接取消接单。',
@@ -427,7 +486,12 @@ Page({
       wx.showToast({ title: '接单后即可与发单人沟通', icon: 'none' })
       return
     }
-    // 弹出联系方式选择：在线联系 / 电话联系
+    // 两种联系方式都拿不到时不开空弹窗，直接说明原因
+    if (!this.buildContactWechat(order) && !this.getContactPhone(order)) {
+      wx.showToast({ title: '对方暂未提供联系方式', icon: 'none' })
+      return
+    }
+    // 弹出联系方式选择：微信联系 / 电话联系
     this.setData({ showContactSheet: true })
   },
 
@@ -435,22 +499,26 @@ Page({
     this.setData({ showContactSheet: false })
   },
 
-  // 在线联系：进入跑腿订单专属聊天（双方真实身份，与私信/匿名聊天完全独立）
-  onOnlineContact() {
+  // 微信联系：复制发单人发布时填写的微信号，由用户自行到微信添加好友。
+  // 站内「在线联系」（errand-chat）已按需求从本弹窗移除，大厅/消息页的入口不受影响。
+  onWechatContact() {
     this.setData({ showContactSheet: false })
-    const order = this.data.order
-    if (order && order.id) wx.navigateTo({ url: '/pages/errand-chat/index?orderId=' + order.id })
+    const wechat = this.data.contactWechat
+    if (!wechat) {
+      wx.showToast({ title: '对方未填写微信号', icon: 'none' })
+      return
+    }
+    wx.setClipboardData({
+      data: wechat,
+      success: () => wx.showToast({ title: '微信号已复制，去微信添加好友', icon: 'none' })
+    })
   },
 
   // 电话联系：调起系统拨号。号码取"发单方发布订单时填写的手机号"；
   // 发单人联系接单方时无发布手机号，使用接单人注册手机号
   onPhoneContact() {
     this.setData({ showContactSheet: false })
-    const order = this.data.order
-    if (!order) return
-    const phone = order.role === 'publisher'
-      ? (order.contactPhone || '')
-      : (order.receiverPhone || order.contactPhone || '')
+    const phone = this.getContactPhone(this.data.order)
     if (!phone) {
       wx.showToast({ title: '对方暂未提供联系电话', icon: 'none' })
       return
@@ -490,20 +558,20 @@ Page({
   previewFinishImage(e) {
     const current = e.currentTarget.dataset.src
     if (!current) return
-    wx.previewImage({ current, urls: this.data.order.finishImages })
+    wx.previewImage({ current, urls: this.data.order.finishImages, showmenu: true })
   },
 
   previewOrderImage(e) {
     const current = e.currentTarget.dataset.src
     if (!current) return
-    wx.previewImage({ current, urls: this.data.order.orderImages || [] })
+    wx.previewImage({ current, urls: this.data.order.orderImages || [], showmenu: true })
   },
 
   // 隐私信息图片预览（取件码截图等，仅接单者可见）
   previewPrivateImage(e) {
     const current = e.currentTarget.dataset.src
     if (!current) return
-    wx.previewImage({ current, urls: this.data.order.privateImages || [] })
+    wx.previewImage({ current, urls: this.data.order.privateImages || [], showmenu: true })
   },
 
   // 长按图片：统一二维码识别菜单（识别 / 预览），完成凭证图与取消凭证图共用
@@ -565,7 +633,7 @@ Page({
     if (!request_ || !current) return
     const urls = Array.isArray(request_.images) ? request_.images : []
     if (!urls.length) return
-    wx.previewImage({ current, urls })
+    wx.previewImage({ current, urls, showmenu: true })
   },
 
   noop() {},
@@ -603,10 +671,6 @@ Page({
   goPublish() {
     if (!auth.requireLogin('发布跑腿需要先登录')) return
     wx.navigateTo({ url: '/pages/errand-publish/index' })
-  },
-
-  goMessages() {
-    wx.navigateTo({ url: '/pages/errand-message/index' })
   },
 
   goHallHome() {

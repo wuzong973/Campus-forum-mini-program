@@ -316,7 +316,24 @@ async function main() {
         },
       }
       if (s.indexOf('utils/request') > -1) return { get: () => Promise.resolve({}) }
-      if (s.indexOf('utils/format') > -1) return { formatRelativeTime: () => '3小时前' }
+      if (s.indexOf('utils/format') > -1) return {
+        formatRelativeTime: () => '3小时前',
+        // 消息详情页 loadPost 会调 splitTradeTitle 做「第一行默认为标题」拆分，
+        // 与 utils/format.js 同规则；沙箱不走真实模块，这里内联同款实现
+        splitTradeTitle: (row) => {
+          const r = row || {}
+          const isTrade = !!r.tradeType || (r.price !== null && r.price !== undefined)
+          if (!isTrade) return { title: String(r.title || ''), content: null }
+          const lines = String(r.content || '').split(/\r?\n/)
+          let start = 0
+          while (start < lines.length && !lines[start].trim()) start++
+          if (start >= lines.length) return { title: String(r.title || ''), content: '' }
+          return {
+            title: lines[start].trim(),
+            content: lines.slice(start + 1).join('\n').replace(/^\s+/, '').trim(),
+          }
+        },
+      }
       if (s.indexOf('utils/qr') > -1) return { recognize: () => undefined }
       if (s.indexOf('utils/avatar') > -1) return require(path.join(ROOT, 'utils', 'avatar.js'))
       return {}
@@ -325,7 +342,7 @@ async function main() {
     getCurrentPages: () => [],
     wx: wxStub,
   }
-  const detailDefinition = loadPage(path.join(ROOT, 'pages', 'message-detail', 'index.js'), detailSandbox)
+  const detailDefinition = loadPage(path.join(ROOT, 'pkg-user', 'pages', 'message-detail', 'index.js'), detailSandbox)
 
   // ===== B1 原帖 404 → 明确不可用 + 不再跳转 =====
   {
@@ -371,7 +388,7 @@ async function main() {
       assert.strictEqual(page.data.postMissing, false, '加载成功时不应标记为不可用')
       page.viewOriginalPost()
       assert.strictEqual(navCalls.length, 1, '正常情况应能进入原帖')
-      assert.strictEqual(navCalls[0], '/pages/post-detail/index?id=34')
+      assert.strictEqual(navCalls[0], '/pkg-post/pages/post-detail/index?id=34')
     }, '正常跳转')
   }
 
@@ -394,8 +411,8 @@ async function main() {
 
   // ===== B5 详情页不得再有「进用户主页」入口（2026-10-06 用户要求只留「查看原帖」）=====
   {
-    const detailJs = fs.readFileSync(path.join(ROOT, 'pages', 'message-detail', 'index.js'), 'utf8')
-    const detailWxml = fs.readFileSync(path.join(ROOT, 'pages', 'message-detail', 'index.wxml'), 'utf8')
+    const detailJs = fs.readFileSync(path.join(ROOT, 'pkg-user', 'pages', 'message-detail', 'index.js'), 'utf8')
+    const detailWxml = fs.readFileSync(path.join(ROOT, 'pkg-user', 'pages', 'message-detail', 'index.wxml'), 'utf8')
     check(() => {
       assert.ok(detailJs.indexOf('/pages/profile/') === -1, '详情页 js 不得再跳用户主页')
       assert.ok(typeof detailDefinition.onActorProfile === 'undefined', 'onActorProfile 处理器应已删除')

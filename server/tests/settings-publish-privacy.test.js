@@ -114,10 +114,10 @@ function loadSettingsPage() {
 function run() {
   // A. 保留开关的消费点存在
   check(() => {
-    const publishJs = read('pages/post-publish/index.js')
+    const publishJs = read('pkg-post/pages/post-publish/index.js')
     assert.ok(publishJs.indexOf('settings.postAnonymous') > -1, '发布页必须消费 postAnonymous（发帖默认匿名）')
     assert.ok(/secondIdentity: true/.test(publishJs), '发布页按偏好置为匿名')
-    const detailJs = read('pages/post-detail/index.js')
+    const detailJs = read('pkg-post/pages/post-detail/index.js')
     assert.ok(detailJs.indexOf("commentAnonymous: !!((wx.getStorageSync('system_settings') || {}).commentAnonymous)") === -1, '设置开关已删，详情页不得再读 system_settings.commentAnonymous')
     assert.ok(detailJs.indexOf('commentAnonymous: false') > -1, '详情页评论默认公开（手动切换能力保留）')
   }, 'A. postAnonymous 消费点存在；commentAnonymous 已从详情页移除')
@@ -178,7 +178,7 @@ function run() {
 
   // F. anonymousMessage 接线：发帖页「允许被匿名私信」在服务端未设置时回退设备级默认
   check(() => {
-    const publishJs = read('pages/post-publish/index.js')
+    const publishJs = read('pkg-post/pages/post-publish/index.js')
     assert.ok(publishJs.indexOf("(wx.getStorageSync('system_settings') || {}).anonymousMessage") > -1, '发帖页读取设置页「默认允许分身私信」')
     assert.ok(publishJs.indexOf('typeof serverValue === \'boolean\' ? serverValue : localDefault') > -1, '服务端显式设置优先，未设置时用本地默认')
   }, 'F. 默认允许分身私信已接线（服务端未设置时的本地默认，不再纯摆设）')

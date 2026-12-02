@@ -381,7 +381,7 @@ Page({
 
   previewPhoto() {
     if (!this.data.form.photoUrl) return
-    wx.previewImage({ urls: [this.data.form.photoUrl] })
+    wx.previewImage({ urls: [this.data.form.photoUrl], showmenu: true })
   },
 
   removePhoto() {

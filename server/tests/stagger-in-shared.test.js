@@ -49,7 +49,7 @@ assert.ok(/prefers-reduced-motion[^{]*\{[^}]*\.anim-stagger\s*\{[^}]*animation:\
 // 铺开每一波时往这里加条目；cap 字段是该页 --i 的封顶上限（应与 wxml 里的 index < N 一致）
 const SURFACES = [
   { file: 'pages/index/index', name: '首页帖子流 + 今日热帖卡' },
-  { file: 'pages/hot-rank/index', name: '热榜帖子榜' },
+  { file: 'pkg-post/pages/hot-rank/index', name: '热榜帖子榜' },
   { file: 'pages/search/index', name: '搜索结果 + 今日热榜' },
   { file: 'pages/errand/index', name: '跑腿接单大厅' },
   { file: 'pages/errand-order/index', name: '我的跑腿订单' },
@@ -66,7 +66,7 @@ const SURFACES = [
   { file: 'pages/my-posts/index', name: '我的帖子四个子列表' },
   { file: 'pages/my-interactions/index', name: '我的互动记录' },
   { file: 'pages/profile/index', name: '个人主页帖子' },
-  { file: 'pages/post-detail/index', name: '帖子详情评论区' },
+  { file: 'pkg-post/pages/post-detail/index', name: '帖子详情评论区' },
   { file: 'pkg-feature/pages/review/list', name: '评价广场' },
   { file: 'pkg-feature/pages/review/target', name: '评价详情评论' },
   { file: 'pkg-feature/pages/announcements/index', name: '更新公告' },

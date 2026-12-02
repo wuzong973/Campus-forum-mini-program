@@ -1,0 +1,27 @@
+<!-- 兑换头衔弹窗（2026-11-25 按参考图二复刻）：居中卡片 + 输入框 + 提示条 + 取消/兑换 -->
+<view class="redeem-mask" wx:if="{{visible}}" style="padding-bottom: {{kbHeight}}px;" catchtap="close">
+  <view class="redeem-dialog" catchtap="noop">
+    <text class="redeem-title">兑换头衔</text>
+    <!-- adjust-position=false + 自身监听键盘高度：默认 true 会把整页 WebView 上推，顶部导航跟着飞出屏幕 -->
+    <input
+      class="redeem-input"
+      value="{{code}}"
+      placeholder="请输入兑换码"
+      placeholder-class="redeem-input-ph"
+      maxlength="32"
+      confirm-type="done"
+      adjust-position="{{false}}"
+      bindinput="onInput"
+      bindconfirm="onSubmit"
+      bindkeyboardheightchange="onKeyboardHeight"
+    />
+    <view class="redeem-hint">
+      <view class="redeem-hint-icon"></view>
+      <text class="redeem-hint-text">不定期掉落兑换码，例如过愚人节等，输入可以兑换一些限定头衔</text>
+    </view>
+    <view class="redeem-actions">
+      <view class="redeem-btn cancel spring-btn" hover-class="press-spring" hover-stay-time="80" bindtap="close">取消</view>
+      <view class="redeem-btn confirm spring-btn {{submitting ? 'disabled' : ''}}" hover-class="press-spring" hover-stay-time="80" bindtap="onSubmit">{{submitting ? '兑换中…' : '兑换'}}</view>
+    </view>
+  </view>
+</view>

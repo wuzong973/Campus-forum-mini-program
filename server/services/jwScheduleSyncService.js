@@ -952,6 +952,14 @@ async function removeJwCredential(userId) {
   } catch (e) {}
 }
 
+// 只做「学生认证」：验证教务账号 + 落凭证，不拉课表（课表同步仍走 /schedule/sync）。
+// 学生认证页的「立即验证」用它 —— 走 sync 的话要等 1-2 分钟课表抓取，认证体验会很差。
+async function verifyAndSaveJwCredential({ userId, username, password }) {
+  await verifyJwAccount({ userId, username, password });
+  await saveJwCredential(userId, username, password);
+  return true;
+}
+
 async function getStoredJwCredential(userId) {
   try {
     const [rows] = await pool.query(
@@ -1208,5 +1216,6 @@ module.exports = {
   submitScheduleCaptcha,
   refreshCaptchaChallenge,
   verifyJwAccount,
+  verifyAndSaveJwCredential,
   getJwBinding,
 };

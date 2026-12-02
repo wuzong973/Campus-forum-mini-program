@@ -1,4 +1,5 @@
 const request = require('./request')
+const levelUp = require('./level-up')
 const loginExpiry = require('./login-expiry')
 const syncQueue = require('./syncQueue')
 const avatar = require('./avatar')
@@ -69,18 +70,15 @@ function guardPage(message) {
 function getMissingProfileFields() {
   const app = getAppSafe()
   const user = (app && app.globalData.userInfo) || wx.getStorageSync('userInfo') || {}
+  // 性别已从「个人信息完善」移除（2026-11-06），不再作为必填引导项；
+  // 用户历史设置的性别值保留，仅供一周CP 等功能内部使用
   const required = [
     { key: 'avatarUrl', label: '头像' },
     { key: 'nickName', label: '昵称' },
     { key: 'campus', label: '校区' },
-    { key: 'gender', label: '性别' },
     { key: 'phone', label: '手机号' }
   ]
-  return required.filter((item) => {
-    const value = user[item.key]
-    if (item.key === 'gender') return value === undefined || value === null || value === 0 || value === ''
-    return !value
-  })
+  return required.filter((item) => !user[item.key])
 }
 
 function requirePublishReady() {
@@ -103,44 +101,19 @@ function requirePublishReady() {
   return false
 }
 
-function getRunnerVerification() {
-  const verification = wx.getStorageSync('runner_verification') || {}
-  const app = getAppSafe()
-  const user = (app && app.globalData.userInfo) || wx.getStorageSync('userInfo') || {}
-  return {
-    campusVerified: !!verification.campusVerified,
-    phoneBound: !!user.phone,
-    verificationStatus: verification.verificationStatus || 'none',
-    reviewNote: verification.reviewNote || ''
-  }
+// ===== 接单门槛：学生认证（2026-11-27 收敛为「唯一口径」）=====
+// 学生认证 = 教务绑定（jw_credential）或 证件审核通过（student_verify_request.status=1）。
+// 统一问 /user/student-verify，与 accept 接口同口径。
+// 不再用本地 is_verified 直通：那是旧骑手认证的标记，这批用户大多没认证。
+// 联系方式（微信号或手机号）不在这里判断：本地字段不一定最新，由服务端 accept 兜底并给出准确文案。
+function getStudentVerifyState() {
+  return request
+    .get('/user/student-verify', {}, true, { silent: true })
+    .then((d) => !!(d && d.verified))
+    .catch(() => false)
 }
 
-function requireRunnerReady() {
-  if (!requireLogin('接单需要先登录')) return false
-  const status = getRunnerVerification()
-  if (status.verificationStatus === 'approved' && status.phoneBound) return true
-  wx.showModal({
-    title: '接单提示',
-    content: '认证以后马上就能接单赚钱 💰 前往认证>>>',
-    cancelText: '取消',
-    confirmText: '前往',
-    success(res) {
-      if (res.confirm) wx.navigateTo({ url: '/pkg-feature/pages/rider-verify/index' })
-    }
-  })
-  return false
-}
-
-// ===== 校园功能统一访问控制（校园活动 / 广轻群聊 / 社团&组织 / 校园评价） =====
-// 规则：已登录 且（已登录过教务系统 或 已完成骑手认证）任一条件满足即可使用。
-// 教务登录状态以服务端绑定凭证为准（/schedule/bind），骑手认证以本地认证记录为准。
-
-// 已完成骑手认证（本地记录，同步判断）
-function isRiderApproved() {
-  return getRunnerVerification().verificationStatus === 'approved'
-}
-
-// 教务系统绑定状态（服务端已保存加密凭证 = 已登录过教务系统）
+// 教务绑定状态（课表页用它决定是否弹「去同步」引导，不是接单门槛）
 function getJwBound() {
   return request
     .get('/schedule/bind', {}, true, { silent: true })
@@ -148,28 +121,62 @@ function getJwBound() {
     .catch(() => false)
 }
 
-// 通过校验后的短时缓存（只缓存"通过"）：首页宫格入口与功能页守卫先后各查一次，
-// 避免同一秒内打两次 /schedule/bind。不缓存"不通过"——用户刚在登录页完成
-// 教务绑定/骑手认证返回时，必须立刻按新状态放行。
-let featureAccessOkUntil = 0
-const FEATURE_ACCESS_CACHE_MS = 60 * 1000
-
-function isFeatureAccessCached() {
-  return Date.now() < featureAccessOkUntil
+function requireStudentReady() {
+  if (!requireLogin('接单需要先登录')) return Promise.resolve(false)
+  return getStudentVerifyState().then((verified) => {
+    if (verified) {
+      // 认证状态刚确认，回写本地标记，供「我的」页等只读展示使用
+      const app = getAppSafe()
+      if (app) {
+        app.globalData.userInfo = Object.assign({}, app.globalData.userInfo, { is_verified: 1 })
+        try { wx.setStorageSync('userInfo', Object.assign({}, wx.getStorageSync('userInfo') || {}, { is_verified: 1 })) } catch (e) {}
+      }
+      return true
+    }
+    wx.showModal({
+      title: '接单需要先完成学生认证',
+      content: '用学号和教务密码验证，或上传证件等待审核，通过后即可接单。课表、发帖、聊天等功能无需认证。',
+      cancelText: '取消',
+      confirmText: '去认证',
+      success(res) {
+        if (res.confirm) wx.navigateTo({ url: '/pkg-user/pages/student-verify/index' })
+      }
+    })
+    return false
+  })
 }
 
-/**
- * 统一功能入口守卫：校园活动 / 广轻群聊 / 社团&组织 / 校园评价 四个功能共用。
- * - 未登录：弹窗引导去登录
- * - 已登录但既未绑定教务系统也未通过骑手认证：弹窗说明，确认后二选一
- *   （登录教务系统 → pkg-schedule/schedule-login，骑手认证 → pages/rider-verify）
- * - 通过：resolve(true)
- *
- * options.autoBack：不通过且用户点「返回」时是否自动退出当前页面。
- *   功能页内守卫传 true（取消则退回上一页，避免停留在不可用的功能页）；
- *   首页宫格/服务列表等入口处传 false（取消留在原页面即可）。
- * @returns {Promise<boolean>}
- */
+// ===== 接单前联系方式预检（引导而非硬门槛）=====
+// 服务端 accept 时会兜底校验「微信号或手机号至少一项」（errandController.accept）。
+// 这里只在本地两者都为空时提前弹窗引导去资料页填写，省一次注定失败的请求；
+// 本地字段可能过期，所以本地有任一项就直接放行，最终以服务端为准。
+function hasContactInfoLocal() {
+  const app = getAppSafe()
+  const user = (app && app.globalData.userInfo) || wx.getStorageSync('userInfo') || {}
+  return !!(String(user.phone || '').trim() || String(user.wechatId || user.wechat_id || '').trim())
+}
+
+// 返回 Promise<boolean>：本地没有任何联系方式时弹窗引导，确认后跳编辑资料页
+function requireContactReady() {
+  if (hasContactInfoLocal()) return Promise.resolve(true)
+  return new Promise((resolve) => {
+    wx.showModal({
+      title: '先填写联系方式',
+      content: '接单前需要留一个微信号或手机号，方便发单人联系你。去「我的-编辑资料」填写？',
+      cancelText: '暂不',
+      confirmText: '去填写',
+      success(res) {
+        if (res.confirm) wx.navigateTo({ url: '/pkg-user/pages/profile-edit/index' })
+        resolve(false)
+      }
+    })
+  })
+}
+
+// ===== 校园功能统一访问控制（校园活动 / 广轻群聊 / 社团&组织 / 校园评价） =====
+// 规则（2026-11-05 调整）：功能区与帖子区对所有已登录用户开放，不再要求教务绑定或认证；
+// 认证只作为「接单」的门槛（见 requireStudentReady）。
+// 保留函数名与调用方式，四个功能页与首页宫格的既有调用无需改动。
 function requireFeatureAccess(featureName, options) {
   const autoBack = !options || options.autoBack !== false
   const name = featureName || '该功能'
@@ -178,55 +185,20 @@ function requireFeatureAccess(featureName, options) {
     wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/index/index' }) })
   }
   return new Promise((resolve) => {
-    // 未登录：不看缓存，直接拦截（退出登录后立即恢复拦截）
-    if (!isLoggedIn()) {
-      wx.showModal({
-        title: '提示',
-        content: '使用「' + name + '」需要先登录',
-        confirmText: '去登录',
-        cancelText: '返回',
-        success(res) {
-          if (res.confirm) wx.navigateTo({ url: '/pages/login/index' })
-          else leaveIfCancelled()
-          resolve(false)
-        }
-      })
-      return
-    }
-    if (isFeatureAccessCached() || isRiderApproved()) {
-      featureAccessOkUntil = Date.now() + FEATURE_ACCESS_CACHE_MS
+    if (isLoggedIn()) {
       resolve(true)
       return
     }
-    getJwBound().then((bound) => {
-      if (bound) {
-        featureAccessOkUntil = Date.now() + FEATURE_ACCESS_CACHE_MS
-        resolve(true)
-        return
+    wx.showModal({
+      title: '提示',
+      content: '使用「' + name + '」需要先登录',
+      confirmText: '去登录',
+      cancelText: '返回',
+      success(res) {
+        if (res.confirm) wx.navigateTo({ url: '/pages/login/index' })
+        else leaveIfCancelled()
+        resolve(false)
       }
-      wx.showModal({
-        title: '访问受限',
-        content: '使用「' + name + '」前，请先完成「教务系统登录」或「骑手认证」任意一项',
-        confirmText: '去完成',
-        cancelText: '返回',
-        success(res) {
-          if (res.confirm) {
-            wx.showActionSheet({
-              itemList: ['登录教务系统', '完成骑手认证'],
-              success(choice) {
-                wx.navigateTo({
-                  url: choice.tapIndex === 0
-                    ? '/pkg-schedule/schedule-login/index'
-                    : '/pkg-feature/pages/rider-verify/index'
-                })
-              }
-            })
-          } else {
-            leaveIfCancelled()
-          }
-          resolve(false)
-        }
-      })
     })
   })
 }
@@ -240,6 +212,8 @@ function saveUser(user) {
   }
   const current = app.globalData.userInfo || wx.getStorageSync('userInfo') || {}
   const sameUser = user && user.id && String(current.id) === String(user.id)
+  // 佩戴态沿用旧值的前提：同一账号，且新响应没有明确给出该字段（null = 已清空，必须采纳）
+  const pickWear = (next, prev) => (next !== undefined ? next : (sameUser && prev !== undefined ? prev : null))
   const defaultProfile = avatar.getDefaultProfile()
   const currentAvatar = sameUser && avatar.isStoredAvatar(current.avatarUrl) ? current.avatarUrl : ''
   const rawServerAvatar = avatar.normalizeLegacyAvatar(user.avatarUrl || user.avatar_url)
@@ -259,6 +233,19 @@ function saveUser(user) {
     gender: user.gender,
     campus: user.campus,
     phone: user.phone,
+    // 用户级微信号（接单前「微信号或手机号」校验的数据源之一）：
+    // 部分局部更新的响应体不含该字段，用 || 链兜住旧值，避免被清空
+    wechatId: user.wechatId || user.wechat_id || current.wechatId || current.wechat_id || '',
+    // 头衔经验：等级/头衔由服务端按总经验派生；部分局部响应不带，兜旧值
+    level: user.level || current.level || 1,
+    levelTitle: user.levelTitle || current.levelTitle || '',
+    // 头衔佩戴态：必须缓存（否则「我的」页只能按等级兜底，曾把 9 级显示成 17 级头衔）。
+    // 用 !== undefined 判定：服务端返回 null = 已清空佩戴，不能被旧值兜回来；换账号丢弃旧值。
+    displayTitleLevel: pickWear(user.displayTitleLevel, current.displayTitleLevel),
+    displayTitleColor: pickWear(user.displayTitleColor, current.displayTitleColor),
+    // 头衔显示开关：关闭后其他用户看不到头衔（本人视角不受影响）；旧缓存/旧响应缺省按显示
+    titleVisible: user.titleVisible !== undefined ? Number(user.titleVisible) : (current.titleVisible !== undefined ? Number(current.titleVisible) : 1),
+    exp: Number(user.exp) || Number(current.exp) || 0,
     school: user.school || '广东轻工职业技术大学',
     isVerified: user.isVerified || user.is_verified,
     // 保留已有 role：某些局部更新的响应体不含 role，若无条件写成 'user'，
@@ -267,6 +254,8 @@ function saveUser(user) {
   }
   app.globalData.userInfo = info
   wx.setStorageSync('userInfo', info)
+  // 服务端等级变大时抛一次「提升」事件（弹窗组件订阅后立即展示）
+  levelUp.note(info.level, info.displayTitleColor)
   // 服务端缺少有效头像/昵称时（新用户或历史脏数据），把本地展示用的头像昵称回传服务器，
   // 保证私信、帖子等场景其他用户能看到真实头像，而不是默认图标
   if (user.id && (!serverAvatar || avatar.isDefaultName(serverNickName))) {
@@ -287,7 +276,7 @@ function saveUser(user) {
         })
     }
   }
-  // 登录成功后记录活跃时间，启动 90 天时效计时
+  // 登录成功后记录活跃时间，启动 180 天时效计时
   loginExpiry.recordActiveTime()
   return info
 }
@@ -332,4 +321,4 @@ function syncProfile(fields) {
   })
 }
 
-module.exports = { isLoggedIn, requireLogin, guardPage, requirePublishReady, requireRunnerReady, getRunnerVerification, getMissingProfileFields, saveUser, logout, syncProfile, isRiderApproved, getJwBound, requireFeatureAccess }
+module.exports = { isLoggedIn, requireLogin, guardPage, requirePublishReady, requireStudentReady, requireContactReady, getMissingProfileFields, saveUser, logout, syncProfile, getJwBound, getStudentVerifyState, requireFeatureAccess }

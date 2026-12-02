@@ -23,4 +23,27 @@
       <text class="tab-text" style="color: {{selected === tabIndex ? selectedColor : color}};">{{tab.text}}</text>
     </view>
   </block>
+
+  <!-- 「选择发布类型」面板：替代原生 showActionSheet，点遮罩关闭 -->
+  <view class="publish-sheet-mask" wx:if="{{publishSheetVisible}}" bindtap="closePublishSheet"></view>
+  <view class="publish-sheet" wx:if="{{publishSheetVisible}}" catchtap="noop">
+    <view class="publish-sheet-handle"></view>
+    <view class="publish-sheet-title">选择发布类型</view>
+    <view class="publish-option publish-option--post" hover-class="publish-option-hover" hover-stay-time="80" catchtap="onPublishPost">
+      <view class="publish-option-icon publish-option-icon--post"><view class="publish-icon-edit"></view></view>
+      <view class="publish-option-body">
+        <text class="publish-option-name">发布帖子</text>
+        <text class="publish-option-desc">分享校园生活，吐槽提问都欢迎~</text>
+      </view>
+      <view class="publish-option-arrow"><view class="publish-option-arrow-chevron"></view></view>
+    </view>
+    <view class="publish-option publish-option--trade" hover-class="publish-option-hover" hover-stay-time="80" catchtap="onPublishTrade">
+      <view class="publish-option-icon publish-option-icon--trade"><view class="publish-icon-tag"></view></view>
+      <view class="publish-option-body">
+        <text class="publish-option-name">校园交易</text>
+        <text class="publish-option-desc">发布闲置求购，淘点好物~</text>
+      </view>
+      <view class="publish-option-arrow"><view class="publish-option-arrow-chevron"></view></view>
+    </view>
+  </view>
 </view>

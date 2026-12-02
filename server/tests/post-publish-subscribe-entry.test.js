@@ -26,7 +26,7 @@ const vm = require('vm')
 const fs = require('fs')
 
 const MINI_PROGRAM_ROOT = path.join(__dirname, '..', '..')
-const PAGE_DIR = path.join(MINI_PROGRAM_ROOT, 'pages', 'post-publish')
+const PAGE_DIR = path.join(MINI_PROGRAM_ROOT, 'pkg-post', 'pages', 'post-publish')
 
 let testCount = 0
 function check(fn, message) {
@@ -139,6 +139,8 @@ function loadPage() {
     if (p.endsWith('utils/anonymousIdentity')) return require(path.join(MINI_PROGRAM_ROOT, 'utils', 'anonymousIdentity.js'))
     if (p.endsWith('utils/refresh')) return { runPullDownRefresh: () => {} }
     if (p.endsWith('utils/subscribe')) return subscribeStub
+    // 经验提示返回真实模块：发布成功路径会调用 showExpToast，签名变更时这里立刻暴露
+    if (p.endsWith('utils/exp-toast')) return require('../../utils/exp-toast')
     throw new Error('unexpected require in test: ' + modulePath)
   }
 

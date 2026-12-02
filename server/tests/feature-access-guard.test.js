@@ -57,6 +57,11 @@ function loadAuthModule(initial) {
   const requestStub = {
     get(url) {
       requestCalls.push(url)
+      // 接单门槛问的是 /user/student-verify（教务绑定 or 证件审核通过都算 verified）；
+      // /schedule/bind 仍给课表页用，两个桩都保留，避免用例互相干扰
+      if (String(url).indexOf('/user/student-verify') > -1) {
+        return Promise.resolve({ verified: state.jwBound, source: state.jwBound ? 'jw' : null })
+      }
       return state.jwBound
         ? Promise.resolve({ bound: true, username: '20230001' })
         : Promise.resolve({ bound: false })
@@ -126,6 +131,8 @@ function loadAuthModule(initial) {
         isCardFxPreferred: () => true, setCardFxPreferred: () => {}, isCardFxOff: () => false,
         isLowEndDevice: () => false, getBenchmarkLevel: () => -1
       }
+      // 等级提升弹窗与准入逻辑无关：桩里返回空实现
+      if (/\/level-up$/.test(key)) return { note: () => {}, takePending: () => null, onChange: () => () => {}, claim: () => false }
       throw new Error('测试桩未覆盖的模块：' + key)
     },
     getApp: () => app,
@@ -157,119 +164,105 @@ async function authBranchTests() {
     assert.deepStrictEqual(env.navCalls, ['/pages/login/index'], '确认后引导去登录页')
   }, '未登录确认去登录')
 
-  // ===== A2. 登录 + 骑手认证通过：直通，不打接口 =====
+  // ===== A2. 已登录即可用功能区（2026-11-05 策略调整）=====
+  // 骑手认证流程已下线，功能区/帖子区不再要求教务绑定或认证：
+  // 既不能打 /schedule/bind（多一次无谓请求），更不能弹「访问受限」。
   env.state.token = 't'
-  env.state.riderApproved = true
+  env.state.jwBound = false
+  const callsAt2 = env.requestCalls.length
+  const modalsAt2 = env.modalCalls.length
   const ok2 = await env.auth.requireFeatureAccess('校园评价', { autoBack: true })
   check(() => {
-    assert.strictEqual(ok2, true, '骑手认证通过应放行')
-    assert.strictEqual(env.requestCalls.length, 0, '骑手认证通过无需查教务绑定')
-  }, '骑手认证直通')
+    assert.strictEqual(ok2, true, '已登录用户应直接放行')
+    assert.strictEqual(env.requestCalls.length, callsAt2, '功能区准入不再查询教务绑定')
+    assert.strictEqual(env.modalCalls.length, modalsAt2, '已登录不得再弹任何拦截窗')
+  }, '已登录直通功能区')
 
-  // ===== A3. 骑手未认证 + 教务系统已绑定：直通 =====
-  // 先清除 A2 建立的正向缓存，确保真正走到教务绑定查询分支
+  // ===== A3. 未登录 + autoBack：功能页内取消要退栈，入口取消留在原页 =====
   env.auth.logout()
-  env.state.token = 't'
-  env.state.riderApproved = false
-  env.state.jwBound = true
-  const ok3 = await env.auth.requireFeatureAccess('广轻群聊', { autoBack: true })
-  check(() => {
-    assert.strictEqual(ok3, true, '教务系统已登录（绑定凭证存在）应放行')
-    assert.strictEqual(env.requestCalls.length, 1, '应查询一次教务绑定')
-  }, '教务绑定直通')
-
-  // ===== A4. 双无：拦截 + 引导二选一 =====
-  // 清除 A3 建立的正向缓存
-  env.auth.logout()
-  env.state.token = 't'
-  env.state.riderApproved = false
-  env.state.jwBound = false
-  let p4 = env.auth.requireFeatureAccess('社团&组织', { autoBack: true })
+  let p3 = env.auth.requireFeatureAccess('校园活动', { autoBack: true })
   await settled()
   check(() => {
-    assert.strictEqual(env.modalCalls.length, 2, '双无应弹「访问受限」（累计第 2 个弹窗）')
-    const modal = env.modalCalls[1]
-    assert.match(modal.content, /教务系统登录/)
-    assert.match(modal.content, /骑手认证/)
-    assert.strictEqual(modal.confirmText, '去完成')
-    assert.strictEqual(modal.cancelText, '返回')
-  }, '双无拦截提示')
-  env.modalCalls[1].success({ confirm: true })
-  const ok4 = await p4
+    assert.strictEqual(env.modalCalls.length, 2, '未登录应弹「需要先登录」')
+    assert.match(env.modalCalls[1].content, /需要先登录/)
+  }, '未登录拦截')
+  env.modalCalls[1].success({ confirm: false })
+  const ok3 = await p3
   check(() => {
-    assert.strictEqual(ok4, false)
-    assert.strictEqual(env.actionSheetCalls.length, 1, '确认后应弹出二选一')
-    assert.deepStrictEqual(plain(env.actionSheetCalls[0].itemList), ['登录教务系统', '完成骑手认证'])
-  }, '二选一动作面板')
-  env.actionSheetCalls[0].success({ tapIndex: 0 })
-  env.actionSheetCalls[0].success({ tapIndex: 1 })
-  check(() => {
-    assert.deepStrictEqual(env.navCalls.slice(-2),
-      ['/pkg-schedule/schedule-login/index', '/pkg-feature/pages/rider-verify/index'],
-      '两个选项应分别跳教务登录页 / 骑手认证页')
-  }, '二选一跳转')
-
-  // ===== A5. autoBack：功能页内取消退出；入口处取消留在原页面 =====
-  let p5 = env.auth.requireFeatureAccess('校园活动', { autoBack: true })
-  await settled()
-  env.modalCalls[2].success({ confirm: false })
-  const ok5 = await p5
-  check(() => {
-    assert.strictEqual(ok5, false)
+    assert.strictEqual(ok3, false)
     assert.strictEqual(env.backCalls.length, 1, '功能页守卫取消应退回上一页')
   }, 'autoBack=true 取消退出')
 
-  let p5b = env.auth.requireFeatureAccess('校园活动', { autoBack: false })
+  let p3b = env.auth.requireFeatureAccess('校园活动', { autoBack: false })
   await settled()
-  env.modalCalls[3].success({ confirm: false })
-  const ok5b = await p5b
+  env.modalCalls[2].success({ confirm: false })
+  const ok3b = await p3b
   check(() => {
-    assert.strictEqual(ok5b, false)
+    assert.strictEqual(ok3b, false)
     assert.strictEqual(env.backCalls.length, 1, '入口守卫取消应留在原页面（不新增退栈）')
   }, 'autoBack=false 取消不退出')
 
-  // ===== A6. 正向缓存：通过后短时重复校验不打接口；不通过不缓存 =====
-  env.state.jwBound = true
-  const callsBefore = env.requestCalls.length
-  const ok6 = await env.auth.requireFeatureAccess('校园活动', { autoBack: true })
-  const afterPass = env.requestCalls.length
-  await env.auth.requireFeatureAccess('广轻群聊', { autoBack: true })
-  await env.auth.requireFeatureAccess('校园评价', { autoBack: true })
-  check(() => {
-    assert.strictEqual(ok6, true)
-    assert.strictEqual(afterPass, callsBefore + 1, '通过时应恰查询一次教务绑定')
-    assert.strictEqual(env.requestCalls.length, afterPass, '通过后 60s 内重复校验应命中缓存')
-  }, '正向缓存')
-
-  // 清除 A6 通过时建立的正向缓存，验证「不通过」本身不走缓存
-  env.auth.logout()
+  // ===== A4. 接单门槛：本地 is_verified 不再直通，必须问教务绑定 =====
+  // 2026-11-27 收敛口径：学生认证 = 绑定教务（与 accept 的 jw_credential 校验一致）。
+  // 旧骑手认证的 is_verified 可能是历史遗留（有标记但没绑教务），不能再拿它短路。
   env.state.token = 't'
-  env.state.riderApproved = false
-  env.state.jwBound = false
-  let p6 = env.auth.requireFeatureAccess('校园活动', { autoBack: false })
-  await settled()
-  env.modalCalls[4].success({ confirm: false })
-  const ok6b = await p6
+  env.app.globalData.userInfo = { id: 1, is_verified: 1 }
+  env.storage.userInfo = { id: 1, is_verified: 1 }
+  env.state.jwBound = true
+  const callsAt4 = env.requestCalls.length
+  const ok4 = await env.auth.requireStudentReady()
   check(() => {
-    assert.strictEqual(ok6b, false)
-    assert.strictEqual(env.requestCalls.length, afterPass + 1, '不通过不得缓存（否则完成认证返回后仍被拦）')
-  }, '不通过不缓存')
+    assert.strictEqual(ok4, true, '已绑定教务应放行')
+    assert.ok(env.requestCalls.length > callsAt4, '本地 is_verified 不能直通，必须问一次教务绑定')
+  }, '本地旧标记不直通，以教务绑定为准')
 
-  // ===== A7. 退出登录清除正向缓存：重新走未登录拦截 =====
+  // ===== A5. 本地无标记 + 已绑定教务：放行并回写本地标记 =====
+  env.app.globalData.userInfo = { id: 1 }
+  env.storage.userInfo = { id: 1 }
+  env.state.jwBound = true
+  const ok5 = await env.auth.requireStudentReady()
+  check(() => {
+    assert.strictEqual(ok5, true, '已绑定教务系统 = 学生认证通过')
+    assert.strictEqual(Number(env.app.globalData.userInfo.is_verified), 1, '确认通过后应回写本地标记，避免每次接单都再问一遍')
+  }, '教务绑定即学生认证')
+
+  // ===== A6. 双无：拦截并引导去教务登录 =====
+  // A5 的回写会让本地直接判通过，这里必须把 globalData 与 storage 一起清干净
+  env.app.globalData.userInfo = { id: 1 }
+  env.storage.userInfo = { id: 1 }
+  env.state.jwBound = false
+  const modalsAt6 = env.modalCalls.length
+  const ok6 = await env.auth.requireStudentReady()
+  check(() => {
+    assert.strictEqual(ok6, false)
+    assert.strictEqual(env.modalCalls.length, modalsAt6 + 1, '未认证应弹一次引导')
+    const modal = env.modalCalls[modalsAt6]
+    assert.match(modal.title, /学生认证/)
+    assert.match(modal.content, /教务/)
+    assert.ok(!/骑手/.test(modal.content + modal.title), '引导文案不应再出现「骑手认证」')
+  }, '未认证拦截引导')
+  env.modalCalls[modalsAt6].success({ confirm: true })
+  check(() => {
+    assert.strictEqual(env.navCalls[env.navCalls.length - 1], '/pkg-user/pages/student-verify/index',
+      '「去认证」应跳独立的学生认证页（教务认证是唯一方式）')
+  }, '引导跳转目标')
+
+  // ===== A7. 未登录：接单守卫直接拦去登录，不查教务绑定 =====
   env.auth.logout()
-  check(() => {
-    assert.ok(!('token' in env.storage), 'logout 应清除本地 token')
-  }, 'logout 清理登录态')
-  let p7 = env.auth.requireFeatureAccess('校园活动', { autoBack: true })
-  check(() => {
-    assert.strictEqual(env.modalCalls.length, 6)
-    assert.match(env.modalCalls[5].content, /需要先登录/, 'logout 后缓存应失效（重走未登录拦截）')
-  }, 'logout 后缓存失效')
-  env.modalCalls[5].success({ confirm: false })
-  const ok7 = await p7
+  const callsAt7 = env.requestCalls.length
+  const ok7 = await env.auth.requireStudentReady()
   check(() => {
     assert.strictEqual(ok7, false)
-  }, 'logout 后拦截生效')
+    assert.strictEqual(env.requestCalls.length, callsAt7, '未登录不该打教务绑定接口')
+  }, '未登录时接单守卫不查接口')
+
+  // ===== A8. 骑手认证残留：auth.js 不得再导出骑手相关判定 =====
+  check(() => {
+    const src = require('fs').readFileSync(path.join(MINI_PROGRAM_ROOT, 'utils', 'auth.js'), 'utf8')
+    assert.ok(!/requireRunnerReady/.test(src), 'auth.js 不应再保留 requireRunnerReady')
+    assert.ok(!/isRiderApproved/.test(src), 'auth.js 不应再保留 isRiderApproved')
+    assert.ok(!/rider-verify/.test(src), 'auth.js 的引导路径不应再指向已删除的骑手认证页')
+  }, '骑手认证守卫已下线')
 }
 
 // 微任务排空：让 getJwBound 的 then 链跑完
@@ -353,6 +346,8 @@ function makePageSandbox(pagePath, stubs) {
         isCardFxPreferred: () => true, setCardFxPreferred: () => {}, isCardFxOff: () => false,
         isLowEndDevice: () => false, getBenchmarkLevel: () => -1
       }
+      // 等级提升弹窗与准入逻辑无关：桩里返回空实现
+      if (/\/level-up$/.test(key)) return { note: () => {}, takePending: () => null, onChange: () => () => {}, claim: () => false }
       throw new Error('测试桩未覆盖的模块：' + key)
     },
     getApp: () => ({ globalData: { token: 't', userInfo: { id: 1, phone: '13800000000' } } }),

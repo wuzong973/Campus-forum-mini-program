@@ -90,7 +90,7 @@ if errorlevel 1 (
 echo [%date% %time%] setup OK >> "%SETUP_LOG%"
 echo.
 echo ============ Setup done! ============
-echo Next: 1. Login WeCom PC client (guangqingguancha account)
+echo Next: 1. Login the designated bot account in WeCom PC client
 echo       2. Edit config.ini - set your group names
 echo       3. Double click file No.2 to start the bot
 echo (Chinese guide: see README.md)

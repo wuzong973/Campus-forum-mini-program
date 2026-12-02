@@ -19,10 +19,15 @@ const TPL_TYPES = [
   'message', 'userPmNotice', 'reportResult'
 ]
 
+// 帖子详情页路径：线上小程序尚未发布 pkg-post 分包时，用 SUBSCRIBE_POST_PAGE 临时降级为
+// 主包旧路径 pages/post-detail/index。订阅消息发送时微信不校验 page，路径不存在不会报错，
+// 只会表现为「消息发得出去、用户点开空白」——必须靠这层配置和小程序版本对齐。
+const POST_PAGE = String(process.env.SUBSCRIBE_POST_PAGE || 'pkg-post/pages/post-detail/index').trim()
+
 // 模板类型 → 环境变量 → 默认落地页
 const TPL_CONFIG = {
-  commentNew: { envKey: 'WX_TPL_COMMENT_NEW', page: 'pages/post-detail/index', label: '新的评论提醒' },
-  commentReply: { envKey: 'WX_TPL_COMMENT_REPLY', page: 'pages/post-detail/index', label: '评论回复通知' },
+  commentNew: { envKey: 'WX_TPL_COMMENT_NEW', page: POST_PAGE, label: '新的评论提醒' },
+  commentReply: { envKey: 'WX_TPL_COMMENT_REPLY', page: POST_PAGE, label: '评论回复通知' },
   withdrawSuccess: { envKey: 'WX_TPL_WITHDRAW_SUCCESS', page: 'pkg-feature/pages/wallet/index', label: '提现成功通知' },
   withdrawResult: { envKey: 'WX_TPL_WITHDRAW_RESULT', page: 'pkg-feature/pages/wallet/index', label: '提现结果通知' },
   activityNew: { envKey: 'WX_TPL_ACTIVITY_NEW', page: 'pkg-feature/pages/activity/index', label: '新活动提醒' },
@@ -578,7 +583,7 @@ function pushComment(userId, { channelText, postDigest, commentDigest, timeText,
     time3: { value: clip(timeText || nowWxTime(), 32) }
   }, {
     // 携带评论 id：从「服务通知」点进来直接定位到该条评论
-    page: `pages/post-detail/index?id=${postId}${commentId ? '&commentId=' + commentId : ''}`,
+    page: `${POST_PAGE}?id=${postId}${commentId ? '&commentId=' + commentId : ''}`,
     summary: `新评论：${commentDigest}`
   })
 }
@@ -590,14 +595,20 @@ function pushComment(userId, { channelText, postDigest, commentDigest, timeText,
  * 本函数曾用 `clip(x || '', 20)`，而帖子的 title 是选填（大量帖子没有标题），
  * 导致 thing20 长期为空 —— 历史统计 11 次发送 100% 失败、0 次成功。
  */
-function pushCommentReply(userId, { postDigest, actorNick, commentDigest, timeText, postId, commentId }) {
+function pushCommentReply(userId, { postDigest, actorNick, commentDigest, timeText, postId, commentId, scene }) {
+  // 评价模块的回复通知 relatedId 是评分对象 id，落地页必须是评价详情页，
+  // 落到帖子详情页只会 404（两套 id 不相通）；thing20 摘要兜底文案也按场景切换
+  const isReview = scene === 'review'
+  const page = isReview
+    ? `pkg-feature/pages/review/target?id=${postId}${commentId ? '&commentId=' + commentId : ''}`
+    : `${POST_PAGE}?id=${postId}${commentId ? '&commentId=' + commentId : ''}`
   return push(userId, 'commentReply', {
-    thing20: { value: clipOr(postDigest, 20, '你发布的帖子') },
+    thing20: { value: clipOr(postDigest, 20, isReview ? '你收到的评价' : '你发布的帖子') },
     time9: { value: clip(timeText || nowWxTime(), 32) },
     thing6: { value: clipOr(actorNick, 20, '有同学') },
     thing8: { value: clipOr(commentDigest, 20, '回复了你的评论') }
   }, {
-    page: `pages/post-detail/index?id=${postId}${commentId ? '&commentId=' + commentId : ''}`,
+    page,
     summary: `评论回复：${commentDigest}`
   })
 }

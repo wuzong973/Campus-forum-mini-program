@@ -3,22 +3,29 @@
  *
  * 背景（2026-09-11 修复）：订单卡片此前把发单人在公开描述里用快捷标签插入的
  * 「期望完成时间：」当正文展示，加上卡片本身的期望时间行，出现两个重复标签。
- * 修复后：
+ * 修复后（2026-09-11 ~ 2026-11-09）：
  *   - 卡片固定展示「期望时间：」（appointment_time，未填写 → 越快越好）与
  *     「截止时间：」（accept_deadline，未设置不显示）两个独立字段；
- *   - 期望完成时间在发布页改为选填，服务端为空存 NULL；
+ *   - 期望完成时间在发布页为选填，服务端为空存 NULL；
  *   - 公开描述开头的历史「期望完成时间：」前缀在展示层清理。
  *
+ * 演进（2026-11-10，用户要求）：
+ *   - 期望完成时间独立字段全面下线：发布页删除独立输入框，改为公开描述卡片的
+ *     快捷标签（点击把「期望完成时间：」插入正文，与送达地点同款交互）；
+ *   - 订单详情 / 接单大厅卡片 / 我的订单卡片的「期望时间：」行全部删除；
+ *   - 描述展示不再清理「期望完成时间：」前缀 —— 它现在是该信息的唯一载体；
+ *   - 截止时间（accept_deadline）行保留不动；
+ *   - 服务端 appointment_time 列与 create 兼容逻辑保留（老数据可读，新订单存 NULL）。
+ *
  * 覆盖：
- *   A) 接单大厅 pages/errand/index.js normalizeOrder
- *   B) 订单管理页 pages/errand-order/index.js normalizeOrder
+ *   A) 接单大厅 pages/errand（js + wxml 静态断言）
+ *   B) 订单管理页 pages/errand-order（js + wxml 静态断言）
  *   C) 服务端 errandController：接单大厅列表 SELECT 必须下发 accept_deadline；
- *      create 允许期望完成时间为空（存 NULL），非空时正常入库
+ *      create 允许期望完成时间为空（存 NULL），非空时正常入库（老接口兼容）
  */
 const assert = require('assert')
 const fs = require('fs')
 const path = require('path')
-const vm = require('vm')
 
 const MINI_PROGRAM_ROOT = path.join(__dirname, '..', '..')
 let testCount = 0
@@ -32,158 +39,51 @@ function check(fn, message) {
   }
 }
 
-// ===== 通用桩 =====
-const formatStub = { formatRelativeTime: () => '刚刚' }
-const refreshStub = { runPullDownRefresh: () => undefined }
-const authStub = { requireRunnerReady: () => true, requireLogin: () => true, isLoggedIn: () => true }
-const requestStub = { get: () => Promise.resolve({ list: [] }), post: () => Promise.resolve({}), BASE_URL: 'http://localhost' }
-const errandStatusStub = { consume: () => ({}), publish: () => undefined }
-const apiStub = { getErrandList: () => Promise.resolve({ list: [] }) }
-
-function makeSandbox() {
-  const localStorage = {}
-  const wxStub = new Proxy(
-    {
-      getStorageSync: (key) => (key in localStorage ? localStorage[key] : ''),
-      setStorageSync: () => undefined,
-      removeStorageSync: () => undefined,
-      showToast: () => undefined,
-      showModal: () => undefined,
-      navigateTo: () => undefined,
-      navigateBack: () => undefined,
-      switchTab: () => undefined,
-      getSystemInfoSync: () => ({ statusBarHeight: 20 }),
-    },
-    { get: (target, prop) => (prop in target ? target[prop] : () => undefined) },
-  )
-  const sandbox = {
-    module: { exports: {} },
-    exports: {},
-    console,
-    setTimeout,
-    clearTimeout,
-    Promise,
-    JSON,
-    Date,
-    Math,
-    RegExp,
-    Proxy,
-    require: (name) => {
-      const s = String(name)
-      if (s.indexOf('utils/api') > -1) return apiStub
-      if (s.indexOf('utils/request') > -1) return requestStub
-      if (s.indexOf('utils/auth') > -1) return authStub
-      if (s.indexOf('utils/format') > -1) return formatStub
-      if (s.indexOf('utils/refresh') > -1) return refreshStub
-      if (s.indexOf('utils/errand-status') > -1) return errandStatusStub
-      return {}
-    },
-    getApp: () => ({ globalData: { userInfo: { id: 1 }, token: '' } }),
-    getCurrentPages: () => [],
-    getTabBar: () => null,
-    wx: wxStub,
-  }
-  sandbox.Page = (definition) => {
-    sandbox.__pageDefinition = definition
-  }
-  return sandbox
-}
-
-function loadPage(relPath) {
-  const source = fs.readFileSync(path.join(MINI_PROGRAM_ROOT, relPath), 'utf8')
-  const sandbox = makeSandbox()
-  vm.createContext(sandbox)
-  vm.runInContext(source, sandbox, { filename: relPath })
-  assert.ok(sandbox.__pageDefinition, relPath + ' 应调用 Page() 注册页面')
-  return sandbox.__pageDefinition
-}
-
-function makePageInstance(definition, dataOverrides) {
-  const page = Object.assign({}, definition)
-  page.data = JSON.parse(JSON.stringify(definition.data))
-  Object.assign(page.data, dataOverrides || {})
-  page.setData = function (patch) {
-    Object.keys(patch).forEach((k) => {
-      this.data[k] = patch[k]
-    })
-  }
-  page._localStatus = {}
-  return page
-}
-
-// 与实现一致的本地时区期望值（时区无关断言：把字符串解析回原时刻再取本地字段）
-function expectedDeadlineText(value) {
-  const d = new Date(String(value).replace(' ', 'T'))
-  const p = (n) => String(n).padStart(2, '0')
-  return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + p(d.getHours()) + ':' + p(d.getMinutes())
+function read(rel) {
+  return fs.readFileSync(path.join(MINI_PROGRAM_ROOT, rel), 'utf8')
 }
 
 // ===== A) 接单大厅 =====
-function testHallPage() {
-  const definition = loadPage(path.join('pages', 'errand', 'index.js'))
-
-  // A1: 有 appointment_time → 期望时间原样展示；无 → 越快越好
-  const page = makePageInstance(definition, { activeListTab: 0 })
-  const withTime = page.normalizeOrder({ id: 1, status: 'pending', appointment_time: '今天下午3点前', remark: '帮我拿一下' })
-  check(() => {
-    assert.strictEqual(withTime.expectText, '今天下午3点前', '有期望时间应原样展示')
-  }, '大厅：有期望时间')
-
-  const withoutTime = page.normalizeOrder({ id: 2, status: 'pending' })
-  check(() => {
-    assert.strictEqual(withoutTime.expectText, '越快越好', '未填期望时间应显示越快越好')
-    assert.strictEqual(withoutTime.deadlineText, '', '未设置截止时间不应显示')
-  }, '大厅：未填期望时间 → 越快越好')
-
-  // A2: accept_deadline（服务端 DATETIME 序列化的 UTC ISO 串）→ 按本地时区格式化
-  const withDeadline = page.normalizeOrder({ id: 3, status: 'pending', accept_deadline: '2026-09-12T07:00:00.000Z' })
-  check(() => {
-    assert.strictEqual(withDeadline.deadlineText, expectedDeadlineText('2026-09-12T07:00:00.000Z'), '截止时间应按本地时区格式化')
-  }, '大厅：截止时间格式化')
-
-  // A3: 公开描述里的历史「期望完成时间：」前缀应清理，避免与期望时间字段重复
-  const legacyEmpty = page.normalizeOrder({ id: 4, status: 'pending', remark: '期望完成时间：', title: '快递代拿' })
-  check(() => {
-    assert.strictEqual(legacyEmpty.descText, '快递代拿', '描述只有空「期望完成时间：」时应回退标题')
-  }, '大厅：空期望前缀回退标题')
-
-  const legacyWithContent = page.normalizeOrder({ id: 5, status: 'pending', remark: '期望完成时间：\n送达地点：东门', title: '快递代拿' })
-  check(() => {
-    assert.strictEqual(legacyWithContent.descText, '送达地点：东门', '描述开头的期望前缀应被清理')
-  }, '大厅：期望前缀清理')
-
-  const normalRemark = page.normalizeOrder({ id: 6, status: 'pending', remark: '帮我取一下快递，谢谢', title: '快递代拿' })
-  check(() => {
-    assert.strictEqual(normalRemark.descText, '帮我取一下快递，谢谢', '正常描述不应被改动')
-  }, '大厅：正常描述不清理')
-}
+check(() => {
+  const js = read('pages/errand/index.js')
+  // A1: 期望时间独立行已下线 —— 不再计算/下发 expectText，也不再清理描述前缀
+  assert.ok(!/expectText/.test(js), '大厅 normalizeOrder 不应再有 expectText（期望时间行已删除）')
+  assert.ok(!/cleanDescText/.test(js), '大厅不应再清理「期望完成时间：」前缀（它是该信息的唯一展示位）')
+  assert.ok(/descText:\s*\n?\s*o\.remark \|\|/.test(js), '大厅卡片正文应原样取公开描述（无则回退标题）')
+  // A2: wxml 期望时间行已删，截止时间行保留
+  const wxml = read('pages/errand/index.wxml')
+  assert.ok(wxml.indexOf('期望时间：') === -1, '大厅卡片不应再有期望时间行')
+  assert.ok(wxml.indexOf('截止时间：') > -1, '大厅卡片的截止时间行必须保留')
+}, 'A. 接单大厅：期望时间行下线、前缀不清理、截止时间保留')
 
 // ===== B) 订单管理页 =====
-function testOrderPage() {
-  const definition = loadPage(path.join('pages', 'errand-order', 'index.js'))
-  const page = makePageInstance(definition, { activeTab: 0 })
+check(() => {
+  const js = read('pages/errand-order/index.js')
+  assert.ok(!/expectText/.test(js), '订单管理页 normalizeOrder 不应再有 expectText（期望时间行已删除）')
+  assert.ok(!/cleanDescText/.test(js), '订单管理页不应再清理「期望完成时间：」前缀')
+  assert.ok(/descText:\s*o\.remark \|\|/.test(js), '订单管理卡片正文应原样取公开描述')
+  const wxml = read('pages/errand-order/index.wxml')
+  assert.ok(wxml.indexOf('期望时间：') === -1, '订单管理卡片不应再有期望时间行')
+  assert.ok(wxml.indexOf('截止时间：') > -1, '订单管理卡片的截止时间行必须保留')
+}, 'B. 订单管理页：期望时间行下线、前缀不清理、截止时间保留')
 
-  const withTime = page.normalizeOrder({ id: 11, status: 'pending', publisher_id: 1, appointmentTime: '明天上午' })
-  check(() => {
-    assert.strictEqual(withTime.expectText, '明天上午', '订单管理页：有期望时间应原样展示')
-  }, '管理页：有期望时间')
-
-  const withoutTime = page.normalizeOrder({ id: 12, status: 'pending', publisher_id: 1 })
-  check(() => {
-    assert.strictEqual(withoutTime.expectText, '越快越好', '订单管理页：未填期望时间应显示越快越好')
-    assert.strictEqual(withoutTime.deadlineText, '', '订单管理页：未设置截止时间不应显示')
-  }, '管理页：未填期望时间 → 越快越好')
-
-  const withDeadline = page.normalizeOrder({ id: 13, status: 'pending', publisher_id: 1, acceptDeadline: '2026-09-12 15:00:00' })
-  check(() => {
-    assert.strictEqual(withDeadline.deadlineText, expectedDeadlineText('2026-09-12 15:00:00'), '订单管理页：截止时间应格式化')
-  }, '管理页：截止时间格式化')
-
-  const legacyEmpty = page.normalizeOrder({ id: 14, status: 'pending', publisher_id: 1, remark: '期望完成时间：', title: '外卖代拿' })
-  check(() => {
-    assert.strictEqual(legacyEmpty.descText, '外卖代拿', '订单管理页：空期望前缀应回退标题')
-  }, '管理页：空期望前缀回退标题')
-}
+// ===== B2) 发布页 =====
+check(() => {
+  const js = read('pages/errand-publish/index.js')
+  const wxml = read('pages/errand-publish/index.wxml')
+  // 独立输入框下线：appointmentValue 输入与「期望完成时间」字段标题都不应残留
+  assert.ok(!/appointmentValue/.test(js), '发布页不应再有 appointmentValue 独立输入（改为快捷标签）')
+  assert.ok(wxml.indexOf('期望完成时间') !== -1, '发布页应保留「期望完成时间」快捷标签')
+  assert.ok(!/expect-time-field/.test(wxml), '发布页不应再有期望完成时间独立字段块')
+  // 快捷标签：期望完成时间与送达地点同排（data-field=remark）
+  assert.ok(/data-tag="期望完成时间：" data-field="remark"|data-field="remark" data-tag="期望完成时间："/.test(wxml),
+    '「期望完成时间」应为公开描述的快捷标签（插入正文）')
+  // 公开描述不再传图：add-image/onChooseImage 只允许出现在隐私信息卡（onChoosePrivateImage）
+  assert.ok(!/bindtap="onChooseImage"/.test(wxml), '公开描述不应再有图片上传入口')
+  assert.ok(!/appointmentValue/.test(wxml), '发布页 wxml 不应残留 appointmentValue 输入')
+  // 隐私信息上传与输入区同卡面：上传区在输入框上方，无独立灰色输入框
+  assert.ok(/privacy-upload/.test(wxml) && /class="private-input"/.test(wxml), '隐私信息卡应有整合的上传区 + 透明输入区')
+}, 'B2. 发布页：期望时间改快捷标签、公开描述无上传、隐私卡整合版式')
 
 // ===== C) 服务端 =====
 async function testServerController() {
@@ -219,7 +119,7 @@ async function testServerController() {
     }, '服务端：大厅列表下发 accept_deadline')
   }
 
-  // C2: create 期望完成时间为空 → 存 NULL，不再报「请填写期望完成时间」
+  // C2: create 期望完成时间为空 → 存 NULL（发布页已不再收集该字段，新订单固定走这里）
   {
     captured.length = 0
     const res = makeRes()
@@ -234,7 +134,7 @@ async function testServerController() {
     }, '服务端：create 允许空期望时间')
   }
 
-  // C3: create 期望完成时间非空 → 原样入库
+  // C3: create 期望完成时间非空 → 原样入库（老接口/老客户端兼容路径，保留）
   {
     captured.length = 0
     const res = makeRes()
@@ -250,8 +150,6 @@ async function testServerController() {
 }
 
 async function main() {
-  testHallPage()
-  testOrderPage()
   await testServerController()
   console.log(testCount + ' tests passed.')
 }

@@ -9,12 +9,12 @@ const subscribe = require('../../utils/subscribe')
 const { runPullDownRefresh } = require('../../utils/refresh')
 
 // 帖子详情页路由：「回到帖子」优先返回该页面的原实例（页面栈保留滚动位置与状态）
-const POST_DETAIL_ROUTE = 'pages/post-detail/index'
+const POST_DETAIL_ROUTE = 'pkg-post/pages/post-detail/index'
 // 帖子列表页路由：页面栈中没有帖子详情页时，返回进入聊天前的帖子列表
 const POST_LIST_ROUTES = [
   'pages/index/index', // 首页帖子列表
   'pages/search/index', // 搜索结果列表
-  'pages/hot-rank/index', // 热榜帖子列表
+  'pkg-post/pages/hot-rank/index', // 热榜帖子列表
   'pages/my-posts/index', // 我的帖子列表
   'pages/my-interactions/index' // 我的互动（赞/藏列表）
 ]
@@ -74,7 +74,7 @@ function resolveBackToPost(options) {
       }
     }
     // 3) 原帖详情页已被移出页面栈：跳转到该帖子，而不是退回无关的中间页面
-    return { delta: 0, url: '/pages/post-detail/index?id=' + entryPostId, postId: entryPostId, precise: true }
+    return { delta: 0, url: '/pkg-post/pages/post-detail/index?id=' + entryPostId, postId: entryPostId, precise: true }
   }
   // 2) 未携带 postId（如从列表卡片直接私信）：最近的帖子详情页即目标
   for (let i = selfIndex - 1; i >= 0; i--) {
@@ -86,7 +86,7 @@ function resolveBackToPost(options) {
   //     来源帖子必须优先于下面的列表页兜底，否则会退回首页而不是原帖子详情页
   const storedPostId = readSourcePostId(options.peerId, options.personaKey)
   if (storedPostId) {
-    return { delta: 0, url: '/pages/post-detail/index?id=' + storedPostId, postId: storedPostId, precise: true }
+    return { delta: 0, url: '/pkg-post/pages/post-detail/index?id=' + storedPostId, postId: storedPostId, precise: true }
   }
   // 4) 页面栈中没有帖子详情页、也没有已知来源帖子：最近的帖子列表页 / 用户主页（个人主页内含帖子列表）即目标。
   //    precise 为 false：这只是「帖子维度」的兜底，服务端若下发更精确的来源帖子应覆盖它
@@ -119,7 +119,13 @@ Page({
     inputValue: '',
     activePanel: '',
     voiceMode: false,
+    // 语音消息：录音中状态 + 正在播放的消息 id
+    recording: false,
+    playingId: 0,
     inputFocus: false,
+    // 键盘高度（px）：input 关了 adjust-position（否则微信会把整页上推键盘高度，
+    // 100vh 的聊天容器顶部导航与消息被推出屏幕且无法滚回），改由这里驱动容器让位
+    keyboardHeight: 0,
     scrollToView: '',
     loadingMore: false,
     hasMore: false,
@@ -234,6 +240,12 @@ Page({
   onUnload() {
     if (this.unsubscribe) this.unsubscribe()
     if (this._scrollBottomTimer) clearTimeout(this._scrollBottomTimer)
+    // 录音/播放未收尾就离开页面：先停录音，再释放播放器，避免后台残留占用麦克风
+    if (this.data.recording && this.recorder) {
+      this.voiceCancelled = true
+      try { this.recorder.stop() } catch (e) {}
+    }
+    this.stopVoice()
   },
 
   // 自定义导航栏返回按钮；无上级页面时兜底回首页
@@ -337,10 +349,26 @@ Page({
     const anonymousMode = !!this.data.anonymousMode
     // 自己的分身身份（本会话的分身拥有者进入时由服务端下发）；普通匿名参与者没有
     const selfPersona = this.data.selfAnonymous
+    const type = message.msgType || message.type || 'text'
+    // 语音消息：content 存 JSON { url, duration(ms) }；兼容历史纯 URL 字符串
+    let voiceUrl = ''
+    let voiceDuration = 0
+    if (type === 'voice') {
+      try {
+        const voice = JSON.parse(message.content || '{}')
+        voiceUrl = voice.url || ''
+        voiceDuration = Math.max(1, Math.round((Number(voice.duration) || 0) / 1000))
+      } catch (e) {
+        voiceUrl = message.content || ''
+        voiceDuration = 1
+      }
+    }
     return {
       id: message.id,
-      type: message.msgType || message.type || 'text',
+      type,
       content: message.content,
+      voiceUrl,
+      voiceDuration,
       isSelf,
       nickname: anonymousMode
         ? (isSelf ? (selfPersona ? selfPersona.nickName : '分身用户') : this.data.otherUser.nickname)
@@ -406,7 +434,7 @@ Page({
         if (fallbackPostId) {
           this._sourcePostId = fallbackPostId
           this._backToPostDelta = 0
-          this._backToPostUrl = '/pages/post-detail/index?id=' + fallbackPostId
+          this._backToPostUrl = '/pkg-post/pages/post-detail/index?id=' + fallbackPostId
           this._backToPostPrecise = true
           this.setData({ showBackToPost: true })
         }
@@ -452,28 +480,219 @@ Page({
     this.setData({ activePanel: '' })
   },
 
+  // 键盘高度变化 → 容器底部让位，消息列表随 flex 收缩，输入栏停在键盘上沿。
+  // 不能沿用 input 默认的 adjust-position=true：那套是「把整个 WebView 上推」，
+  // 本页容器是 height:100vh 且不可滚动，上推后顶部导航/提示栏/消息全部移出可视区，
+  // 用户看不到自己在跟谁聊、也看不到上文（视频中的现象）。
+  onKeyboardHeightChange(e) {
+    const raw = Number((e && e.detail && e.detail.height) || 0) || 0
+    // 收起键盘可能回调 0/负值/异常大值：一律夹到 [0,600]，否则整块内容被顶出屏幕
+    const height = raw > 0 && raw < 600 ? raw : 0
+    if (height === this.data.keyboardHeight) return
+    this.setData({ keyboardHeight: height })
+    // 可视区变矮后保持贴底，避免最新一条消息被挡在可视区外
+    if (height > 0) this.scrollToBottom()
+  },
+
+  // 失焦兜底：keyboardheightchange 不保证每次都回调，漏一次就会在底部留下一条空隙
+  onInputBlur() {
+    if (this.data.keyboardHeight) this.setData({ keyboardHeight: 0 })
+  },
+
   onToggleEmoji() {
+    const open = this.data.activePanel !== 'emoji'
+    // 面板是容器内的普通流式块（不再靠 adjust-position 把页面上推），
+    // 键盘若还开着会直接盖住面板 —— 必须显式收起
+    if (open) this.hideKeyboardSafely()
     this.setData({
       voiceMode: false,
-      activePanel: this.data.activePanel === 'emoji' ? '' : 'emoji',
-      inputFocus: false
+      activePanel: open ? 'emoji' : '',
+      inputFocus: false,
+      // 表情面板与键盘互斥：直接归零，不等可能漏掉的 keyboardheightchange
+      keyboardHeight: 0
     })
   },
 
   onToggleTools() {
+    const open = this.data.activePanel !== 'tools'
+    if (open) this.hideKeyboardSafely()
     this.setData({
       voiceMode: false,
-      activePanel: this.data.activePanel === 'tools' ? '' : 'tools',
-      inputFocus: false
+      activePanel: open ? 'tools' : '',
+      inputFocus: false,
+      keyboardHeight: 0
     })
   },
 
   onToggleVoice() {
-    this.setData({ voiceMode: !this.data.voiceMode, activePanel: '', inputFocus: false })
+    const next = !this.data.voiceMode
+    if (next) {
+      this.hideKeyboardSafely()
+      // 与发送按钮同一触发组：切到语音模式时同步申请私信通知授权（必须在点击同步栈内）
+      if (typeof subscribe.requestTriggerByTap === 'function') {
+        subscribe.requestTriggerByTap('message').then((res) => {
+          if (res.rejected && res.rejected.indexOf('message') > -1 && typeof subscribe.guideReopen === 'function') {
+            subscribe.guideReopen(['message'], '私信通知', { throttleKey: 'subscribe_reopen_guide_chat' })
+          }
+        })
+      }
+    }
+    this.setData({ voiceMode: next, activePanel: '', inputFocus: false, keyboardHeight: 0 })
   },
 
-  onVoiceHint() {
-    wx.showToast({ title: '语音功能暂未开启', icon: 'none' })
+  hideKeyboardSafely() {
+    if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard({ fail: () => {} })
+  },
+
+  // 语音条 touchmove 占位：录音时阻止页面跟着滚动，本身不需要任何逻辑
+  noop() {},
+
+  initRecorder() {
+    if (this.recorder) return this.recorder
+    const recorder = wx.getRecorderManager()
+    recorder.onStop((res) => this.handleVoiceStop(res))
+    recorder.onError(() => {
+      this.recordingStarted = false
+      this.setData({ recording: false })
+      wx.showToast({ title: '录音失败，请重试', icon: 'none' })
+    })
+    this.recorder = recorder
+    return recorder
+  },
+
+  onVoiceStart() {
+    if (this.data.recording) return
+    if (this.data.peerBlocked) { wx.showToast({ title: '已拉黑对方，请先解除拉黑', icon: 'none' }); return }
+    if (this.data.blockedByPeer) { wx.showToast({ title: '对方已将你加入黑名单', icon: 'none' }); return }
+    if (!this.data.canSend) { wx.showToast({ title: '请等待对方回复，可长按上一条撤回', icon: 'none' }); return }
+    this.hideKeyboardSafely()
+    this.voiceCancelled = false
+    this.voiceHolding = true
+    this.recordingStarted = false
+    this.voiceStartAt = Date.now()
+    this.setData({ recording: true, activePanel: '' })
+    wechat.ensurePrivacyAuthorize().then((allowed) => {
+      if (!allowed) {
+        this.voiceHolding = false
+        this.setData({ recording: false })
+        wx.showToast({ title: '请先同意隐私保护指引', icon: 'none' })
+        return
+      }
+      if (!this.voiceHolding) return
+      wx.authorize({
+        scope: 'scope.record',
+        success: () => {
+          if (!this.voiceHolding) return
+          try {
+            this.initRecorder().start({
+              duration: 60000,
+              format: 'mp3',
+              sampleRate: 16000,
+              numberOfChannels: 1,
+              encodeBitRate: 48000
+            })
+            this.recordingStarted = true
+          } catch (e) {
+            this.voiceHolding = false
+            this.setData({ recording: false })
+            wx.showToast({ title: '录音启动失败，请重试', icon: 'none' })
+          }
+        },
+        fail: () => {
+          this.voiceHolding = false
+          this.setData({ recording: false })
+          wx.showModal({
+            title: '需要麦克风权限',
+            content: '发送语音消息需要使用麦克风，请在设置中开启录音权限。',
+            confirmText: '去设置',
+            success: (res) => { if (res.confirm && wx.openSetting) wx.openSetting() }
+          })
+        }
+      })
+    })
+  },
+
+  onVoiceEnd() {
+    this.voiceHolding = false
+    if (!this.recordingStarted) {
+      this.setData({ recording: false })
+      return
+    }
+    this.setData({ recording: false })
+    try { this.recorder.stop() } catch (e) {}
+  },
+
+  onVoiceCancel() {
+    this.voiceCancelled = true
+    this.voiceHolding = false
+    if (this.recordingStarted) {
+      this.setData({ recording: false })
+      try { this.recorder.stop() } catch (e) {}
+    } else {
+      this.setData({ recording: false })
+    }
+  },
+
+  async handleVoiceStop(res) {
+    this.recordingStarted = false
+    this.setData({ recording: false })
+    if (this.voiceCancelled) {
+      this.voiceCancelled = false
+      return
+    }
+    const filePath = res && res.tempFilePath
+    const duration = Number(res && res.duration) || (Date.now() - (this.voiceStartAt || Date.now()))
+    if (!filePath) return
+    if (duration < 1000) {
+      wx.showToast({ title: '录音时间太短', icon: 'none' })
+      return
+    }
+    wx.showLoading({ title: '发送语音...', mask: true })
+    try {
+      const url = await wechat.uploadAudio(filePath)
+      if (!/^https?:\/\//.test(url)) throw new Error('语音上传失败')
+      await this.sendContent(JSON.stringify({ url, duration }), 'voice')
+      wx.hideLoading()
+    } catch (e) {
+      wx.hideLoading()
+      wx.showToast({ title: e.message || '语音发送失败，请重试', icon: 'none' })
+    }
+  },
+
+  playVoice(e) {
+    const id = Number(e.currentTarget.dataset.id)
+    const url = e.currentTarget.dataset.url
+    if (!id || !url) return
+    if (this.data.playingId === id) {
+      this.stopVoice()
+      return
+    }
+    this.stopVoice()
+    const audio = wx.createInnerAudioContext()
+    audio.src = url
+    audio.onEnded(() => {
+      this.setData({ playingId: 0 })
+      this.audio = null
+      try { audio.destroy() } catch (e) {}
+    })
+    audio.onError(() => {
+      this.setData({ playingId: 0 })
+      this.audio = null
+      try { audio.destroy() } catch (e) {}
+      wx.showToast({ title: '语音播放失败', icon: 'none' })
+    })
+    audio.play()
+    this.audio = audio
+    this.setData({ playingId: id })
+  },
+
+  stopVoice() {
+    if (this.audio) {
+      try { this.audio.stop() } catch (e) {}
+      try { this.audio.destroy() } catch (e) {}
+      this.audio = null
+    }
+    if (this.data.playingId) this.setData({ playingId: 0 })
   },
 
   onEmojiTap(e) {
@@ -590,7 +809,7 @@ Page({
   onPreviewImage(e) {
     const current = e.currentTarget.dataset.src
     const urls = this.data.messages.filter((item) => item.type === 'image').map((item) => item.content)
-    wx.previewImage({ current, urls })
+    wx.previewImage({ current, urls, showmenu: true })
   },
 
   // 长按图片消息：统一二维码识别菜单（识别 / 预览）

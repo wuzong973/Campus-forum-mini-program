@@ -40,6 +40,23 @@ const CONTENT_FORM_META = {
   publish_banner: {
     title: '发布横幅',
     guide: '操作指引：① 填写横幅文字；② 选择预设配色，或点击「背景颜色 / 文字颜色」自定义颜色（实时预览，保存后在发布页生效）；③ 按需填写跳转链接（用户点击横幅后跳转，支持 /pages/... 页面路径或 https 网页）与详情标题/详情内容（横幅详情页展示）；④ 打开底部「启用状态」；⑤ 点击「保存并发布」。横幅展示在「发布帖子」「发布跑腿」页顶部，多条启用横幅按排序自动左右轮播。'
+  },
+  // 2026-11-24 拆分：两个发布页各一套横幅，只影响本页，不再互相串改
+  publish_banner_post: {
+    title: '发布帖子横幅',
+    guide: '操作指引：① 填写横幅文字；② 选择预设配色，或自定义背景/文字颜色（实时预览）；③ 按需填写跳转链接与详情标题/详情内容；④ 打开「启用状态」；⑤ 点击「保存并发布」。这里的横幅只展示在「发布帖子」页顶部，多条启用按排序自动轮播，不会影响「发布跑腿」页。'
+  },
+  publish_banner_errand: {
+    title: '发布跑腿横幅',
+    guide: '操作指引：① 填写横幅文字；② 选择预设配色，或自定义背景/文字颜色（实时预览）；③ 按需填写跳转链接与详情标题/详情内容；④ 打开「启用状态」；⑤ 点击「保存并发布」。这里的横幅只展示在「发布跑腿」页顶部，多条启用按排序自动轮播，不会影响「发布帖子」页。'
+  },
+  hall_banner: {
+    title: '接单大厅横幅',
+    guide: '操作指引：① 填写横幅文案（原「取消订单会冻结账户」警示条内容可整体替换）；② 左侧「警示标签」填「！警示」这类短标签，留空则不显示；③ 按需上传横幅右侧配图（建议 1:1 小图）、选择配色；④ 填写跳转链接（用户点击横幅跳转，留空则打开横幅详情页）；⑤ 打开「启用状态」；⑥ 点击「保存并发布」。未配置时接单大厅显示内置警示条；配置多条时按排序自动轮播。'
+  },
+  app_version_notes: {
+    title: '版本更新说明',
+    guide: '操作指引：① 「标题」填版本号（与发版一致，如 1.4.0）；② 填写发布日期（YYYY-MM-DD，展示在版本号旁）；③ 「更新说明」每行一条，保存后将按编号展示在更新弹窗与「关于-更新说明」里；④ 打开底部「启用状态」；⑤ 点击「保存并发布」。用户端取启用条目中最新的一条展示。'
   }
 }
 
@@ -80,20 +97,41 @@ function normalizeHex(v) {
 
 // 内容配置 body（JSON 字符串或纯文本）→ 结构化 meta
 // 轮播/公告/发布横幅的 body 存 JSON；标签新格式存 JSON、旧格式存纯文本，需兼容回退
+// 横幅类内容（发布帖子/发布跑腿/接单大厅）共用同一套 body 字段
+function isBannerContentType(type) {
+  const t = String(type || '')
+  return t.indexOf('publish_banner') === 0 || t === 'hall_banner'
+}
+
 function parseContentMeta(type, body) {
   let meta = {}
   try { meta = JSON.parse(body) || {} } catch (e) {}
   if (type === 'banner') return { image: meta.image || '', subtitle: meta.subtitle || '', tag: meta.tag || '', link: meta.link || '', accent: normalizeHex(meta.accent) }
   if (type === 'notice') return { tailText: meta.tailText || '', tailImage: meta.tailImage || '', linkText: meta.linkText || '', linkUrl: meta.linkUrl || '', bgColor: normalizeHex(meta.bgColor), textColor: normalizeHex(meta.textColor) }
-  if (type === 'publish_banner') {
+  // publish_banner / publish_banner_post / publish_banner_errand / hall_banner 共用一套字段
+  if (isBannerContentType(type)) {
     const styleIndex = Math.max(0, BANNER_STYLE_VALUES.indexOf(meta.style || 'red'))
-    return { style: BANNER_STYLE_VALUES[styleIndex], styleIndex, icon: meta.icon || '', bgColor: normalizeHex(meta.bgColor), textColor: normalizeHex(meta.textColor), link: meta.link || '', linkText: meta.linkText || '', detailTitle: meta.detailTitle || '', detailContent: meta.detailContent || '' }
+    return { style: BANNER_STYLE_VALUES[styleIndex], styleIndex, icon: meta.icon || '', image: meta.image || '', bgColor: normalizeHex(meta.bgColor), textColor: normalizeHex(meta.textColor), link: meta.link || '', linkText: meta.linkText || '', detailTitle: meta.detailTitle || '', detailContent: meta.detailContent || '' }
   }
   if (type === 'tag') {
     if (meta && typeof meta === 'object' && (meta.text !== undefined || meta.bgColor || meta.textColor)) {
       return { text: String(meta.text || ''), bgColor: normalizeHex(meta.bgColor), textColor: normalizeHex(meta.textColor) }
     }
     return { text: String(body || ''), bgColor: '', textColor: '' }
+  }
+  // 版本更新说明：body 为 JSON { releasedAt, notes: [...], images: [...] }；旧格式 body 为整段文本（服务端按行拆），兼容回退
+  if (type === 'app_version_notes') {
+    if (meta && typeof meta === 'object' && (meta.releasedAt !== undefined || meta.notes !== undefined || meta.images !== undefined)) {
+      const images = Array.isArray(meta.images)
+        ? meta.images.filter((u) => typeof u === 'string' && /^https:\/\//i.test(u)).slice(0, 3)
+        : []
+      return {
+        releasedAt: String(meta.releasedAt || ''),
+        notesText: Array.isArray(meta.notes) ? meta.notes.join('\n') : String(meta.notes || ''),
+        images
+      }
+    }
+    return { releasedAt: '', notesText: String(body || ''), images: [] }
   }
   return null
 }
@@ -102,8 +140,9 @@ function parseContentMeta(type, body) {
 function emptyContentMeta(type) {
   if (type === 'banner') return { image: '', subtitle: '', tag: '', link: '', accent: '' }
   if (type === 'notice') return { tailText: '', tailImage: '', linkText: '', linkUrl: '', bgColor: '', textColor: '' }
-  if (type === 'publish_banner') return { style: 'red', styleIndex: 0, icon: '', bgColor: '', textColor: '', link: '', linkText: '', detailTitle: '', detailContent: '' }
+  if (isBannerContentType(type)) return { style: type === 'hall_banner' ? 'blue' : 'red', styleIndex: type === 'hall_banner' ? 3 : 0, icon: '', image: '', bgColor: '', textColor: '', link: '', linkText: '', detailTitle: '', detailContent: '' }
   if (type === 'tag') return { text: '', bgColor: '', textColor: '' }
+  if (type === 'app_version_notes') return { releasedAt: '', notesText: '', images: [] }
   return null
 }
 

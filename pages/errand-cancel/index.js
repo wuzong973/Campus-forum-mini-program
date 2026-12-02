@@ -119,7 +119,7 @@ Page({
   previewImage(e) {
     const current = e.currentTarget.dataset.src
     if (!current) return
-    wx.previewImage({ current, urls: this.data.images })
+    wx.previewImage({ current, urls: this.data.images, showmenu: true })
   },
 
   // 长按凭证图：统一二维码识别菜单（识别 / 预览）

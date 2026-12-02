@@ -107,11 +107,19 @@ async function run() {
       (sp.pages || []).forEach((pg) => registeredPages.add(sp.root + '/' + pg))
     })
     EXPECTED_TYPES.forEach((type) => {
-      const re = new RegExp(type + ': \\{ envKey: \'(WX_TPL_[A-Z_]+)\', page: \'([^\']+)\', label: \'([^\']+)\' \\}')
+      // page 既可以是字面量，也可以是 POST_PAGE 常量（pkg-post 分包迁移后统一引用）；
+      // 用常量时校验常量缺省值本身是注册页面，护栏语义不变
+      const re = new RegExp(type + ': \\{ envKey: \'(WX_TPL_[A-Z_]+)\', page: (POST_PAGE|\'([^\']+)\'), label: \'([^\']+)\' \\}')
       const m = src.match(re)
       assert.ok(m, 'TPL_CONFIG 缺少 ' + type + ' 配置')
-      assert.ok(registeredPages.has(m[2]),
-        type + ' 的落地页 ' + m[2] + ' 不在 app.json 注册页面里（页面下沉分包后必须同步改）')
+      let page = m[3]
+      if (m[2] === 'POST_PAGE') {
+        const def = src.match(/const POST_PAGE = String\(process\.env\.[A-Z_]+ \|\| '([^']+)'\)/)
+        assert.ok(def, 'POST_PAGE 常量缺省值缺失')
+        page = def[1]
+      }
+      assert.ok(registeredPages.has(page),
+        type + ' 的落地页 ' + page + ' 不在 app.json 注册页面里（页面下沉分包后必须同步改）')
     })
     assert.ok(!/WX_TPL_ACTIVITY'|WX_TPL_ERRAND'|WX_TPL_INTERACT'/.test(src), '旧三槽位 envKey 不得残留')
   }, 'A2. 每个类型都有 envKey/落地页/label，旧三槽位 envKey 零残留')
@@ -197,8 +205,8 @@ async function run() {
     assert.ok(reminder.indexOf('pushActivityStart') > -1, '活动开始提醒走 pushActivityStart（date 字段由便捷函数格式化）')
     const wallet = read('server/controllers/walletController.js')
     assert.ok(wallet.indexOf('pushWithdrawSuccess') > -1 && wallet.indexOf('pushWithdrawResult') > -1, '提现结果接入两模板')
-    const admin = read('server/controllers/adminController.js')
-    assert.ok(admin.indexOf('pushAuditPass') > -1 && admin.indexOf('pushAuditCert') > -1, '骑手认证审核结果必须下发订阅提醒（通过→pushAuditPass，驳回→pushAuditCert）')
+    // 骑手认证审核（原 adminController 的 pushAuditPass/pushAuditCert 发送点）已随
+    // 「仅学生认证作为接单门槛」改造下线（2026-11），不再要求该发送点
   }, 'D. 七个业务发送点全部挂到新模板，旧函数零残留')
 
   // E. 字段映射实测（真实调用 push，抓取发往微信的 data，与表格「数据字段」列逐一比对）

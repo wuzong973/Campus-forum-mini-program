@@ -213,15 +213,24 @@ function decodeAndHandle(url) {
     })
 }
 
-// 长按入口：弹出识别菜单（识别 / 预览）
+// 长按入口：弹出识别菜单（识别 / 预览 / 按需保存）
 // url: 当前图片地址；allUrls: 同屏图片列表（预览大图时左右滑动查看）
-function recognize(url, allUrls) {
+// options.save = true 时追加「保存图片」（更新公告等运营图需要保存，普通用户图不打扰）
+function recognize(url, allUrls, options) {
   if (!url) return
+  const withSave = !!(options && options.save)
+  const items = withSave ? ['识别图中二维码', '预览大图', '保存图片'] : ['识别图中二维码', '预览大图']
   wx.showActionSheet({
-    itemList: ['识别图中二维码', '预览大图'],
+    itemList: items,
     success: (res) => {
       if (res.tapIndex === 1) {
-        wx.previewImage({ current: url, urls: (allUrls && allUrls.length ? allUrls : [url]) })
+        // showmenu 默认 false —— 不显式打开，微信用自带的查看器打开后长按没有任何菜单
+        // （2026-11-24 用户反馈「放大后长按没反应」）。这里补上，至少保住保存/发送/识别。
+        wx.previewImage({ current: url, urls: (allUrls && allUrls.length ? allUrls : [url]), showmenu: true })
+        return
+      }
+      if (withSave && res.tapIndex === 2) {
+        saveQrImage(url)
         return
       }
       decodeAndHandle(url)

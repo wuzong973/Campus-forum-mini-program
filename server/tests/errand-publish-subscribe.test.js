@@ -156,6 +156,7 @@ function loadPage() {
     }
     if (p.endsWith('utils/refresh')) return { runPullDownRefresh: () => {} }
     if (p.endsWith('utils/subscribe')) return subscribeStub
+    if (p.endsWith('utils/campus')) return { isValidCampus: () => true, getDefaultCampus: () => '广州校区' }
     throw new Error('unexpected require in test: ' + modulePath)
   }
 
@@ -214,10 +215,8 @@ async function run() {
     inst.data.baseAmount = '5'
     inst.data.wechatId = 'wx_helper'
     inst.data.receiverPhone = ''
-    inst.data.activeGenderRestriction = 0
-    inst.data.activeCampus = 0
-    inst.data.subCampuses = []
-    inst.data.campusGroups = [{ name: '广州校区', subs: [] }]
+    // 性别/校区不再手选：校区由个人资料带入，性别固定「不限性别」
+    inst.data.campus = '南海北校区'
     inst.data.images = []
     // 支付拉起不在本测试范围：桩掉支付流程，只保留建单请求
     inst._payFlow = () => Promise.resolve()

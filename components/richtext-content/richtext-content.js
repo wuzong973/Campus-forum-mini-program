@@ -51,7 +51,7 @@ Component({
       const src = e.currentTarget.dataset.src
       if (!src) return
       const group = this.data.imageGroup || []
-      wx.previewImage({ urls: group.indexOf(src) >= 0 ? group : [src], current: src })
+      wx.previewImage({ urls: group.indexOf(src) >= 0 ? group : [src], current: src, showmenu: true })
     }
   }
 })

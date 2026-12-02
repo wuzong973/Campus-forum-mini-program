@@ -20,7 +20,7 @@ function check(fn, message) {
 
 function run() {
   const postController = read('server', 'controllers', 'postController.js')
-  const publishJs = read('pages', 'post-publish', 'index.js')
+  const publishJs = read('pkg-post', 'pages', 'post-publish', 'index.js')
   const posterJs = read('pkg-feature', 'pages', 'poster', 'index.js')
 
   // A. 匿名帖校区：沿用普通帖取数（不再因匿名置空），未设置校区时同样返回空串由前端统一显示
@@ -32,7 +32,7 @@ function run() {
     assert.ok(!/campus:\s*anonymous\s*\?/.test(publishJs), '发布后本地插入不得因匿名置空校区')
     // 渲染层两处都是 post.campus || '未设置校区'，匿名/普通共用
     const cardWxml = read('components', 'post-card', 'post-card.wxml')
-    const detailWxml = read('pages', 'post-detail', 'index.wxml')
+    const detailWxml = read('pkg-post', 'pages', 'post-detail', 'index.wxml')
     assert.ok(/post\.campus \|\| '未设置校区'/.test(cardWxml), '列表卡片按 post.campus 统一渲染')
     assert.ok(/post\.campus \|\| '未设置校区'/.test(detailWxml), '详情页按 post.campus 统一渲染')
   }, 'A. 匿名帖校区沿用普通帖取数与渲染')

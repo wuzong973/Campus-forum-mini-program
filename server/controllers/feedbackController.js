@@ -2,8 +2,30 @@ const pool = require('../config/pool')
 const { success, fail, hasPermission } = require('../middleware/auth')
 const { safeMessage } = require('../utils/helpers')
 const { createNotification } = require('../services/notificationService')
+// 意见评论「分身」与论坛 / 评价评论同口径：身份走素材池归一化，避免同一评论区头像昵称漂移
+const { normalizeAnonymousAvatarUrl, isAnonymousAvatarUrl, pickAnonymousAvatar } = require('../utils/defaultProfile')
+// 评论作者头衔：与帖子/评价评论同一口径（levelConfig.authorLevelOfRow）
+const { authorLevelOfRow } = require('../utils/levelConfig')
 
 const TYPES = ['功能建议', 'Bug反馈', '体验优化', '其他问题']
+
+function parseJson(value) {
+  if (!value) return null
+  if (typeof value === 'object') return value
+  try { return JSON.parse(value) } catch (e) { return null }
+}
+
+// 分身身份：昵称 ≤32 字，头像必须落在素材池内（旧文件名先纠正，仍不合法则按昵称稳定映射）
+function parseAnonymousIdentity(identity) {
+  const value = parseJson(identity)
+  if (!value || !value.nickName || !value.avatarUrl) return null
+  const nickName = String(value.nickName).trim().slice(0, 32)
+  const raw = String(value.avatarUrl).trim()
+  if (raw.indexOf('/assets/avatar1/') !== 0) return null
+  const normalized = normalizeAnonymousAvatarUrl(raw)
+  const avatarUrl = isAnonymousAvatarUrl(normalized) ? normalized : pickAnonymousAvatar(nickName || raw)
+  return { nickName, avatarUrl }
+}
 
 function parseImages(images) {
   if (Array.isArray(images)) return images.filter((item) => typeof item === 'string' && item)
@@ -16,8 +38,9 @@ function parseImages(images) {
   }
 }
 
-function normalizeImages(images) {
-  if (!Array.isArray(images) || images.length > 4) return null
+function normalizeImages(images, max) {
+  const limit = Number(max) > 0 ? Number(max) : 4
+  if (!Array.isArray(images) || images.length > limit) return null
   const list = images.map((item) => String(item || '').trim()).filter(Boolean)
   if (list.length !== images.length || list.some((url) => url.length > 512 || !/^https:\/\//.test(url))) return null
   return list
@@ -29,6 +52,9 @@ exports.create = async (req, res) => {
   const content = String(body.content || '').trim()
   const contact = String(body.contact || '').trim()
   const images = normalizeImages(body.images || [])
+  // 分身发布：身份校验与评论分身同口径（昵称 ≤32 字，头像必须落在素材池内）
+  const anonymousIdentity = parseAnonymousIdentity(body.anonymousIdentity)
+  if (body.anonymousIdentity && !anonymousIdentity) return fail(res, '分身身份不合法，请重新生成后再发布')
   if (!TYPES.includes(type)) return fail(res, '请选择有效的反馈类型')
   if (content.length < 10 || content.length > 500) return fail(res, '反馈内容应为10至500个字符')
   if (contact.length > 128) return fail(res, '联系方式不能超过128个字符')
@@ -36,8 +62,8 @@ exports.create = async (req, res) => {
 
   try {
     const [result] = await pool.query(
-      'INSERT INTO user_feedback (user_id, type, content, contact, images) VALUES (?, ?, ?, ?, ?)',
-      [req.userId, type, content, contact, JSON.stringify(images)]
+      'INSERT INTO user_feedback (user_id, type, content, contact, images, anonymous_identity) VALUES (?, ?, ?, ?, ?, ?)',
+      [req.userId, type, content, contact, JSON.stringify(images), anonymousIdentity ? JSON.stringify(anonymousIdentity) : null]
     )
     success(res, { id: result.insertId }, '反馈已提交')
   } catch (error) {
@@ -51,19 +77,30 @@ exports.listPublic = async (req, res) => {
   const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1)
   const pageSize = Math.min(30, Math.max(1, Number.parseInt(req.query.pageSize, 10) || 20))
   const offset = (page - 1) * pageSize
+  // 状态筛选（意见反馈页 tabs：全部 / 待解决 / 已解决）：
+  // 待解决 = 未被管理员标记「已解决」（含已回复/处理中），已解决 = resolved。
+  // 实现用两个开关占位符把条件全参数化：flag1=1 时要求 f.status <> 'resolved'，
+  // flag2=1 时要求 f.status = 'resolved'；全部 = [0,0]（不筛选）。SQL 全静态、零拼接。
+  const statusFilter = String(req.query.status || '').trim()
+  const flagNotResolved = statusFilter === 'pending' ? 1 : 0
+  const flagResolved = statusFilter === 'resolved' ? 1 : 0
+  const statusWhere = " WHERE (? = 0 OR f.status <> 'resolved') AND (? = 0 OR f.status = 'resolved')"
+  const countParams = [flagNotResolved, flagResolved]
+  const listParams = [flagNotResolved, flagResolved].concat([pageSize, offset])
   try {
     const [[count], [rows]] = await Promise.all([
-      pool.query('SELECT COUNT(*) total FROM user_feedback'),
+      // COUNT 与主查询共用同一 f 别名和同一 where：漏别名会报 Unknown column 'f.status'
+      pool.query('SELECT COUNT(*) total FROM user_feedback f' + statusWhere, countParams),
       pool.query(
         `SELECT f.id, f.user_id userId, f.type, f.content, f.images, f.status, f.reply, f.reply_user_id replyUserId, f.reply_at replyAt,
-          ru.nick_name replyNickName, f.created_at createdAt,
-          u.nick_name nickName, u.avatar_url avatarUrl
+          ru.nick_name replyNickName, ru.avatar_url replyAvatarUrl, f.created_at createdAt, f.anonymous_identity,
+          u.nick_name nickName, u.avatar_url avatarUrl, u.campus
          FROM user_feedback f
          LEFT JOIN sys_user u ON u.id = f.user_id
-         LEFT JOIN sys_user ru ON ru.id = f.reply_user_id
+         LEFT JOIN sys_user ru ON ru.id = f.reply_user_id${statusWhere}
          ORDER BY f.created_at DESC, f.id DESC
          LIMIT ? OFFSET ?`,
-        [pageSize, offset]
+        listParams
       )
     ])
     // 一次性取回本页意见的全部用户评论，避免列表逐条查询
@@ -72,7 +109,10 @@ exports.listPublic = async (req, res) => {
     if (ids.length) {
       ;[commentRows] = await pool.query(
         `SELECT c.id, c.feedback_id feedbackId, c.user_id userId, c.reply_to replyTo, c.reply_to_nick replyToNick,
-          c.content, c.created_at createdAt, u.nick_name nickName
+          c.content, c.images, c.anonymous_identity anonymousIdentity, c.created_at createdAt,
+          u.nick_name nickName, u.avatar_url avatarUrl,
+          u.exp AS author_exp, u.title_visible AS author_title_visible,
+          u.display_title_level AS author_display_title_level, u.display_title_color AS author_display_title_color, u.extra_title_levels AS author_extra_title_levels, u.display_custom_title_id AS author_custom_title_id
          FROM feedback_comment c
          LEFT JOIN sys_user u ON u.id = c.user_id
          WHERE c.feedback_id IN (?)
@@ -83,12 +123,19 @@ exports.listPublic = async (req, res) => {
     const commentsByFeedback = {}
     for (const row of commentRows) {
       const list = commentsByFeedback[row.feedbackId] || (commentsByFeedback[row.feedbackId] = [])
+      // 分身评论：昵称/头像以分身存档为准，真实身份不下发
+      const anon = parseAnonymousIdentity(row.anonymousIdentity)
       list.push({
         id: row.id,
         userId: row.userId,
-        nickName: row.nickName || '校园同学',
+        nickName: anon ? anon.nickName : (row.nickName || '校园同学'),
+        avatarUrl: anon ? anon.avatarUrl : (row.avatarUrl || '/assets/icons/avatar.png'),
+        isAnonymous: !!anon,
+        // 头衔芯片：与帖子/评价评论同口径（关闭「头衔显示」时不下发）
+        authorLevel: authorLevelOfRow(row),
         replyToNick: row.replyToNick || '',
         content: row.content,
+        images: parseImages(row.images),
         createdAt: row.createdAt
       })
     }
@@ -96,6 +143,8 @@ exports.listPublic = async (req, res) => {
     success(res, {
       list: rows.map((row) => {
         const comments = commentsByFeedback[row.id] || []
+        // 分身发布的意见：昵称/头像以分身身份为准，真实资料不下发
+        const persona = parseAnonymousIdentity(row.anonymous_identity)
         return {
           id: row.id,
           userId: row.userId,
@@ -107,11 +156,14 @@ exports.listPublic = async (req, res) => {
           replyUserId: row.replyUserId || 0,
           replyAt: row.replyAt,
           replyNickName: row.replyNickName || '管理员',
+          replyAvatarUrl: row.replyAvatarUrl || '/assets/icons/avatar.png',
           comments,
           commentCount: comments.length,
           createdAt: row.createdAt,
-          nickName: row.nickName || '校园同学',
-          avatarUrl: row.avatarUrl || '/assets/icons/avatar.png'
+          nickName: persona ? persona.nickName : (row.nickName || '校园同学'),
+          avatarUrl: persona ? persona.avatarUrl : (row.avatarUrl || '/assets/icons/avatar.png'),
+          campus: persona ? '' : (row.campus || ''),
+          anonymousIdentity: persona || null
         }
       }),
       total,
@@ -197,8 +249,13 @@ exports.addComment = async (req, res) => {
   const content = String(body.content || '').trim()
   const replyTo = Number(body.replyTo) || 0
   let replyToNick = String(body.replyToNick || '').trim()
+  const images = normalizeImages(body.images || [], 3)
+  const anonymousIdentity = body.anonymousIdentity ? parseAnonymousIdentity(body.anonymousIdentity) : null
   if (!Number.isInteger(feedbackId) || feedbackId < 1) return fail(res, '意见不存在')
-  if (!content || content.length > 500) return fail(res, '评论内容应为1至500个字符')
+  if (body.anonymousIdentity && !anonymousIdentity) return fail(res, '分身身份格式不正确')
+  if (!images) return fail(res, '图片格式无效，请重新上传')
+  // 与论坛评论一致：可以只发图不写字，但两者不能都为空
+  if ((!content && !images.length) || content.length > 500) return fail(res, '评论内容应为1至500个字符')
   if (replyToNick.length > 64) replyToNick = replyToNick.slice(0, 64)
   try {
     const [feedbackRows] = await pool.query('SELECT id, user_id, reply_user_id FROM user_feedback WHERE id = ? LIMIT 1', [feedbackId])
@@ -223,31 +280,68 @@ exports.addComment = async (req, res) => {
     } else {
       notifyUserId = Number(feedbackRows[0].user_id) || 0
     }
+    // 同一意见内身份一致性：该用户在此意见下已有匿名评论时，一律复用首次存档的分身身份，
+    // 不再采用客户端本次随机生成的（与论坛 / 评价评论同款，避免同一评论区头像昵称各不相同）
+    let effectiveIdentity = anonymousIdentity
+    if (effectiveIdentity) {
+      const [archived] = await pool.query(
+        'SELECT anonymous_identity FROM feedback_comment WHERE feedback_id = ? AND user_id = ? AND anonymous_identity IS NOT NULL ORDER BY id DESC LIMIT 1',
+        [feedbackId, req.userId]
+      )
+      const existingIdentity = archived.length ? parseAnonymousIdentity(archived[0].anonymous_identity) : null
+      if (existingIdentity) effectiveIdentity = existingIdentity
+    }
     const [result] = await pool.query(
-      'INSERT INTO feedback_comment (feedback_id, user_id, reply_to, reply_to_nick, content) VALUES (?, ?, ?, ?, ?)',
-      [feedbackId, req.userId, replyTo, replyToNick, content]
+      'INSERT INTO feedback_comment (feedback_id, user_id, reply_to, reply_to_nick, content, images, anonymous_identity) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [feedbackId, req.userId, replyTo, replyToNick, content, JSON.stringify(images), effectiveIdentity ? JSON.stringify(effectiveIdentity) : null]
     )
+    // 管理员在评论区回复同样算「已回复」：此前只有「回复」按钮那条链（exports.reply）会改状态，
+    // 管理员用评论面板回复后卡片一直显示「待回复」（2026-11-23 用户实测反馈）。
+    // 只升不降：已解决 / 已关闭 保持原状，普通用户的评论不影响状态。
+    if (hasPermission((req.user || {}).role, 'content.manage')) {
+      await pool.query(
+        "UPDATE user_feedback SET status = IF(status IN ('resolved', 'closed'), status, 'replied') WHERE id = ?",
+        [feedbackId]
+      )
+    }
     let nickName = '校园同学'
+    let avatarUrl = ''
+    // 头衔芯片：与列表同口径（关闭「头衔显示」/缺列时为 null）
+    let authorLevel = null
     try {
-      const [users] = await pool.query('SELECT nick_name FROM sys_user WHERE id = ? LIMIT 1', [req.userId])
-      if (users.length && users[0].nick_name) nickName = users[0].nick_name
+      const [users] = await pool.query(
+        'SELECT nick_name, avatar_url, exp AS author_exp, title_visible AS author_title_visible, display_title_level AS author_display_title_level, display_title_color AS author_display_title_color, extra_title_levels AS author_extra_title_levels, display_custom_title_id AS author_custom_title_id FROM sys_user WHERE id = ? LIMIT 1',
+        [req.userId]
+      )
+      if (users.length) {
+        if (users[0].nick_name) nickName = users[0].nick_name
+        avatarUrl = users[0].avatar_url || ''
+        authorLevel = authorLevelOfRow(users[0])
+      }
     } catch (e) { /* 昵称查询失败不阻断评论 */ }
     if (notifyUserId && notifyUserId !== Number(req.userId)) {
       createNotification({
         userId: notifyUserId,
         type: 'system',
         title: notifyTitle,
-        content: content.slice(0, 100),
+        content: content.slice(0, 100) || '[图片]',
         relatedId: feedbackId
       }).catch(() => {})
     }
     success(res, {
       id: result.insertId,
       userId: req.userId,
-      nickName,
+      // 分身开启时用分身形象上屏，绝不回传真实昵称/头像
+      nickName: effectiveIdentity ? effectiveIdentity.nickName : nickName,
+      avatarUrl: effectiveIdentity ? effectiveIdentity.avatarUrl : (avatarUrl || '/assets/icons/avatar.png'),
+      isAnonymous: !!effectiveIdentity,
+      // 头衔：分身评论同样下发（等级来自真实账号，与匿名互不影响，与帖子评论同口径）
+      authorLevel,
+      anonymousIdentity: effectiveIdentity,
       replyTo,
       replyToNick,
       content,
+      images,
       createdAt: new Date().toISOString()
     }, '评论已发布')
   } catch (error) {

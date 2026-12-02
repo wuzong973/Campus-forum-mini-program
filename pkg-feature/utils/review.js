@@ -109,16 +109,16 @@ const REVIEW_LEVELS = ['专科', '本科', '专升本']
 //   专科：大一、大二、大三
 //   本科：大一、大二、大三、大四
 //   专升本：本科一年级、本科二年级
-// 通识课为选修课，同时适用于专科 / 本科 / 专升本三类，因此恒在首位
+// 选修课不区分学历层次，同时适用于专科 / 本科 / 专升本三类，因此恒在首位
 const COURSE_LEVEL_TABS = {
   '专科': ['大一', '大二', '大三'],
   '本科': ['大一', '大二', '大三', '大四'],
   '专升本': ['本科一年级', '本科二年级']
 }
 
-const GENERAL_COURSE_TAB = '通识课'
+const GENERAL_COURSE_TAB = '选修课'
 
-// 课程评分页次导航：通识课 + 当前学历层次对应的年级
+// 课程评分页次导航：选修课 + 当前学历层次对应的年级
 function getCourseTabs(level) {
   const grades = COURSE_LEVEL_TABS[level] || COURSE_LEVEL_TABS['本科']
   return [GENERAL_COURSE_TAB].concat(grades)
@@ -229,7 +229,7 @@ function formatRelativeTime(value) {
   return (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + hm
 }
 
-// 课程详情副标题：通识课 / 年级（课程评价不区分校区）
+// 课程详情副标题：选修课 / 年级（课程评价不区分校区）
 // 食堂 / 商圈：校区（根级）或 父对象 · 楼层（子级）
 function targetSubtitle(item) {
   if (!item) return ''

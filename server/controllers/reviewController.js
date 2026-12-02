@@ -6,6 +6,8 @@ const { writeAdminAudit } = require('../utils/adminAudit')
 const { createNotification, withMediaPlaceholder } = require('../services/notificationService')
 const mediaCheck = require('../services/mediaCheckService')
 const { normalizeLegacyAvatarUrl, normalizeAnonymousAvatarUrl, isAnonymousAvatarUrl, pickAnonymousAvatar } = require('../utils/defaultProfile')
+// 头衔芯片：评价区评论与论坛评论同口径（等级由经验派生，佩戴态决定是否与「作者」标签互斥）
+const { authorLevelOfRow } = require('../utils/levelConfig')
 
 function parseJson(value) {
   if (!value) return null
@@ -39,8 +41,8 @@ const CAMPUS_VALUES = Object.keys(CAMPUS_MAIN_MAP).concat(
 )
 // 楼层（食堂 / 商圈子对象）：最多六层，与 utils/review.js 的 REVIEW_FLOORS 保持一致
 const FLOORS = ['1层', '2层', '3层', '4层', '5层', '6层']
-// 课程次导航：通识课为选修课，适用于专科/本科/专升本三类
-const GENERAL_COURSE = '通识课'
+// 课程次导航：选修课不区分学历层次，适用于专科/本科/专升本三类
+const GENERAL_COURSE = '选修课'
 const COURSE_LEVELS = ['专科', '本科', '专升本']
 const COURSE_LEVEL_TABS = {
   '专科': ['大一', '大二', '大三'],
@@ -282,7 +284,7 @@ async function fillContainerRaterTotals(targets) {
 }
 
 // 列表接口：按分类 + 次导航维度筛选
-// - course：grade（通识课/年级）+ level（学历层次，通识课对三类全部可见）
+// - course：grade（选修课/年级）+ level（学历层次，选修课对三类全部可见）
 // - canteen/business 根级：campus 必选
 // - canteen/business 子级：parentId + floor
 exports.targets = async (req, res) => {
@@ -403,7 +405,7 @@ exports.detail = async (req, res) => {
 }
 
 // 发布评分对象（需登录）：
-// - 课程：grade 必填，levels 按年级自动推导（通识课 = 三类全适用），不区分校区
+// - 课程：grade 必填，levels 按年级自动推导（选修课 = 三类全适用），不区分校区
 // - 食堂/商圈根级：campus 必填
 // - 食堂/商圈子级：parentId + floor 必填，campus 跟随父对象
 exports.createTarget = async (req, res) => {
@@ -648,6 +650,9 @@ function mapCommentRow(row, parentNickName) {
     nickName: anonymousIdentity ? anonymousIdentity.nickName : (row.nick_name || ''),
     avatarUrl: anonymousIdentity ? anonymousIdentity.avatarUrl : normalizeLegacyAvatarUrl(row.avatar_url),
     certLabel: anonymousIdentity ? '' : (row.cert_label || ''),
+    // 头衔芯片：与帖子评论（commentController.presentComment）逐字段同口径 ——
+    // 关闭「头衔显示」开关时不下发；分身评论同样下发（等级来自真实账号，与匿名互不影响）
+    authorLevel: authorLevelOfRow(row),
     isAnonymous: !!anonymousIdentity,
     // 对方是否允许分身私信：端上据此决定头像卡片按钮文案（「分身私信」/「私信」）。
     // 缺省 true（与 postController 同口径）；真正的拦截在 messageController（服务端为准）。
@@ -695,6 +700,8 @@ exports.comments = async (req, res) => {
       ),
       pool.query(
         `SELECT c.*, u.nick_name, u.avatar_url, u.cert_label, u.allow_anonymous_pm,
+           u.exp AS author_exp, u.title_visible AS author_title_visible,
+           u.display_title_level AS author_display_title_level, u.display_title_color AS author_display_title_color, u.extra_title_levels AS author_extra_title_levels, u.display_custom_title_id AS author_custom_title_id,
            (SELECT COALESCE(JSON_UNQUOTE(JSON_EXTRACT(pc.anonymous_identity, '$.nickName')), pu.nick_name)
               FROM review_comment pc LEFT JOIN sys_user pu ON pu.id = pc.user_id
              WHERE pc.id = c.parent_id) AS parent_nick_name
@@ -846,7 +853,10 @@ exports.addComment = async (req, res) => {
     await refreshCommentCount(id)
     await refreshHotComment(id)
     const [rows] = await pool.query(
-      `SELECT c.*, u.nick_name, u.avatar_url, u.cert_label FROM review_comment c
+      `SELECT c.*, u.nick_name, u.avatar_url, u.cert_label,
+         u.exp AS author_exp, u.title_visible AS author_title_visible,
+         u.display_title_level AS author_display_title_level, u.display_title_color AS author_display_title_color, u.extra_title_levels AS author_extra_title_levels, u.display_custom_title_id AS author_custom_title_id
+       FROM review_comment c
        LEFT JOIN sys_user u ON u.id = c.user_id WHERE c.id = ? LIMIT 1`,
       [result.insertId]
     )
@@ -868,6 +878,9 @@ exports.addComment = async (req, res) => {
       createNotification(Object.assign({
         userId: parentAuthorId,
         type: 'reply',
+        // scene='review'：relatedId 是评分对象 id 而非帖子 id，
+        // 消息页/订阅消息按场景分流到评价详情页，不能当论坛帖跳转
+        scene: 'review',
         sourceCommentId: result.insertId,
         title: '有人回复了你的评价',
         content: withMediaPlaceholder(content.slice(0, 200), images),

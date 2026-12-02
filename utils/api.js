@@ -17,7 +17,8 @@ const SERVICE_ICON_MAP = {
   '课程表': '/assets/icons/svc-schedule.png',
   '一周CP': '/assets/icons/svc-couple.png',
   '社区论坛': '/assets/icons/svc-community.png',
-  '二手闲置': '/assets/icons/svc-idle.png',
+  '校园交易': '/assets/icons/svc-community.png',
+  '二手闲置': '/assets/icons/svc-community.png',
   '南校订水': '/assets/icons/svc-water.png',
   '北校订水': '/assets/icons/svc-water.png',
   '订水系统': '/assets/icons/svc-water.png',
@@ -28,9 +29,9 @@ const SERVICE_ICON_MAP = {
   '广轻维修': '/assets/icons/repair-logo.jpg',
   '广轻义修': '/assets/icons/repair-logo.jpg',
   '电脑义修': '/assets/icons/repair-logo.jpg',
-  '校历': '/assets/icons/svc-calendar.png',
+  '校历': '/assets/icons/svc-schedule.png',
   '自助购电': '/assets/icons/svc-power.png',
-  '零食店': '/assets/icons/svc-snack.png',
+  '零食店': '/assets/icons/svc-store.png',
   '杂货店': '/assets/icons/svc-store.png',
   '校园网': '/assets/icons/svc-network.png',
   '信息门户': '/assets/icons/school.png',
@@ -97,9 +98,10 @@ const FORUM_CATEGORY_MAP = {
   "校园活动": "日常话题",
   "打听求助": "日常话题",
   "学习经验": "日常话题",
-  "二手": "二手闲置",
-  "旧书交易": "二手闲置",
-  "吃瓜爆料": "树洞吐槽",
+  "二手": "校园交易",
+  "旧书交易": "校园交易",
+  "二手闲置": "校园交易"
+  // 「吃瓜爆料」自 2026-11-08 起是独立分类（发布页分类选项 + 首页 tab），不再归并到「树洞吐槽」
 };
 
 function normalizeForumCategory(category) {
@@ -183,6 +185,12 @@ function mapPost(r) {
     shareCount: r.shareCount || r.share_count || 0,
     verified: !!(r.verified || r.isVerified || r.is_verified),
     certLabel: r.certLabel || r.cert_label || "",
+    // 头衔经验：作者等级 { level, title }（服务端派生；匿名帖为 null）
+    authorLevel: r.authorLevel || null,
+    // 校园交易：交易类型（出售/求购）与价格（元，null=面议；仅交易帖有值）
+    tradeType: r.tradeType || null,
+    tradeSold: !!r.tradeSold,
+    price: r.price === undefined ? undefined : (r.price === null ? null : Number(r.price)),
     allowAnonymousPm: r.allowAnonymousPm === undefined ? true : !!r.allowAnonymousPm,
     postCount: r.postCount || r.post_count || 0,
     isHot: !!r.isHot,
@@ -201,12 +209,24 @@ function mapPost(r) {
 }
 
 // 首页展示配置（公开）：管理后台「配置」维护的轮播图与公告；无配置时返回空，首页回退本地默认
+// 更新公告页数据源：后台「配置 → 更新说明」启用条目全量，最新在前。
+// 与 getHomeConfig 同为公开只读，失败静默 —— 页面自带兜底文案，不弹「加载失败」。
+function getAppVersionNotes() {
+  return request
+    .get("/config/app-version-list", {}, false, { silent: true, retries: 0 })
+    .then((d) => (d && Array.isArray(d.list) ? d.list : []))
+    .catch(() => []);
+}
+
 function getHomeConfig() {
   return request.get("/config/home", {}, false, { silent: true }).then((d) => ({
     banners: (d && d.banners) || [],
     notice: (d && d.notice) || null,
-    // 发布页（发布帖子/发布跑腿）顶部自动轮播横幅
+    // 发布页顶部自动轮播横幅：「发布帖子」与「发布跑腿」各自独立配置，互不共享
     publishBanners: (d && d.publishBanners) || [],
+    errandPublishBanners: (d && d.errandPublishBanners) || [],
+    // 接单大厅顶部横幅（后台可配文案/图片/链接；未配置时页面回退内置警示条）
+    hallBanners: (d && d.hallBanners) || [],
   }));
 }
 
@@ -368,7 +388,19 @@ function getHotPostRank(period = "today", limit = 15) {
 // 发布横幅详情（发布页顶部横幅点击查看）：取 /config/home 中排序最前的启用发布横幅
 function getPublishBanner(id) {
   return request.get("/config/home", {}, false, { silent: true }).then((d) => {
-    const list = (d && d.publishBanners) || [];
+    // 发布页/接单大厅各自一套横幅，id 是 system_content 主键、全局唯一：
+    // 详情页只带 id 不带来源，合并三份列表即可精准命中（历史上可能有回退重复 id，去重）。
+    const list = [];
+    const seen = {};
+    ((d && d.publishBanners) || [])
+      .concat((d && d.errandPublishBanners) || [])
+      .concat((d && d.hallBanners) || [])
+      .forEach((item) => {
+      const key = String((item && item.id) || "");
+      if (!key || seen[key]) return;
+      seen[key] = true;
+      list.push(item);
+    });
     if (!list.length) return null;
     // 指定了公告 id 时精准匹配（发布页点击某条公告进详情）；未命中或未指定时回退第一条
     if (id !== undefined && id !== null && id !== "") {
@@ -464,6 +496,14 @@ function getScheduleList(options = {}) {
         scheduleUtils.normalizeCourse(item, index),
       ),
     );
+}
+
+// 学生认证专用：只验证教务账号并落凭证，不拉课表（秒级返回，区别于 syncSchedule）
+function verifyJwAccount(username, password) {
+  return request.post("/schedule/verify", { username, password }, true, {
+    showLoading: "正在验证…",
+    timeout: 30000,
+  });
 }
 
 function syncSchedule(username, password) {
@@ -586,6 +626,10 @@ function favoritePost(postId) {
   return request.post("/post/" + postId + "/favorite", {}, true);
 }
 
+function markPostSold(postId, sold) {
+  return request.post("/post/" + postId + "/trade-sold", { sold: sold ? 1 : 0 }, true);
+}
+
 // 蹲贴：切换「蹲」状态，返回 { followed, followCount }
 function followPost(postId) {
   return request.post("/post/" + postId + "/follow", {}, true);
@@ -616,6 +660,11 @@ function updatePostReviewNote(postId, reviewNote) {
 
 function deletePost(postId) {
   return request.del('/post/' + postId, {}, true);
+}
+
+// 管理员删帖并封禁发帖账号：服务端事务内一次完成软删帖 + 停用账号
+function removePostAndBan(postId) {
+  return request.post('/admin/posts/' + postId + '/remove-and-ban', {}, true);
 }
 
 function markPostNotInterested(postId, postOnly) {
@@ -766,6 +815,11 @@ function createActivity(data) {
   return request.post("/activity/create", data, true);
 }
 
+// 发布者编辑自己已发布的活动（服务端做归属校验）
+function updateActivity(id, data) {
+  return request.put("/activity/update/" + id, data, true);
+}
+
 function signupActivity(id) {
   return request.post("/activity/signup/" + id, {}, true);
 }
@@ -879,6 +933,7 @@ module.exports = {
   getActivities,
   getActivityDetail,
   createActivity,
+  updateActivity,
   signupActivity,
   getCoupleCurrent,
   submitCoupleSignup,
@@ -903,6 +958,7 @@ module.exports = {
   markErrandChatRead,
   getScheduleList,
   syncSchedule,
+  verifyJwAccount,
   submitScheduleCaptcha,
   refreshScheduleCaptcha,
   refreshJwData,
@@ -919,6 +975,7 @@ module.exports = {
   getScheduleConfig,
   getCommentList,
   getHomeConfig,
+  getAppVersionNotes,
   getCampusCardPages,
   getCampusCardPage,
   createCampusCardPage,
@@ -954,11 +1011,13 @@ module.exports = {
   parseImages,
   favoritePost,
   followPost,
+  markPostSold,
   getFollowedPosts,
   deleteComment,
   votePost,
   updatePostReviewNote,
   deletePost,
+  removePostAndBan,
   markPostNotInterested,
   reportPost,
   reportComment,

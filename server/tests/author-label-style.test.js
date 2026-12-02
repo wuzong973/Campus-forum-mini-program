@@ -19,8 +19,8 @@ const path = require("path");
 
 const ROOT = path.join(__dirname, "..", "..");
 const CARD_WXSS = path.join(ROOT, "components", "post-card", "post-card.wxss");
-const DETAIL_WXSS = path.join(ROOT, "pages", "post-detail", "index.wxss");
-const DETAIL_WXML = path.join(ROOT, "pages", "post-detail", "index.wxml");
+const DETAIL_WXSS = path.join(ROOT, "pkg-post", "pages", "post-detail", "index.wxss");
+const DETAIL_WXML = path.join(ROOT, "pkg-post", "pages", "post-detail", "index.wxml");
 
 let testCount = 0;
 function check(fn, message) {
@@ -86,7 +86,10 @@ const detailWxml = fs.readFileSync(DETAIL_WXML, "utf8");
 const TARGET = Object.assign({}, extractRule(cardCss, ".post-anonymous-label"), {
   padding: extractRule(cardCss, ".post-anonymous-main").padding,
 });
-const CURRENT = extractRule(detailCss, ".author-comment-label");
+// 详情页同款两层结构：.author-comment-label 外框 + .author-comment-main 内边距
+const CURRENT = Object.assign({}, extractRule(detailCss, ".author-comment-label"), {
+  padding: extractRule(detailCss, ".author-comment-main").padding,
+});
 
 // ===== 1. 逐项视觉属性一致 =====
 check(() => {
@@ -130,7 +133,15 @@ check(() => {
   assert.ok(!/<text class="author-comment-label"/.test(detailWxml), "不应残留 <text> 版「作者」标签");
 }, "不应残留 <text class=\"author-comment-label\">");
 
-// ===== 4. 反向验证：历史旧样式必须被判为不一致 =====
+// ===== 4. 分身 AN 角标：详情页评论区与首页帖子卡片同款 =====
+check(() => {
+  const target = extractRule(cardCss, ".post-anonymous-tag");
+  const current = extractRule(detailCss, ".author-comment-tag");
+  assert.deepStrictEqual(current, target, "评论区 AN 角标样式应与首页卡片完全一致");
+  assert.ok(/class="author-comment-tag"/.test(detailWxml), "评论区应渲染分身 AN 角标");
+}, "AN 角标与首页卡片同款");
+
+// ===== 5. 反向验证：历史旧样式必须被判为不一致 =====
 check(() => {
   const legacy = parseDecls(
     "flex: 0 0 auto; padding: 1rpx 8rpx; border: 1rpx solid #ffcaca; border-radius: 4rpx; " +

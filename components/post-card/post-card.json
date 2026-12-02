@@ -1,6 +1,7 @@
 {
   "component": true,
   "usingComponents": {
+    "title-chip": "/components/title-chip/index",
     "share-popup": "/components/share-popup/share-popup"
   }
 }

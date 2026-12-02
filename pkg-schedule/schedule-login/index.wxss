@@ -67,8 +67,12 @@
 }
 
 .login-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   margin-top: 48rpx;
   height: 88rpx;
+  padding: 0;
   line-height: 88rpx;
   background: var(--primary);
   color: #fff;

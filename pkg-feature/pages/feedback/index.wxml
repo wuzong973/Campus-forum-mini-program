@@ -1,52 +1,185 @@
 <view class="page">
   <view class="nav" style="padding-top: {{statusBarHeight}}px; height: {{statusBarHeight + navBarHeight}}px;">
-    <view class="nav-content" style="height: {{navBarHeight}}px;"><view class="back-pill spring-btn" hover-class="back-pill-hover press-spring" hover-stay-time="80" bindtap="goBack"><text class="back-pill-icon">‹</text><text>返回</text></view><text class="nav-title">意见(必回)</text><view class="nav-placeholder"></view></view>
+    <view class="nav-content" style="height: {{navBarHeight}}px;"><view class="back-pill spring-btn" hover-class="back-pill-hover press-spring" hover-stay-time="80" bindtap="goBack"><text class="back-pill-icon">‹</text><text>返回</text></view><text class="nav-title">{{composing ? '意见建议' : '意见反馈'}}</text><view class="nav-placeholder"></view></view>
   </view>
   <view style="height: {{statusBarHeight + navBarHeight}}px;"></view>
 
-  <scroll-view class="feedback-list" scroll-y scroll-top="{{scrollTop}}" style="height: calc(100vh - {{statusBarHeight + navBarHeight}}px);" bindscroll="onScroll" bindscrolltolower="onReachBottom">
-    <view class="public-tip">所有意见都会公开展示，管理员会逐条处理和回复。</view>
-    <view class="feedback-card anim-stagger" style="--i: {{index < 6 ? index : 0}};" wx:for="{{feedbacks}}" wx:for-item="feedback" wx:key="id" data-id="{{feedback.id}}" bindtap="onFeedbackTap">
-      <view class="feedback-author"><image class="avatar" src="{{feedback.avatarUrl}}" mode="aspectFill"></image><view class="author-meta"><view><text class="author-name">{{feedback.nickName}}</text><text class="type-tag">{{feedback.type}}</text></view><text class="feedback-time">{{feedback.timeText}}</text></view><text class="status-tag {{feedback.status}}">{{feedback.statusText}}</text><view class="card-more" wx:if="{{feedback.canManage}}" catchtap="onCardMore" data-id="{{feedback.id}}"><image class="card-more-icon" src="/assets/icons/more.png" mode="aspectFit"></image></view></view>
-      <text class="feedback-content">{{feedback.content}}</text>
-      <view class="feedback-images" wx:if="{{feedback.images.length}}"><image wx:for="{{feedback.images}}" wx:for-item="image" wx:key="*this" class="feedback-image" src="{{image}}" mode="aspectFill" data-id="{{feedback.id}}" data-url="{{image}}" data-urls="{{feedback.images}}" catchtap="onPreviewImage" bindlongpress="onImageQrScan"></image></view>
-      <view class="feedback-reply" wx:if="{{feedback.reply}}" catchtap="onReplyBoxTap" data-id="{{feedback.id}}">
-        <view class="reply-head"><text class="reply-label">管理员回复</text><view class="reply-head-right"><text class="reply-time">{{feedback.replyNickName}} · {{feedback.replyTimeText}}</text><view class="reply-more" wx:if="{{feedback.canManageReply}}" catchtap="onReplyMore" data-id="{{feedback.id}}"><image class="reply-more-icon" src="/assets/icons/more.png" mode="aspectFit"></image></view></view></view>
-        <text class="reply-content">{{feedback.reply}}</text>
+  <!-- ===== 列表态：状态 tabs + 意见卡（图八版式） ===== -->
+  <block wx:if="{{!composing}}">
+    <scroll-view class="feedback-list" scroll-y scroll-top="{{scrollTop}}" style="height: calc(100vh - {{statusBarHeight + navBarHeight}}px);" bindscroll="onScroll" bindscrolltolower="onReachBottom">
+      <view class="fb-tabs">
+        <view
+          wx:for="{{statusTabs}}"
+          wx:key="key"
+          class="fb-tab {{statusFilter === item.key ? 'fb-tab--active' : ''}}"
+          data-key="{{item.key}}"
+          bindtap="onStatusTabTap"
+        >{{item.label}}</view>
       </view>
-      <view class="feedback-comments" wx:if="{{feedback.comments.length}}">
-        <view class="comment-item" wx:for="{{feedback.comments}}" wx:for-item="comment" wx:key="id" catchtap="onCommentTap" bindlongpress="onCommentLongPress" data-fid="{{feedback.id}}" data-cid="{{comment.id}}" data-nick="{{comment.nickName}}">
-          <view class="comment-head"><view class="comment-author"><text class="comment-nick">{{comment.nickName}}</text><text class="comment-target" wx:if="{{comment.replyToNick}}">回复 @{{comment.replyToNick}}</text></view><text class="comment-time">{{comment.timeText}}</text></view>
-          <text class="comment-text">{{comment.content}}</text>
+
+      <view class="feedback-card post-card anim-stagger" style="--i: {{index < 6 ? index : 0}};" wx:for="{{feedbacks}}" wx:for-item="feedback" wx:key="id" data-id="{{feedback.id}}" bindtap="onCardTap">
+        <view class="post-header">
+          <image class="post-avatar" src="{{feedback.avatarUrl}}" mode="aspectFill"></image>
+          <view class="post-user-info">
+            <view class="post-nick-row">
+              <text class="post-nick">{{feedback.nickName}}</text>
+              <!-- 身份徽标与帖子卡片同款：默认「作者」，分身追加 AN 角标（2026-11-23 视觉统一） -->
+              <view class="post-anonymous-label"><text class="post-anonymous-main">作者</text><text class="post-anonymous-tag" wx:if="{{feedback.anonymousIdentity}}">AN</text></view>
+            </view>
+            <!-- 元信息行与帖子卡片同款：类型标签 · 时间（原「校区」下移到卡片底栏的校区标签） -->
+            <view class="post-meta">
+              <text class="meta-category">{{feedback.type}}</text>
+              <text class="meta-dot">·</text>
+              <text>{{feedback.timeText}}</text>
+            </view>
+          </view>
+          <view class="card-more" wx:if="{{feedback.canManage}}" catchtap="onCardMore" data-id="{{feedback.id}}"><image class="card-more-icon" src="/assets/icons/more.png" mode="aspectFit"></image></view>
+        </view>
+
+        <view class="post-content"><text>{{feedback.content}}</text></view>
+
+        <view class="post-images images-grid" wx:if="{{feedback.images.length}}">
+          <view class="post-img-wrap" wx:for="{{feedback.images}}" wx:for-item="image" wx:key="*this">
+            <image class="post-img" src="{{image}}" mode="aspectFill" data-id="{{feedback.id}}" data-url="{{image}}" data-urls="{{feedback.images}}" catchtap="onPreviewImage" bindlongpress="onImageQrScan"></image>
+          </view>
+        </view>
+
+        <block wx:if="{{openFeedbackId === feedback.id}}">
+          <view class="feedback-reply reply-item" wx:if="{{feedback.reply}}" catchtap="onReplyBoxTap" data-id="{{feedback.id}}">
+            <image class="reply-avatar" src="{{feedback.replyAvatarUrl}}" mode="aspectFill" lazy-load></image>
+            <view class="reply-content">
+              <view class="comment-meta">
+                <text class="comment-nick">{{feedback.replyNickName}}</text>
+                <text class="comment-time">{{feedback.replyTimeText}}</text>
+                <view class="reply-more" wx:if="{{feedback.canManageReply}}" catchtap="onReplyMore" data-id="{{feedback.id}}"><image class="reply-more-icon" src="/assets/icons/more.png" mode="aspectFit"></image></view>
+              </view>
+              <text class="comment-text">{{feedback.reply}}</text>
+            </view>
+          </view>
+
+          <view class="comment-list" wx:if="{{feedback.comments.length}}">
+            <view
+              class="comment-item"
+              wx:for="{{feedback.comments}}"
+              wx:for-item="comment"
+              wx:key="id"
+              catchtap="onCommentTap"
+              bindlongpress="onCommentLongPress"
+              data-fid="{{feedback.id}}"
+              data-cid="{{comment.id}}"
+              data-nick="{{comment.nickName}}"
+            >
+              <image class="comment-avatar" src="{{comment.avatarUrl}}" mode="aspectFill" lazy-load></image>
+              <view class="comment-content-wrap">
+                <view class="comment-meta">
+                  <text class="comment-nick">{{comment.nickName}}</text>
+                  <!-- 头衔芯片：与帖子/评价评论区同口径（仅主动佩戴时显示；分身评论不显示） -->
+                  <title-chip extra-class="level-chip" level="{{comment.authorLevel}}" wx:if="{{comment.authorLevel && !comment.isAnonymous && comment.authorLevel.worn}}" />
+                  <text class="comment-reply-to" wx:if="{{comment.replyToNick}}">回复 {{comment.replyToNick}}</text>
+                  <text class="comment-time">{{comment.timeText}}</text>
+                </view>
+                <text class="comment-text" wx:if="{{comment.content}}">{{comment.content}}</text>
+                <view class="comment-image-list" wx:if="{{comment.images.length}}">
+                  <image class="comment-image" wx:for="{{comment.images}}" wx:for-item="img" wx:key="*this" src="{{img}}" mode="aspectFill" lazy-load data-urls="{{comment.images}}" data-url="{{img}}" catchtap="onPreviewCommentImage"></image>
+                </view>
+              </view>
+            </view>
+          </view>
+        </block>
+
+        <view class="post-footer">
+          <!-- 底栏与帖子卡片同款：左侧校区标签（+ 状态标签），右侧评论数 / 管理员回复 -->
+          <view class="post-topic-meta">
+            <view class="campus-tag status-tag {{feedback.status}}" wx:if="{{feedback.status !== 'resolved'}}">{{feedback.statusText}}</view>
+            <view class="campus-tag" wx:if="{{feedback.campus}}">{{feedback.campus}}</view>
+          </view>
+          <view class="footer-actions">
+            <view class="footer-action" catchtap="onCommentEntry" data-id="{{feedback.id}}"><view class="pa-icon pa-comment"></view><text>{{feedback.commentCount || 0}}</text></view>
+            <view class="footer-action footer-action--reply" wx:if="{{isAdmin}}" catchtap="onAdminReplyTap" data-id="{{feedback.id}}"><text>回复</text></view>
+          </view>
+        </view>
+
+        <!-- 已解决印章：红色圆环 + 粗体字 + 墨点 + 轻微倾斜 + 半透明压印。
+             绝对定位压在卡片右侧、垂直居中，不参与文档流 —— 卡片高度与其余状态布局不受影响 -->
+        <view class="resolved-stamp" wx:if="{{feedback.status === 'resolved'}}"><text class="resolved-stamp-text">已解决</text></view>
+
+        <view class="reply-editor" wx:if="{{isAdmin && expandedId === feedback.id && (!feedback.reply || editingReplyId === feedback.id)}}" catchtap="noop">
+          <textarea class="reply-input" value="{{replyDraft}}" maxlength="500" placeholder="{{editingReplyId === feedback.id ? '编辑回复内容（公开可见）' : '以管理员身份回复（公开可见）'}}" bindinput="onReplyInput"></textarea>
+          <view class="reply-editor-actions"><button hover-class="press-spring" class="reply-cancel spring-btn" catchtap="cancelReply" hover-stay-time="120">取消</button><button hover-class="press-spring" class="reply-submit spring-btn" loading="{{replySubmitting}}" disabled="{{replySubmitting}}" catchtap="submitReply" hover-stay-time="120">{{editingReplyId === feedback.id ? '保存修改' : '发布回复'}}</button></view>
         </view>
       </view>
-      <view class="card-footer">
-        <text class="comment-entry">{{feedback.commentCount ? feedback.commentCount + ' 条评论' : '发表评论'}}</text>
-        <view class="admin-reply-entry" wx:if="{{isAdmin}}" catchtap="onAdminReplyTap" data-id="{{feedback.id}}">回复</view>
+      <empty-state wx:if="{{!loading && !feedbacks.length}}" icon="✏️" text="还没有意见，来写第一条吧" />
+      <load-more wx:if="{{feedbacks.length}}" loading="{{loading}}" hasMore="{{hasMore}}" />
+    </scroll-view>
+
+    <view class="publish-fab spring-btn" wx:if="{{!composerOpen}}" bindtap="openForm" hover-class="publish-fab--hover press-spring" hover-stay-time="120">
+      <view class="publish-pencil"></view>
+    </view>
+
+    <!-- 评论面板（列表态） -->
+    <view class="composer-mask" wx:if="{{composerOpen}}" bindtap="closeComposer"></view>
+    <view class="composer" wx:if="{{composerOpen}}" catchtap="noop" style="bottom: {{composerKeyboardHeight}}px;">
+      <view class="composer-grip" bindtap="closeComposer"><view class="composer-grip-bar"></view></view>
+      <!-- 已选图片置顶（参考版式：选图回来后缩略图在面板最上方、表情行之上） -->
+      <view class="comment-preview-images" wx:if="{{commentImages.length}}">
+        <view class="comment-preview-item" wx:for="{{commentImages}}" wx:key="*this">
+          <image class="comment-preview-img" src="{{item}}" mode="aspectFill" data-url="{{item}}" data-urls="{{commentImages}}" catchtap="onPreviewCommentImage"></image>
+          <view class="comment-preview-remove" data-index="{{index}}" catchtap="onRemoveCommentImage">×</view>
+        </view>
       </view>
-      <view class="comment-editor" wx:if="{{commentEditorId === feedback.id}}" catchtap="noop">
-        <view class="comment-editor-head"><text class="comment-editor-target" wx:if="{{commentTargetNick}}">回复 @{{commentTargetNick}}</text><text class="comment-editor-cancel" catchtap="closeCommentEditor">收起</text></view>
-        <view class="comment-editor-row"><input class="comment-input" value="{{commentDraft}}" focus placeholder="{{commentTargetNick ? '回复 @' + commentTargetNick + '：' : '公开发表评论，所有人可见'}}" maxlength="500" confirm-type="send" cursor-spacing="20" bindinput="onCommentInput" bindconfirm="submitComment"></input><button hover-class="press-spring" class="comment-send spring-btn" loading="{{commentSubmitting}}" disabled="{{commentSubmitting}}" catchtap="submitComment" hover-stay-time="120">发送</button></view>
-      </view>
-      <view class="reply-editor" wx:if="{{isAdmin && expandedId === feedback.id && (!feedback.reply || editingReplyId === feedback.id)}}" catchtap="noop">
-        <textarea class="reply-input" value="{{replyDraft}}" maxlength="500" placeholder="{{editingReplyId === feedback.id ? '编辑回复内容（公开可见）' : '以管理员身份回复（公开可见）'}}" bindinput="onReplyInput"></textarea>
-        <view class="reply-editor-actions"><button hover-class="press-spring" class="reply-cancel spring-btn" catchtap="cancelReply" hover-stay-time="120">取消</button><button hover-class="press-spring" class="reply-submit spring-btn" loading="{{replySubmitting}}" disabled="{{replySubmitting}}" catchtap="submitReply" hover-stay-time="120">{{editingReplyId === feedback.id ? '保存修改' : '发布回复'}}</button></view>
+      <scroll-view class="composer-emojis" scroll-x enhanced show-scrollbar="{{false}}" wx:if="{{composerEmojiOpen}}">
+        <view class="composer-emoji" wx:for="{{emojis}}" wx:key="*this" data-emoji="{{item}}" catchtap="onEmojiTap">{{item}}</view>
+      </scroll-view>
+      <textarea class="composer-input" value="{{commentDraft}}" placeholder="{{commentTargetNick ? '回复 ' + commentTargetNick : '说点什么...'}}" placeholder-class="composer-hint" maxlength="500" focus="{{commentFocus}}" hold-keyboard="{{true}}" adjust-position="{{false}}" cursor-spacing="16" bindinput="onCommentInput" bindfocus="onComposerFocus" bindblur="onComposerBlur" bindkeyboardheightchange="onComposerKeyboard"></textarea>
+      <view class="composer-tools">
+        <view class="composer-chip composer-chip--album" catchtap="onPickCommentImage" data-source="album"><view class="composer-chip-badge" wx:if="{{commentImages.length}}">{{commentImages.length}}</view></view>
+        <view class="composer-chip composer-chip--camera" catchtap="onPickCommentImage" data-source="camera"></view>
+        <view class="composer-chip composer-chip--emoji {{composerEmojiOpen ? 'on' : ''}}" catchtap="toggleComposerEmoji">☺</view>
+        <view class="composer-anon {{commentAnonymous ? 'on' : ''}}" catchtap="onToggleAnonymous"><view class="composer-anon-dot"></view><text>分身</text></view>
+        <text class="composer-count">{{commentDraft.length}}/500</text>
+        <view class="composer-send {{(commentDraft || commentImages.length) && !commentSubmitting ? 'on' : ''}}" bindtap="submitComment">发送</view>
       </view>
     </view>
-    <view class="empty" wx:if="{{!loading && !feedbacks.length}}">还没有意见，来写第一条吧</view>
-    <view class="loading-text" wx:if="{{loading}}">加载中...</view>
-    <view class="loading-text" wx:elif="{{feedbacks.length && !hasMore}}">已经到底了</view>
-  </scroll-view>
+  </block>
 
-  <view class="float-actions"><view class="float-action write-action" bindtap="openForm"><text class="action-icon">✎</text><text>填写</text></view><view class="float-action" bindtap="scrollToTop"><text class="action-icon">↑</text><text>顶部</text></view></view>
+  <!-- ===== 撰写态（图一版式）：内容卡（正文 + 图片）→ 联系方式 → 分身发布 → 发布 FAB ===== -->
+  <block wx:if="{{composing}}">
+    <view class="compose-wrap">
+      <view class="compose-card">
+        <textarea
+          class="compose-input"
+          value="{{feedbackContent}}"
+          placeholder="每条意见我都会回复的！"
+          placeholder-class="compose-hint"
+          maxlength="500"
+          cursor-spacing="24"
+          bindinput="onContentInput"
+        ></textarea>
+        <view class="compose-imgs">
+          <view class="compose-img-item" wx:for="{{images}}" wx:key="*this">
+            <image class="compose-img" src="{{item}}" mode="aspectFill" data-url="{{item}}" catchtap="onPreviewDraftImage"></image>
+            <text class="compose-img-remove" data-index="{{index}}" catchtap="onRemoveImage">×</text>
+          </view>
+          <view class="compose-img-add" wx:if="{{images.length < 4}}" bindtap="onChooseImage">＋</view>
+        </view>
+      </view>
 
-  <view class="mask" wx:if="{{showForm}}" bindtap="closeForm"></view>
-  <view class="form-sheet" wx:if="{{showForm}}" catchtap="noop">
-    <view class="sheet-header"><text class="sheet-title">{{editingId ? '编辑意见' : '填写意见'}}</text><text class="sheet-close" bindtap="closeForm">×</text></view>
-    <view class="form-row" bindtap="onSelectType"><text>意见类型</text><view class="form-value">{{feedbackType}} <text>›</text></view></view>
-    <view class="form-block"><text class="form-label">意见内容</text><textarea value="{{feedbackContent}}" maxlength="500" placeholder="请描述你的建议或遇到的问题，公开发布后所有用户可见" bindinput="onContentInput"></textarea><text class="char-count">{{feedbackContent.length}}/500</text></view>
-    <view class="form-block"><text class="form-label">图片说明</text><view class="upload-list"><view class="upload-item" wx:for="{{images}}" wx:key="*this"><image src="{{item}}" mode="aspectFill"></image><text class="remove-image" data-index="{{index}}" bindtap="onRemoveImage">×</text></view><view class="upload-add" wx:if="{{images.length < 4}}" bindtap="onChooseImage">＋</view></view></view>
-    <view class="form-block" wx:if="{{!editingId}}"><text class="form-label">联系方式（仅管理员可见，选填）</text><input placeholder="手机号或邮箱" value="{{contact}}" bindinput="onContactInput"></input></view>
-    <button hover-class="press-spring" class="submit-button spring-btn" loading="{{submitting}}" bindtap="submitFeedback" hover-stay-time="120">{{editingId ? '保存修改' : '公开发布'}}</button>
-  </view>
+      <view class="compose-row spring-btn" wx:if="{{!editingId}}" bindtap="onContactRowTap" hover-class="compose-row-hover press-spring" hover-stay-time="80">
+        <text class="compose-row-label">联系方式</text>
+        <view class="compose-row-value"><text class="{{contact ? 'compose-row-text' : 'compose-row-placeholder'}}">{{contact || '未填写'}}</text><text class="compose-row-chev">∨</text></view>
+      </view>
+      <view class="compose-row compose-row--static" wx:if="{{!editingId}}">
+        <text class="compose-row-label">分身发布</text>
+        <switch checked="{{composeAnonymous}}" color="#07c160" bindchange="onComposeAnonymousToggle"/>
+      </view>
+    </view>
+
+    <!-- 发布按钮：参照参考 App 的 PUBLISH 圆钮（蓝圆 + 白纸飞机 + 弧形 PUBLISH 标） -->
+    <view class="publish-fab compose-fab spring-btn" bindtap="submitFeedback" hover-class="compose-fab--hover press-spring" hover-stay-time="120">
+      <image class="compose-fab-plane" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZmZmZiI+PHBhdGggZD0iTTIgMjFMMjMgMTIgMiAzdjdsMTUgMi0xNSAydjd6Ii8+PC9zdmc+" mode="aspectFit"></image>
+      <text class="compose-fab-text">PUBLISH</text>
+    </view>
+  </block>
 </view>
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

@@ -2,9 +2,13 @@ const pool = require('../config/pool')
 const { success, fail, hasPermission } = require('../middleware/auth')
 const { clampPageSize, safeMessage } = require('../utils/helpers')
 const { createNotification, withMediaPlaceholder } = require('../services/notificationService')
+const { awardExp } = require('../services/expService')
+const { levelView, displayView, displayColorIndex, authorLevelOfRow } = require('../utils/levelConfig')
 const { normalizeLegacyAvatarUrl, normalizeAnonymousAvatarUrl, isAnonymousAvatarUrl, pickAnonymousAvatar } = require('../utils/defaultProfile')
 // 评论图片同样过一遍违规地址集合，避免已下线媒体继续展示（P02/P14）
 const mediaCheck = require('../services/mediaCheckService')
+// 文本内容安全（msgSecCheck v2）：评论创建/编辑都要过
+const textSecurity = require('../utils/textSecurity')
 
 function parseJson(value) {
   if (!value) return null
@@ -31,12 +35,22 @@ function presentComment(row) {
   // 导致真机上评论者头像渲染为灰色空圆。放在这里是最靠近数据出口的位置，
   // 不依赖 success() 的递归处理，也兼容下划线字段名。
   const rawAvatar = anonymousIdentity ? anonymousIdentity.avatarUrl : row.avatar_url
-  return Object.assign({}, row, {
+  const view = Object.assign({}, row, {
     nick_name: anonymousIdentity ? anonymousIdentity.nickName : row.nick_name,
     avatar_url: normalizeLegacyAvatarUrl(rawAvatar),
     is_anonymous: !!anonymousIdentity,
+    // 认证标签（如「官方」）：分身评论一律清空 —— 匿名身份下带出真实用户的认证，
+    // 等于把匿名者直接指认出来（与 reviewController 同一口径）
+    cert_label: anonymousIdentity ? '' : (row.cert_label || ''),
     images: mediaCheck.filterStoredImages(row.images),
   })
+  // 头衔经验：评论作者等级头衔（分身评论同样下发，与 postController 口径一致）；
+  // 头衔显示开关关闭时不下发（2026-11-08）；佩戴头衔优先（2026-11-10）
+  // 2026-11-11：worn = 主动佩戴（作者标签与头衔互斥时用）；color = 生效渐变色下标
+  // 2026-11-25c：统一走 authorLevelOfRow —— 它会优先返回佩戴中的「自定义头衔」，
+  // 与帖子/评价/意见三条链路口径一致（三处各写一份必然漂移）
+  view.author_level = authorLevelOfRow(row)
+  return view
 }
 
 /**
@@ -105,7 +119,7 @@ exports.list = async (req, res) => {
     const [countRows] = await pool.query('SELECT COUNT(*) as total FROM forum_comment WHERE post_id = ? AND status = 1', [postId])
     const userId = req.userId || 0
     const [rows] = await pool.query(
-      `SELECT c.*, u.nick_name, u.avatar_url, u.allow_anonymous_pm,
+      `SELECT c.*, u.nick_name, u.avatar_url, u.cert_label, u.allow_anonymous_pm, u.exp AS author_exp, u.title_visible AS author_title_visible, u.display_title_level AS author_display_title_level, u.display_title_color AS author_display_title_color, u.extra_title_levels AS author_extra_title_levels, u.display_custom_title_id AS author_custom_title_id,
         (SELECT COALESCE(JSON_UNQUOTE(JSON_EXTRACT(fc2.anonymous_identity, '$.nickName')), u2.nick_name) FROM forum_comment fc2 LEFT JOIN sys_user u2 ON fc2.user_id = u2.id WHERE fc2.id = c.parent_id) AS parent_nick_name,
         IF(EXISTS(SELECT 1 FROM forum_comment_like WHERE comment_id = c.id AND user_id = ?), 1, 0) AS is_liked
        FROM forum_comment c LEFT JOIN sys_user u ON c.user_id = u.id WHERE c.post_id = ? AND c.status = 1 ORDER BY ${sort === 'time' ? 'c.created_at DESC' : 'c.like_count DESC, c.created_at ASC'} LIMIT ? OFFSET ?`,
@@ -156,6 +170,8 @@ exports.like = async (req, res) => {
       const [comments] = await pool.query('SELECT user_id, post_id, content, images FROM forum_comment WHERE id = ?', [commentId])
       // 并发重复点赞（明细其实已存在）不再补发通知，避免作者收到两条一样的点赞提醒（P22）
       if (likedNow && comments.length && Number(comments[0].user_id) !== Number(req.userId)) {
+        // 头衔经验：评论作者收到点赞 +1（每日上限见 levelConfig；自赞不发）
+        awardExp(comments[0].user_id, 'comment_liked').catch(() => {});
         const [actors] = await pool.query('SELECT id, nick_name, avatar_url FROM sys_user WHERE id = ?', [req.userId])
         const actor = actors.length ? { id: actors[0].id, nickName: actors[0].nick_name, avatarUrl: actors[0].avatar_url } : null
         const [posts] = await pool.query('SELECT title FROM forum_post WHERE id = ?', [comments[0].post_id])
@@ -174,7 +190,12 @@ exports.like = async (req, res) => {
           postTitle: posts.length ? (posts[0].title || '') : ''
         }).catch(() => {})
       }
-      success(res, { liked: true })
+      // 头衔经验：点赞者本人获得（每日上限见 levelConfig；赞自己的评论不发，防自刷）。
+      // 2026-11-10：取消「同一条只发一次」去重 —— 重复点赞正常计次发经验，
+      // 达到每日上限时 expAward=null，客户端回落显示「点赞成功」
+      const selfLike = comments.length && Number(comments[0].user_id) === Number(req.userId);
+      const likeExpAward = likedNow && !selfLike ? await awardExp(req.userId, 'comment_like') : { awarded: false };
+      success(res, { liked: true, expAward: likeExpAward.awarded ? likeExpAward : null })
     }
   } catch (e) {
     fail(res, safeMessage(e), 500)
@@ -186,7 +207,7 @@ exports.topLiked = async (req, res) => {
   if (!postId) return fail(res, '缺少postId')
   try {
     const [rows] = await pool.query(
-      `SELECT c.id, c.like_count, c.user_id, c.images, c.anonymous_identity, u.nick_name, u.avatar_url
+      `SELECT c.id, c.like_count, c.user_id, c.images, c.anonymous_identity, u.nick_name, u.avatar_url, u.exp AS author_exp, u.title_visible AS author_title_visible, u.display_title_level AS author_display_title_level, u.display_title_color AS author_display_title_color, u.extra_title_levels AS author_extra_title_levels, u.display_custom_title_id AS author_custom_title_id
        FROM forum_comment c LEFT JOIN sys_user u ON c.user_id = u.id
        WHERE c.post_id = ? AND c.status = 1 AND c.like_count > 0
        ORDER BY c.like_count DESC, c.created_at ASC LIMIT 1`,
@@ -203,22 +224,33 @@ exports.create = async (req, res) => {
   if (typeof content === 'string' && content.trim().length > 1000) return fail(res, '评论不能超过1000个字符')
   if (!postId || !content || !content.trim()) return fail(res, '参数不完整')
   try {
+    // 文本内容安全：评论正文检测（scene=2 评论），命中直接拒绝，避免脏内容落库
+    await textSecurity.checkText(content, {
+      openid: req.user && req.user.openid,
+      scene: textSecurity.SCENE.COMMENT
+    })
     const normalizedAnonymousIdentity = parseAnonymousIdentity(anonymousIdentity)
     if (anonymousIdentity && !normalizedAnonymousIdentity) return fail(res, '分身身份格式不正确')
-    const [posts] = await pool.query('SELECT id, user_id, title FROM forum_post WHERE id = ? AND status = 1', [postId])
+    const [posts] = await pool.query('SELECT id, user_id, title, anonymous_identity FROM forum_post WHERE id = ? AND status = 1', [postId])
     if (!posts.length) return fail(res, '帖子不存在', 404)
     // 同一评论区身份一致性：该用户在此帖子下已有匿名评论时，一律复用首次存档的分身身份，
     // 不再采用客户端本次随机生成的身份，避免同一评论区每条评论头像昵称各不相同
     let effectiveIdentity = normalizedAnonymousIdentity
     if (effectiveIdentity) {
-      const [archived] = await pool.query(
-        `SELECT anonymous_identity FROM forum_comment
-         WHERE post_id = ? AND user_id = ? AND anonymous_identity IS NOT NULL
-         ORDER BY id DESC LIMIT 1`,
-        [postId, req.userId]
-      )
-      const existingIdentity = archived.length ? parseAnonymousIdentity(archived[0].anonymous_identity) : null
-      if (existingIdentity) effectiveIdentity = existingIdentity
+      // 帖主在自己的分身帖下评论：直接沿用发帖时的分身形象，保证头像昵称与帖子一致
+      const postIdentity = parseAnonymousIdentity(posts[0].anonymous_identity)
+      if (postIdentity && Number(posts[0].user_id) === Number(req.userId)) {
+        effectiveIdentity = postIdentity
+      } else {
+        const [archived] = await pool.query(
+          `SELECT anonymous_identity FROM forum_comment
+           WHERE post_id = ? AND user_id = ? AND anonymous_identity IS NOT NULL
+           ORDER BY id DESC LIMIT 1`,
+          [postId, req.userId]
+        )
+        const existingIdentity = archived.length ? parseAnonymousIdentity(archived[0].anonymous_identity) : null
+        if (existingIdentity) effectiveIdentity = existingIdentity
+      }
     }
     const imagesJson = Array.isArray(images) ? JSON.stringify(images) : null
     const [result] = await pool.query(
@@ -230,9 +262,13 @@ exports.create = async (req, res) => {
     let actor = effectiveIdentity
       ? { id: null, nickName: effectiveIdentity.nickName, avatarUrl: effectiveIdentity.avatarUrl }
       : null
+    // 认证标签（如「官方」）随创建响应回传：客户端乐观上屏后据此补徽标，不必等列表刷新。
+    // 分身评论恒为空 —— 匿名身份不得带出真实用户的认证
+    let actorCertLabel = ''
     if (!actor) {
-      const [actors] = await pool.query('SELECT id, nick_name, avatar_url FROM sys_user WHERE id = ?', [req.userId])
+      const [actors] = await pool.query('SELECT id, nick_name, avatar_url, cert_label FROM sys_user WHERE id = ?', [req.userId])
       actor = actors.length ? { id: actors[0].id, nickName: actors[0].nick_name, avatarUrl: actors[0].avatar_url } : null
+      actorCertLabel = actors.length ? (actors[0].cert_label || '') : ''
     }
     const actorSnapshot = {
       actorUserId: actor ? actor.id : null,
@@ -309,9 +345,12 @@ exports.create = async (req, res) => {
       }, actorSnapshot)).catch(() => {})
     }
     // 返回实际生效的匿名身份：客户端乐观上屏时用它纠偏，保证显示与服务端存档一致
-    success(res, { id: result.insertId, anonymousIdentity: effectiveIdentity })
+    // 头衔经验：发评论 +5（每日前 6 条有效，见 levelConfig）；发放结果随响应下发，客户端弹「经验+X」
+    const expAward = await awardExp(req.userId, 'comment_create');
+    success(res, { id: result.insertId, anonymousIdentity: effectiveIdentity, certLabel: actorCertLabel, expAward: expAward.awarded ? expAward : null })
   } catch (e) {
-    fail(res, safeMessage(e), 500)
+    // 内容安全命中/服务不可用会带 status + expose，需原样返回给用户
+    fail(res, e && e.expose ? e.message : safeMessage(e), (e && e.status) || 500)
   }
 }
 
@@ -320,11 +359,16 @@ exports.update = async (req, res) => {
   if (typeof content === 'string' && content.trim().length > 1000) return fail(res, '评论不能超过1000个字符')
   if (!content || !content.trim()) return fail(res, '内容不能为空')
   try {
+    // 编辑评论同样要过文本安全：否则「先发正常内容、再改成违规内容」可绕过创建时的检测
+    await textSecurity.checkText(content, {
+      openid: req.user && req.user.openid,
+      scene: textSecurity.SCENE.COMMENT
+    })
     const [result] = await pool.query('UPDATE forum_comment SET content = ? WHERE id = ? AND user_id = ? AND status = 1', [content.trim(), req.params.id, req.userId])
     if (!result.affectedRows) return fail(res, '无权编辑或评论不存在', 403)
     success(res, null)
   } catch (e) {
-    fail(res, safeMessage(e), 500)
+    fail(res, e && e.expose ? e.message : safeMessage(e), (e && e.status) || 500)
   }
 }
 

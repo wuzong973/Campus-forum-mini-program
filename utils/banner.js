@@ -77,7 +77,7 @@ function buildCommunityBanner(posts) {
       id: 'community-hot-' + hot.id,
       title: hot.title || '校园热帖正在发酵',
       subtitle: (hot.nickName || '同学') + ' · ' + (hot.commentCount || 0) + ' 条讨论',
-      link: '/pages/post-detail/index?id=' + hot.id
+      link: '/pkg-post/pages/post-detail/index?id=' + hot.id
     })
   }
   return Object.assign({}, base, {

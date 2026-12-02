@@ -24,6 +24,18 @@ module.exports = {
   items: () => get('/items'),
   createItem: (data) => post('/items', data),
   updateItem: (id, data) => put('/items/' + id, data),
+  // 自定义头衔（2026-11-25c）：运营自建头衔（两段名称 + 渐变配色 + 芯片样式）
+  customTitles: (data) => get('/custom-titles', data),
+  customTitlesPublished: () => get('/custom-titles/published'),
+  createCustomTitle: (data) => post('/custom-titles', data),
+  updateCustomTitle: (id, data) => put('/custom-titles/' + id, data),
+  setCustomTitleStatus: (id, status) => post('/custom-titles/' + id + '/status', { status }),
+  deleteCustomTitle: (id) => del('/custom-titles/' + id),
+  // 头衔兑换码（2026-11-25）：随机码**只能**由管理员生成（服务端挂 requireAdmin('item.manage')），
+  // 用户端只有输入核销，没有生成入口
+  titleCodes: (data) => get('/title-codes', data),
+  createTitleCodes: (data) => post('/title-codes', data),
+  disableTitleCode: (id) => post('/title-codes/' + id + '/disable'),
   // 校园卡自定义页面（可多张）：列表走 /config 读接口（带 token 可读到下线草稿）；
   // 新增/编辑跳 pages/banner-detail?scope=campusCard[&id=]，上下架与删除在本页完成
   campusCardPages: () => request.get('/config/campus-card-pages', {}, true, { silent: true }).then((d) => (d && d.list) || []),
@@ -63,8 +75,11 @@ module.exports = {
   withdrawals: (data) => get('/withdrawals', data),
   reviewWithdrawal: (id, action, note, opts) => post('/withdrawals/' + id + '/review', { action, note: note || '' }, opts),
   updateCertLabel: (id, certLabel) => put('/users/' + id + '/cert-label', { certLabel: certLabel || '' }),
-  riderVerifications: (data) => get('/rider-verifications', data),
-  reviewRiderVerification: (id, action, note) => post('/rider-verifications/' + id + '/review', { action, note: note || '' }),
+  // 解除学生认证（删除教务绑定）：认证只影响接单
+  revokeStudentVerify: (id) => del('/users/' + id + '/student-verify'),
+  // 学生认证 - 证件审核（2026-11-27）：列表 + 通过/驳回
+  studentVerifyRequests: (data) => get('/student-verify', data),
+  reviewStudentVerify: (id, action, note) => put('/student-verify/' + id, { action, note: note || '' }),
   admins: () => get('/admins'),
   createAdmin: (query, role) => post('/admins', { query, role }),
   auditLogs: (data) => get('/audit-logs', data),

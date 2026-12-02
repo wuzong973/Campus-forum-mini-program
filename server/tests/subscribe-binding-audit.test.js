@@ -237,7 +237,9 @@ async function run() {
   check(() => {
     // 声明为「备用」的模板暂无业务触点（见 subscribeService.js 注释）
     // audit 已于 2026-09-14 接入「跑腿订单异议裁决」，不再属于备用
-    const STANDBY = ['userPmNotice', 'reportResult']
+    // auditCert / auditPass 的唯一业务触点原是骑手认证审核，该审核已随
+    // 「仅学生认证作为接单门槛」改造下线（2026-11），两模板回归备用
+    const STANDBY = ['userPmNotice', 'reportResult', 'auditCert', 'auditPass']
     const svcSrc = fs.readFileSync(path.join(SERVER, 'services', 'subscribeService.js'), 'utf8')
 
     // ① 从源码解析「模板类型 → 便捷函数名」（函数体内 push(userId, '<type>'）。

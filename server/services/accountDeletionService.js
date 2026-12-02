@@ -141,7 +141,11 @@ async function deleteUserData(conn, userId) {
   await conn.query('DELETE FROM review_comment WHERE user_id = ?', [userId])
   await conn.query('DELETE FROM review_target_like WHERE user_id = ?', [userId])
   await conn.query('DELETE FROM review_comment_like WHERE user_id = ?', [userId])
-  await conn.query('DELETE FROM rider_verification WHERE user_id = ?', [userId])
+  // rider_verification 已随骑手认证下线（2026-11）停止建表：存量库仍有历史行要清理，
+  // 新库没有这张表 —— ER_NO_SUCH_TABLE 跳过即可，不影响注销主流程
+  await conn.query('DELETE FROM rider_verification WHERE user_id = ?', [userId]).catch((e) => {
+    if (e && e.code !== 'ER_NO_SUCH_TABLE') throw e
+  })
   await conn.query('DELETE FROM user_blacklist WHERE user_id = ? OR blocked_id = ?', [userId, userId])
 
   // 11) 去标识化账号本身：清空 PII、置为不可用、释放 openid/手机号/学号供重新注册。

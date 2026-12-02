@@ -39,6 +39,8 @@ function check(fn, message) {
 
 /* ---------- 页面清单 ---------- */
 const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
+// app.json 的全局组件注册（对全部页面生效，页面 json 可不重复声明）
+const GLOBAL_COMPONENTS = app.usingComponents || {}
 const pages = []
 ;(app.pages || []).forEach((p) => pages.push(p))
 ;(app.subPackages || app.subpackages || []).forEach((sp) => {
@@ -185,7 +187,9 @@ pages.forEach((p) => {
   })
 
   // B. 自定义组件注册
-  const uc = json.usingComponents || {}
+  // 组件来源有两处：页面 json 的 usingComponents（局部，优先）+ app.json 的 usingComponents（全局）。
+  // 2026-11-24 起 update-dialog 走全局注册（80 个页面各写一遍必然漏），只查页面 json 会误报。
+  const uc = Object.assign({}, GLOBAL_COMPONENTS, json.usingComponents || {})
   w.tags.forEach((t) => {
     if (!uc[t]) { badTags.push(p + ' → <' + t + '> 未在 usingComponents 注册'); return }
     const rel = uc[t]

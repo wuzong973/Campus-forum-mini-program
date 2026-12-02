@@ -126,19 +126,6 @@ Page({
     stars: [1, 2, 3, 4, 5],
     myRating: 0,
     starLabels: STAR_LABELS,
-    // ===== 多维度评分（食堂 / 商圈）=====
-    // dimensions 为服务端下发的维度定义（含 weight 与分类措辞）；课程评分下发 []，端上走单一星级分支
-    dimensions: [],
-    dimsSupported: false,
-    // 本次待提交的维度分 {taste:4, env:5, ...}；重新评分时由 myDims 回填
-    myDims: {},
-    // 四维是否都已选（控制「提交评分」按钮可用）
-    dimsReady: false,
-    dimSubmitting: false,
-    // 渲染用扁平行（WXML 不做动态键取值，统一在 JS 里拼好）
-    dimRows: [],
-    // 各维度均分（服务端下发；无维度明细时为 null）
-    dimAverages: null,
     commentSorts: COMMENT_SORTS,
     // 默认按赞数排序（热度优先），与帖子详情页口径一致
     commentSort: 'likes',
@@ -160,8 +147,10 @@ Page({
     inputFocus: false,
     // 回复折叠记忆：{ [顶层评价id]: true } 表示已展开全部回复
     expandedReplyIds: {},
-    // 表情面板（与帖子详情页同款表情组）
-    showEmojiPanel: false,
+    // 评论面板（与帖子详情页同款两态：常态灰胶囊 → 点开面板；表情行在面板内）
+    composerOpen: false,
+    composerKeyboardHeight: 0,
+    composerEmojiOpen: false,
     emojis: [
       '😀', '😂', '😍', '🥰', '😎', '😭', '👍', '👏',
       '🙏', '🔥', '❤️', '🎉', '🤔', '😋', '😴', '💪',
@@ -185,6 +174,8 @@ Page({
       return
     }
     this.setData({ targetId: id, currentUserId: Number(this.currentUserInfo().id) || 0 })
+    // 评论锚点：消息页/服务通知跳入时携带 commentId，评论加载后直接定位到该条评论/回复
+    this._pendingCommentAnchor = Number(options.commentId) || 0
     this.loadDetail()
     this.reloadComments()
   },
@@ -214,10 +205,8 @@ Page({
         // 根级食堂 / 商圈是容器（挂档口 / 店铺），本身不可评分：不显示分数与评分人数
         const rateable = target.rateable !== false
         const score = rateable && Number(target.ratingCount) > 0 ? Number(target.ratingAvg).toFixed(1) : '暂无'
-        // 多维度评分（食堂 / 商圈）：服务端下发维度定义（含权重与分类措辞）与各维度均分；
-        // 课程评分下发 []，端上走原来的单一星级分支。
-        const dimensions = rateable && Array.isArray(target.dimensions) ? target.dimensions : []
-        const myDims = (target.myDims && typeof target.myDims === 'object') ? target.myDims : {}
+        // 评分统一为单一星级（2026-11-23 由四维评分改回）：服务端仍会下发 dimensions /
+        // dimAverages 供其他端使用，本页不再消费
         this.setData({
           loading: false,
           loadFailed: false,
@@ -226,12 +215,6 @@ Page({
           scoreText: rateable ? score : '',
           ratingCountText: rateable ? (Number(target.ratingCount) || 0) + '人评分' : '',
           myRating: Number(target.myRating) || 0,
-          dimensions,
-          dimsSupported: dimensions.length > 0,
-          myDims,
-          dimAverages: target.dimAverages || null,
-          dimsReady: dimensions.length > 0 && dimensions.every((d) => Number(myDims[d.key]) >= 1),
-          dimRows: this.buildDimRows(dimensions, myDims, target.dimAverages),
           liked: !!target.liked,
           likeCount: Number(target.likeCount) || 0,
           commentCount: Number(target.commentCount) || 0
@@ -273,76 +256,6 @@ Page({
     })
   },
 
-  // ===== 多维度评分（食堂 / 商圈）=====
-  // 把「维度定义 + 我的选择 + 各维度均分」拼成扁平行，避免在 WXML 里做动态键取值。
-  buildDimRows(dimensions, myDims, dimAverages) {
-    const dims = Array.isArray(dimensions) ? dimensions : []
-    const mine = myDims || {}
-    const avg = (dimAverages && typeof dimAverages === 'object') ? dimAverages : null
-    return dims.map((d) => ({
-      key: d.key,
-      label: d.label,
-      weight: d.weight,
-      my: Number(mine[d.key]) || 0,
-      // 该维度暂无带明细的评分时为 null，端上显示「—」
-      avg: avg && avg[d.key] != null ? Number(avg[d.key]) : null
-    }))
-  },
-
-  // 点某一维度的星：只更新该维度；四维齐了「提交评分」才可点
-  onDimStarTap(e) {
-    const ds = e.currentTarget.dataset
-    const dim = String(ds.dim || '')
-    const value = Number(ds.score)
-    if (!dim || !value) return
-    if (!auth.requireLogin('评分需要先登录')) return
-    if (this.data.dimSubmitting) return
-    const myDims = Object.assign({}, this.data.myDims, { [dim]: value })
-    const dimensions = this.data.dimensions || []
-    const dimsReady = dimensions.length > 0 && dimensions.every((d) => Number(myDims[d.key]) >= 1)
-    wx.vibrateShort({ type: 'light' })
-    this.setData({
-      myDims,
-      dimsReady,
-      dimRows: this.buildDimRows(dimensions, myDims, this.data.dimAverages)
-    })
-  },
-
-  // 提交多维度评分：四维一次性提交，服务端按权重算综合分
-  onSubmitDims() {
-    if (this.data.dimSubmitting) return
-    if (!this.data.dimsReady) {
-      wx.showToast({ title: '请把四项都选好', icon: 'none' })
-      return
-    }
-    if (!auth.requireLogin('评分需要先登录')) return
-    const dims = {}
-    ;(this.data.dimensions || []).forEach((d) => { dims[d.key] = Number(this.data.myDims[d.key]) })
-    this.setData({ dimSubmitting: true })
-    api.rateReviewTarget(this.data.targetId, dims).then((res) => {
-      const ratingCount = Number((res && res.ratingCount) || 0)
-      const ratingAvg = Number((res && res.ratingAvg) || 0)
-      const savedDims = (res && res.dims) || dims
-      const dimAverages = (res && res.dimAverages) || this.data.dimAverages
-      this.setData({
-        dimSubmitting: false,
-        myRating: Number((res && res.score) || 0),
-        myDims: savedDims,
-        dimAverages,
-        dimRows: this.buildDimRows(this.data.dimensions, savedDims, dimAverages),
-        scoreText: ratingCount > 0 ? ratingAvg.toFixed(1) : '暂无',
-        ratingCountText: ratingCount + '人评分',
-        target: this.data.target
-          ? Object.assign({}, this.data.target, { ratingAvg: ratingAvg, ratingCount: ratingCount })
-          : this.data.target
-      })
-      wx.showToast({ title: '已提交，综合分 ' + Number((res && res.score) || 0).toFixed(1), icon: 'none' })
-    }).catch((err) => {
-      this.setData({ dimSubmitting: false })
-      wx.showToast({ title: (err && err.message) || '评分失败', icon: 'none' })
-    })
-  },
-
   // ===== 评价列表（两级树：顶层评价 + 其下回复）=====
   reloadComments() {
     this.setData({ commentPage: 1, comments: [], commentFlat: [], commentHasMore: true })
@@ -365,9 +278,75 @@ Page({
         // 计数一律以服务端为准（旧实现本地 +1，会与服务端真实值漂移）
         commentCount: Number((res && res.total) || 0) || this.data.commentCount
       })
+      // 带评论锚点进入（通知跳转）时，每页加载完都尝试定位
+      this.applyPendingCommentAnchor()
     }).catch(() => {
       this.setData({ commentLoading: false, commentHasMore: false })
     })
+  },
+
+  // ===== 评论锚点（与帖子详情页同款交互）=====
+  // 目标评论已加载：展开（若是折叠的回复）并滚动定位 + 琥珀高亮；
+  // 还没加载：自动继续向后翻页查找，直到找到 / 没有更多 / 达到扫描上限。
+  applyPendingCommentAnchor() {
+    const anchorId = this._pendingCommentAnchor
+    if (!anchorId) return
+    const anchor = this.resolveCommentAnchor(this.data.comments || [], anchorId)
+    if (anchor) {
+      this._pendingCommentAnchor = 0
+      this._anchorPagesScanned = 0
+      // 展开回复后 buildCommentTree 重建了列表，等下一帧再滚动
+      wx.nextTick(() => this.scrollCommentAnchorIntoView(anchor))
+      return
+    }
+    this._anchorPagesScanned = (this._anchorPagesScanned || 0) + 1
+    if (this.data.commentHasMore && !this.data.commentLoading && this._anchorPagesScanned < 15) {
+      this.loadComments()
+    } else {
+      this._pendingCommentAnchor = 0
+    }
+  },
+
+  // 目标节点 id 按渲染后的树判定：顶层是 comment-，回复是 reply-；
+  // 回复默认只展示前 3 条，目标被折叠时先展开该顶层评价的回复列表再定位
+  resolveCommentAnchor(comments, targetId) {
+    const id = Number(targetId)
+    if (!id) return ''
+    const roots = comments || []
+    for (let i = 0; i < roots.length; i++) {
+      const root = roots[i]
+      if (Number(root.id) === id) return 'comment-' + id
+      const replies = root.replies || []
+      for (let j = 0; j < replies.length; j++) {
+        if (Number(replies[j].id) !== id) continue
+        if (!root.expandedReplies) {
+          const expandedReplyIds = Object.assign({}, this.data.expandedReplyIds)
+          expandedReplyIds[root.id] = true
+          this.setData({
+            expandedReplyIds,
+            comments: buildCommentTree(this.data.commentFlat, expandedReplyIds, this.data.commentSort)
+          })
+        }
+        return 'reply-' + id
+      }
+    }
+    return ''
+  },
+
+  // 页面滚动定位（本页不是 scroll-view，直接用 selector 让基础库量位置）；
+  // 高亮约 2.4s 后淡出，连续触发时后者打断前者的计时
+  scrollCommentAnchorIntoView(anchor) {
+    wx.pageScrollTo({
+      selector: '#' + anchor,
+      offsetTop: -120,
+      duration: 300
+    })
+    if (this._anchorHighlightTimer) clearTimeout(this._anchorHighlightTimer)
+    this.setData({ commentHighlightId: anchor })
+    this._anchorHighlightTimer = setTimeout(() => {
+      this._anchorHighlightTimer = null
+      if (this.data.commentHighlightId === anchor) this.setData({ commentHighlightId: '' })
+    }, 2400)
   },
 
   onCommentSortTap(e) {
@@ -433,11 +412,67 @@ Page({
     const id = Number(e.currentTarget.dataset.id)
     if (!id) return
     const nick = e.currentTarget.dataset.nick || ''
-    this.setData({ replyTo: id, replyToNick: nick, inputFocus: true })
+    this.setData({ replyTo: id, replyToNick: nick })
+    this.openComposer()
   },
 
   onCancelReply() {
     this.setData({ replyTo: 0, replyToNick: '', inputFocus: false })
+  },
+
+  // ===== 评论面板：与帖子详情页同款（灰胶囊 → 面板，键盘高度自适应）=====
+  openComposer() {
+    if (this._composerCloseTimer) {
+      clearTimeout(this._composerCloseTimer)
+      this._composerCloseTimer = null
+    }
+    if (this.data.composerOpen) {
+      if (!this.data.inputFocus) this.setData({ inputFocus: true })
+      return
+    }
+    this.setData({ composerOpen: true, composerEmojiOpen: false, composerKeyboardHeight: 0 })
+    // 首帧 textarea 未挂载，置 focus 拉不起键盘，等一帧
+    if (this._composerFocusTimer) clearTimeout(this._composerFocusTimer)
+    this._composerFocusTimer = setTimeout(() => {
+      this._composerFocusTimer = null
+      this.setData({ inputFocus: true })
+    }, 60)
+  },
+
+  closeComposer() {
+    if (this._composerFocusTimer) {
+      clearTimeout(this._composerFocusTimer)
+      this._composerFocusTimer = null
+    }
+    const keepReply = !!(this.data.inputText || this.data.commentImages.length)
+    // 先失焦再卸载：聚焦时直接摘掉原生 textarea 会留残影层
+    this.setData({ inputFocus: false })
+    if (wx.hideKeyboard) wx.hideKeyboard({ complete() {} })
+    if (this._composerCloseTimer) clearTimeout(this._composerCloseTimer)
+    this._composerCloseTimer = setTimeout(() => {
+      this._composerCloseTimer = null
+      this.setData({
+        composerOpen: false,
+        composerKeyboardHeight: 0,
+        // 底栏占位还原成「说点什么...」，有草稿时保留回复态
+        replyTo: keepReply ? this.data.replyTo : 0,
+        replyToNick: keepReply ? this.data.replyToNick : ''
+      })
+    }, 60)
+  },
+
+  onComposerKeyboard(e) {
+    const raw = Number((e && e.detail && e.detail.height) || 0) || 0
+    // 收起键盘可能回调 0/负值/异常大值：夹到 [0,600]，否则面板被顶出屏幕
+    this.setData({ composerKeyboardHeight: raw > 0 && raw < 600 ? raw : 0 })
+  },
+
+  onComposerFocus() {
+    if (!this.data.inputFocus) this.setData({ inputFocus: true })
+  },
+
+  onComposerBlur() {
+    this.setData({ inputFocus: false })
   },
 
   // 展开/收起某条顶层评价的回复（只定点更新该条的展示字段，不整表重建）
@@ -688,10 +723,17 @@ Page({
     this.setData({ inputText: e.detail.value })
   },
 
-  // ===== 表情面板（与帖子详情页同款）=====
+  // ===== 表情行（面板内横向条，与帖子详情页同款）=====
   toggleEmojiPanel() {
     if (!auth.requireLogin('发布评价需要先登录')) return
-    this.setData({ showEmojiPanel: !this.data.showEmojiPanel, inputFocus: false })
+    const open = !this.data.composerEmojiOpen
+    // 开表情必须收键盘，且键盘高度直接归零：keyboardheightchange 不保证回调
+    this.setData({
+      composerEmojiOpen: open,
+      inputFocus: !open,
+      composerKeyboardHeight: open ? 0 : this.data.composerKeyboardHeight
+    })
+    if (open && wx.hideKeyboard) wx.hideKeyboard({ complete() {} })
   },
 
   onEmojiTap(e) {
@@ -701,9 +743,10 @@ Page({
   },
 
   // 分身开关：开启后本次发布以随机分身身份展示（论坛评论同款规范）
+  // 切分身不收键盘（2026-11-18 录屏）：textarea 已开 hold-keyboard，这里再把焦点兜回去
   onToggleAnonymous() {
     if (!auth.requireLogin('发布评价需要先登录')) return
-    this.setData({ commentAnonymous: !this.data.commentAnonymous })
+    this.setData({ commentAnonymous: !this.data.commentAnonymous, inputFocus: true })
   },
 
   // ===== 评论区分身身份一致性 =====
@@ -749,7 +792,7 @@ Page({
         wechat.uploadImages(paths).then((urls) => {
           wx.hideLoading()
           const uploaded = (urls || []).filter(Boolean)
-          this.setData({ commentImages: this.data.commentImages.concat(uploaded).slice(0, 9), showEmojiPanel: false })
+          this.setData({ commentImages: this.data.commentImages.concat(uploaded).slice(0, 9), composerEmojiOpen: false })
         }).catch(() => {
           wx.hideLoading()
           wx.showToast({ title: '图片上传失败，请重试', icon: 'none' })
@@ -769,7 +812,7 @@ Page({
   onPreviewCommentImage(e) {
     const { url, urls } = e.currentTarget.dataset
     if (!url || !urls || !urls.length) return
-    wx.previewImage({ current: url, urls })
+    wx.previewImage({ current: url, urls, showmenu: true })
   },
 
   // 长按评论图：识别二维码 / 保存图片（与帖子详情页同款）
@@ -823,9 +866,14 @@ Page({
         commentCount: Number((res && res.commentCount) || this.data.commentCount + 1),
         replyTo: 0,
         replyToNick: '',
-        inputFocus: false
+        composerEmojiOpen: false
       })
       wx.showToast({ title: parentIdBackup ? '已回复' : '已发布', icon: 'success' })
+      // 发布成功收起评论面板（与帖子详情页同款，2026-11-20 录屏确认不要再卡在输入态）：
+      // 新顶层评价已置顶 / 回复落在所属线程内，滚过去并高亮约 2.4s；失败回退不动面板
+      this.closeComposer()
+      const anchor = (parentId ? 'reply-' : 'comment-') + comment.id
+      wx.nextTick(() => this.scrollCommentAnchorIntoView(anchor))
     }).catch(() => {
       this.setData({ sending: false, replyTo: parentIdBackup, replyToNick: savedReplyToNick })
     })

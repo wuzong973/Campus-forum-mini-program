@@ -31,7 +31,7 @@ exports.list = async (req, res) => {
   try {
     const [[count]] = await pool.query('SELECT COUNT(*) AS total FROM system_notification WHERE user_id = ?', [req.userId])
     const [rows] = await pool.query(
-      `SELECT n.id, n.type, n.title, n.content, n.related_id, n.is_read, n.created_at,
+      `SELECT n.id, n.type, n.scene, n.title, n.content, n.related_id, n.is_read, n.created_at,
         n.actor_user_id, n.actor_nick, n.actor_avatar, n.post_title, n.comment_images, n.source_comment_id,
         u2.nick_name AS actor_real_nick, u2.avatar_url AS actor_real_avatar,
         fp.title AS related_post_title
@@ -53,7 +53,7 @@ exports.list = async (req, res) => {
           if (Array.isArray(parsed)) commentImages = parsed
         } catch (e) {}
         return {
-          id: item.id, type: item.type, title: item.title, content: item.content,
+          id: item.id, type: item.type, scene: item.scene || '', title: item.title, content: item.content,
           relatedId: item.related_id, isRead: !!item.is_read, createdAt: item.created_at,
           // 互动通知展示信息：优先快照，历史通知回退到点赞者资料/帖子标题
           actorUserId: anonPersona ? 0 : (item.actor_user_id || 0),

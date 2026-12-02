@@ -170,7 +170,7 @@ check('可选清单里的页面都不能有「缺参数就退出」的守卫', (
 
 check('需要参数的详情页确实都在排除表里', () => {
   const MUST_EXCLUDE = [
-    '/pages/post-detail/index',
+    '/pkg-post/pages/post-detail/index',
     '/pages/profile/index',
     '/pages/errand-detail/index',
     '/pages/webview/index',
@@ -210,7 +210,7 @@ const NORMALIZE_CASES = [
   ['/pages/index/index', '/pages/index/index', '主包真实页面不得被加前缀'],
   ['/pages/schedule/index', '/pages/schedule/index', 'tabBar 主包页面不得被改'],
   ['/pkg-feature/pages/activity/index', '/pkg-feature/pages/activity/index', '已正确的不动'],
-  ['/pages/post-detail/index?id=3', '/pages/post-detail/index?id=3', '详情页带 query 不动'],
+  ['/pkg-post/pages/post-detail/index?id=3', '/pkg-post/pages/post-detail/index?id=3', '详情页带 query 不动'],
   ['https://other.com/x.html', 'https://other.com/x.html', '外链不动（.html 是正常的）'],
   ['#小程序://帕云校园/abc', '#小程序://帕云校园/abc', '微信短链不动（交给校验去拒绝）'],
   ['', '', '空串不动']
@@ -252,7 +252,7 @@ check('页面存在性检查：清单外且无参数的路径要拦，带参数�
   assert.strictEqual(pageList.pageExistenceReason(''), '', '空串不归它管')
   assert.strictEqual(pageList.pageExistenceReason('https://a.com'), '', '外链不归它管')
   assert.strictEqual(pageList.pageExistenceReason('/pkg-feature/pages/activity/index'), '', '清单内的页面应放行')
-  assert.strictEqual(pageList.pageExistenceReason('/pages/post-detail/index?id=3'), '', '带参数的详情页应放行')
+  assert.strictEqual(pageList.pageExistenceReason('/pkg-post/pages/post-detail/index?id=3'), '', '带参数的详情页应放行')
   assert.strictEqual(pageList.pageExistenceReason('/pages/campus-service/index?id=3'), '', '被排除但带参数的页面应放行')
   assert.ok(pageList.pageExistenceReason('/pages/typo/index'), '清单外且无参数的路径必须拦下（大概率拼错）')
   assert.ok(
@@ -325,8 +325,8 @@ check('搜索结果里的每一项都真实存在于清单（按下标回查会�
 })
 
 check('帖子详情页路径拼装：只有正整数 id 才产出路径', () => {
-  assert.strictEqual(pageList.postDetailPath(123), '/pages/post-detail/index?id=123', '正常 id 拼装错误')
-  assert.strictEqual(pageList.postDetailPath('456'), '/pages/post-detail/index?id=456', '字符串数字应可用')
+  assert.strictEqual(pageList.postDetailPath(123), '/pkg-post/pages/post-detail/index?id=123', '正常 id 拼装错误')
+  assert.strictEqual(pageList.postDetailPath('456'), '/pkg-post/pages/post-detail/index?id=456', '字符串数字应可用')
   ;[0, -1, '', null, undefined, 'abc', 1.5, NaN].forEach((v) => {
     assert.strictEqual(
       pageList.postDetailPath(v),

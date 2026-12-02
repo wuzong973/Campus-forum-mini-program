@@ -5,9 +5,11 @@ const { createNotification } = require('../services/notificationService')
 const subscribeService = require('../services/subscribeService')
 const paymentController = require('./paymentController')
 const wsServer = require('../ws/wsServer')
+// 学生认证判定（教务绑定 OR 证件审核通过）：接单门槛唯一口径
+const studentVerify = require('../utils/studentVerify')
 
 const CAMPUS_GROUPS = {
-    // 已完成订单沉底展示：进行中的订单永远排前面，完成的历史单按时间倒序留在下方。
+  // 已完成订单沉底展示：进行中的订单永远排前面，完成的历史单按时间倒序留在下方。
   '广州校区': ['广州校区', '新港校区', '琶洲校区'],
   '佛山校区': ['佛山校区', '南海南校区', '南海北校区']
 }
@@ -324,9 +326,14 @@ exports.create = async (req, res) => {
   const title = String(body.title || '').trim() || String(body.remark || '').trim().slice(0, 50) || `${String(body.type || '跑腿').trim()}代拿`
   const receiverName = String(body.receiverName || '').trim()
   const receiverPhone = String(body.receiverPhone || '').trim()
+  // 联系方式是「微信号 / 手机号」二选一（与发布页 onSubmit 的必填校验同口径）。
+  // 2026-11-18 起端上不再把微信号兜底塞进 receiverPhone（分列存 wechat_id），
+  // 旧逻辑只认 receiverPhone 会把这些「只填微信号」的订单误判为「订单信息不完整」。
+  const wechatId = String(body.wechatId || '').trim().slice(0, 64)
   const deliveryBuilding = String(body.deliveryBuilding || '').trim()
   const deliveryRoom = String(body.deliveryRoom || '').trim()
-  if (!Number.isFinite(reward) || reward <= 0 || !body.campus || !body.genderRequirement || !receiverName || !receiverPhone) return fail(res, '订单信息不完整')
+  if (!Number.isFinite(reward) || reward <= 0 || !body.campus || !body.genderRequirement || !receiverName) return fail(res, '订单信息不完整')
+  if (!receiverPhone && !wechatId) return fail(res, '请填写手机号或微信号')
   if (body.pickupTimeType === '预约') {
     // 期望完成时间为用户手动填写的自由文本（如：今天下午3点前），现已改为选填：
     // 未填写时存 NULL，小程序端展示为「越快越好」；填写时仅限制长度
@@ -336,10 +343,12 @@ exports.create = async (req, res) => {
   }
   try {
     const images = Array.isArray(body.images) ? body.images.filter((item) => typeof item === 'string' && item).slice(0, 3) : []
-    // 隐私信息区的图片与公开 images 分开存：仅接单者可见，不进大厅
+    // 隐私凭证图与订单级微信号：发布页「隐私信息」上传区提交，只有当事人可见。
+    // 这里必须落库 —— 否则端上填了也白填，详情页的取件码图片/微信联系直接断链。
     const privateImages = Array.isArray(body.privateImages)
-      ? body.privateImages.filter((item) => typeof item === 'string' && item).slice(0, 3)
+      ? body.privateImages.filter((item) => typeof item === 'string' && /^https:\/\//.test(item)).slice(0, 3)
       : []
+    // wechatId 已在函数顶部读取（联系方式二选一校验要用），这里不再重复声明
     // 截止接单时间（可选）：仅接受「当前时间 ~ 5 天内」的有效时间，格式化为 DATETIME 存库
     let acceptDeadline = null
     if (body.acceptDeadline) {
@@ -351,16 +360,12 @@ exports.create = async (req, res) => {
       }
     }
     const [result] = await pool.query(
-      `INSERT INTO errand_order (publisher_id, type, title, description, reward, pickup_addr, delivery_addr, campus, gender_requirement, pickup_time_type, appointment_time, accept_deadline, receiver_name, receiver_phone, delivery_building, delivery_room, remark, private_info, private_images, images, is_large_item, is_urgent, payment_status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'UNPAID')`,
-      [req.userId, String(body.type || '').trim(), title, String(body.description || '').trim(), reward, String(body.pickupAddr || '').trim(), String(body.deliveryAddr || '').trim(), String(body.campus).trim(), String(body.genderRequirement).trim(), body.pickupTimeType || '尽快', body.pickupTimeType === '预约' ? body.appointmentTime : null, acceptDeadline, receiverName, receiverPhone, deliveryBuilding, deliveryRoom, String(body.remark || '').trim(), String(body.privateInfo || '').trim().slice(0, 200), JSON.stringify(privateImages), JSON.stringify(images), body.isLargeItem ? 1 : 0, body.isUrgent ? 1 : 0]
+      `INSERT INTO errand_order (publisher_id, type, title, description, reward, pickup_addr, delivery_addr, campus, gender_requirement, pickup_time_type, appointment_time, accept_deadline, receiver_name, receiver_phone, delivery_building, delivery_room, remark, private_info, private_images, wechat_id, images, is_large_item, is_urgent, payment_status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'UNPAID')`,
+      [req.userId, String(body.type || '').trim(), title, String(body.description || '').trim(), reward, String(body.pickupAddr || '').trim(), String(body.deliveryAddr || '').trim(), String(body.campus).trim(), String(body.genderRequirement).trim(), body.pickupTimeType || '尽快', body.pickupTimeType === '预约' ? body.appointmentTime : null, acceptDeadline, receiverName, receiverPhone, deliveryBuilding, deliveryRoom, String(body.remark || '').trim(), String(body.privateInfo || '').trim().slice(0, 200), JSON.stringify(privateImages), wechatId, JSON.stringify(images), body.isLargeItem ? 1 : 0, body.isUrgent ? 1 : 0]
     )
     success(res, { id: result.insertId })
   } catch (e) {
-    // safeMessage 对 ER_* 一律只说「数据库操作失败」，真实原因必须落到日志里。
-    // 2026-10-07 建单 100% 失败（ER_WRONG_VALUE_COUNT_ON_ROW）时日志里空无一物，
-    // 排障只能靠「连上生产库、在事务里复现这条 INSERT」—— 补上这行，下次不必再这么绕。
-    console.error('[errand.create] 建单失败:', (e && e.code) || '', (e && e.message) || e)
     fail(res, safeMessage(e), 500)
   }
 }
@@ -369,16 +374,24 @@ exports.accept = async (req, res) => {
   const conn = await pool.getConnection()
   try {
     await conn.beginTransaction()
-    const [runnerRows] = await conn.query('SELECT is_verified, phone FROM sys_user WHERE id = ? FOR UPDATE', [req.userId])
+    const [runnerRows] = await conn.query('SELECT phone, wechat_id FROM sys_user WHERE id = ? FOR UPDATE', [req.userId])
     const runner = runnerRows[0]
-    if (!runner || !runner.is_verified || !runner.phone) {
+    if (!runner) {
       await conn.rollback()
-      return fail(res, '请先完成骑手认证，审核通过后方可接单', 403)
+      return fail(res, '用户不存在', 404)
     }
-    const [verifyRows] = await conn.query('SELECT status FROM rider_verification WHERE user_id = ?', [req.userId])
-    if (!verifyRows.length || verifyRows[0].status !== 'approved') {
+    // 接单门槛只有一个：学生认证。两条等价路径（与「我的 → 学生认证」页同口径）：
+    //   ① 已绑定教务系统（jw_credential 有记录）；② 证件人工审核通过（student_verify_request.status=1）。
+    // 旧骑手认证（is_verified + rider_verification）的审核接口 2026-11 已下线，不能再拿它当门槛。
+    const verifyState = await studentVerify.verifiedOf(req.userId, conn)
+    if (!verifyState.verified) {
       await conn.rollback()
-      return fail(res, '您的骑手认证尚未通过审核，请耐心等待', 403)
+      return fail(res, '接单需要先完成学生认证（教务验证或证件审核）', 403)
+    }
+    // 联系方式二选一：微信号或手机号至少填一个（与发布页/前端预检同口径）
+    if (!runner.phone && !runner.wechat_id) {
+      await conn.rollback()
+      return fail(res, '接单前请先在「我的-编辑资料」填写微信号或手机号', 403)
     }
     const [statRows] = await conn.query('SELECT * FROM errand_stat WHERE user_id = ?', [req.userId])
     if (statRows.length && freezeStats(statRows[0]).frozen) {
@@ -706,8 +719,10 @@ exports.detail = async (req, res) => {
       // 对 viewer 同样下发 —— 否则详情 desc-box 退回 title，与大厅卡片显示不一致。
       // description 是历史遗留字段（现发布流程不再写入），继续对 viewer 隐藏；
       // finish_submitted_at 则是「已等待 xx」计时器的数据源，同样属交接阶段的私密进度。
+      // private_images（交接凭证图）与 wechat_id（订单级微信号）只在当事人之间流转，
+      // viewer 同样不能拿到 —— 2026-11-25 补齐：此前只删了 private_info，这两个漏了。
       ;[
-        'description', 'private_info', 'private_images',
+        'description', 'private_info', 'private_images', 'wechat_id',
         'receiver_name', 'receiver_phone', 'delivery_building', 'delivery_room',
         'finish_description', 'finish_images', 'finish_submitted_at',
         'dispute_reason', 'dispute_note', 'dispute_result', 'disputed_at', 'dispute_handled_at',

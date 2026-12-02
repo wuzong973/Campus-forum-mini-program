@@ -310,6 +310,7 @@ Page({
       fail: () => {
         wx.showToast({ title: "图片打开失败，请重试", icon: "none" });
       },
+      showmenu: true
     });
   },
 

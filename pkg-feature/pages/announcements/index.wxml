@@ -1,4 +1,30 @@
 <view class="page">
   <view class="page-head"><text class="head-title">更新公告</text><text class="head-desc">校园论坛的近期改动</text></view>
-  <view class="notice-list"><view class="notice-card anim-stagger" style="--i: {{index < 6 ? index : 0}};" wx:for="{{notices}}" wx:key="title"><text class="notice-version">{{item.version}}</text><text class="notice-title">{{item.title}}</text><text class="notice-content">{{item.content}}</text></view></view>
+  <view class="notice-list">
+    <view class="notice-card anim-stagger" style="--i: {{index < 6 ? index : 0}};" wx:for="{{notices}}" wx:key="id">
+      <!-- 管理员「···」：排序 / 修改 / 删除（仅管理员可见，普通用户不渲染） -->
+      <view class="notice-more" wx:if="{{isAdmin && item.noticeId}}" catchtap="onNoticeMore" data-id="{{item.noticeId}}" data-index="{{index}}">
+        <image class="notice-more-icon" src="/assets/icons/more.png" mode="aspectFit"></image>
+      </view>
+      <text class="notice-version">{{item.version}}</text>
+      <text class="notice-title">{{item.title}}</text>
+      <text class="notice-content">{{item.content}}</text>
+      <view class="notice-images" wx:if="{{item.images.length}}">
+        <image
+          wx:for="{{item.images}}"
+          wx:for-item="img"
+          wx:key="*this"
+          class="notice-image"
+          src="{{img}}"
+          mode="aspectFill"
+          data-url="{{img}}"
+          data-urls="{{item.images}}"
+          catchtap="onPreviewImage"
+          bindlongpress="onImageLongPress"
+        ></image>
+      </view>
+    </view>
+  </view>
 </view>
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

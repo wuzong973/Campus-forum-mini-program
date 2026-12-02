@@ -263,10 +263,10 @@ check('保存轮播：拼错的页面路径被拦下', () => {
 
 check('保存轮播：帖子详情页路径（带 query）放行', () => {
   const stub = makeAdminStub()
-  return runBuildPayload(bannerForm('/pages/post-detail/index?id=42'), 'content', stub).then((r) => {
+  return runBuildPayload(bannerForm('/pkg-post/pages/post-detail/index?id=42'), 'content', stub).then((r) => {
     assert.strictEqual(r.ok, true, '带 query 的详情页应放行：' + JSON.stringify(r.modals))
     const body = JSON.parse(stub.__calls.updateContent[0].payload.body)
-    assert.strictEqual(body.link, '/pages/post-detail/index?id=42', '详情页路径不该被改写')
+    assert.strictEqual(body.link, '/pkg-post/pages/post-detail/index?id=42', '详情页路径不该被改写')
   })
 })
 

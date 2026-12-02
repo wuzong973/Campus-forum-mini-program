@@ -99,8 +99,9 @@ Page({
 
   loadHiddenPosts() {
     this.setData({ loading: true })
+    // 服务端返回原始行（蛇形命名），过 mapPost 让卡片拿到与首页一致的完整字段
     api.getMyHiddenPosts().then((hiddenPosts) => {
-      this.setData({ hiddenPosts: hiddenPosts || [], hiddenLoaded: true, loading: false })
+      this.setData({ hiddenPosts: (hiddenPosts || []).map(api.mapPost), hiddenLoaded: true, loading: false })
     }).catch(() => {
       this.setData({ hiddenLoaded: true, loading: false })
     })
@@ -121,8 +122,10 @@ Page({
     this.setData({ loading: true })
     // 「我蹲的贴」取真实蹲贴数据（forum_post_follow）。此前误用收藏接口
     // getMyInteractionList('favorited')，导致收藏过的帖子被当成蹲贴展示。
+    // 服务端返回原始行（蛇形命名），过一遍 mapPost 让卡片拿到与首页一致的完整字段
     api.getFollowedPosts('mine').then((res) => {
-      this.setData({ squattedPosts: (res && res.list) || [], squattedLoaded: true, loading: false })
+      const squattedPosts = ((res && res.list) || []).map(api.mapPost)
+      this.setData({ squattedPosts, squattedLoaded: true, loading: false })
     }).catch(() => {
       this.setData({ squattedLoaded: true, loading: false })
     })
@@ -181,6 +184,6 @@ Page({
 
   goPublish() {
     if (!auth.requirePublishReady()) return
-    wx.navigateTo({ url: '/pages/post-publish/index' })
+    wx.navigateTo({ url: '/pkg-post/pages/post-publish/index' })
   }
 })

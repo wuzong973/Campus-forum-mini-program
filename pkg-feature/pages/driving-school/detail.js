@@ -63,7 +63,7 @@ Page({
   onPreviewImage(e) {
     const url = e.currentTarget.dataset.url
     if (!url) return
-    wx.previewImage({ urls: this.data.images.length ? this.data.images : [url], current: url })
+    wx.previewImage({ urls: this.data.images.length ? this.data.images : [url], current: url, showmenu: true })
   },
 
   // 报名材料与常见问题：进入学车指南

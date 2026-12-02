@@ -1,16 +1,31 @@
-.post-card { position: relative; margin: 0 0 16rpx; padding: 24rpx 22rpx 18rpx; background: #ffffff; border-radius: 12rpx; box-shadow: 0 3rpx 12rpx rgba(35, 50, 74, .05); }
+@import "../../styles/title-colors.wxss";
+/* 卡片圆角对齐参考图（图五，2026-11-20）：24rpx 明显圆角，各处帖子卡共用 */
+.post-card { position: relative; margin: 0 0 16rpx; padding: 24rpx 22rpx 18rpx; background: #ffffff; border-radius: 24rpx; box-shadow: 0 3rpx 12rpx rgba(35, 50, 74, .05); }
 .post-card:active { background: #fbfcfe; }
+/* 分身帖：左侧竖色条（2026-11-21 参考图，仅 isAnonymous 的卡片）。
+   用「背景渐变」而不是 border-left / 伪元素：
+     · border-left 会让卡片内容整体右移，同屏里分身卡与普通卡的内文左右不齐；
+     · 伪元素想盖住圆角就得自己算圆角，稍微内缩就会在左上/左下留缺口。
+   渐变是画在卡片自己的背景盒里的，天然被 border-radius 裁切 —— 四个角自动贴合。 */
+.post-card.is-anon { background: linear-gradient(90deg, #c9d8ee 0, #c9d8ee 8rpx, #ffffff 8rpx, #ffffff 100%); }
+/* 按压态要保持同款渐变，否则一按色条就消失 */
+.post-card.is-anon:active { background: linear-gradient(90deg, #c9d8ee 0, #c9d8ee 8rpx, #fbfcfe 8rpx, #fbfcfe 100%); }
 .post-header { display: flex; align-items: center; min-height: 64rpx; }
 .post-avatar { width: 60rpx; height: 60rpx; margin-right: 14rpx; border-radius: 50%; background: #eef2f7; flex: 0 0 auto; }
 .post-user-info { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4rpx; }
 .post-nick { overflow: hidden; color: #233247; font-size: 27rpx; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .post-nick-row { display: flex; align-items: center; gap: 8rpx; }
 .post-anonymous-label { display: inline-flex; align-items: center; overflow: hidden; height: 34rpx; flex: 0 0 auto; border-radius: 9rpx; background: #f34e72; color: #fff; font-size: 22rpx; font-weight: 700; line-height: 1; }
+/* 官方号徽标：与「作者」同位同尺寸，仅换底色（对齐群聊「官方」徽标的黑底） */
+.post-anonymous-label.is-official { background: #1a1c20; }
 .post-anonymous-main { display: inline-flex; align-items: center; height: 100%; padding: 0 11rpx; }
 .post-anonymous-tag { display: inline-flex; align-items: center; height: 100%; padding: 0 6rpx; background: #f6d84a; color: #4c5b22; font-size: 16rpx; line-height: 1; }
 .post-pin-tag { flex: 0 0 auto; margin-right: 10rpx; padding: 0 8rpx; border-radius: 4rpx; background: #ff6b2c; color: #fff; font-size: 15rpx; line-height: 30rpx; }
 .post-deleted-stamp { position: absolute; top: 82rpx; right: 30rpx; z-index: 1; padding: 14rpx 20rpx; border: 5rpx solid rgba(120, 126, 137, .62); border-radius: 50%; color: rgba(120, 126, 137, .78); font-size: 28rpx; font-weight: 700; transform: rotate(-12deg); }
-.post-cert-label { flex: 0 0 auto; padding: 2rpx 10rpx; border-radius: 4rpx; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #fff; font-size: 20rpx; font-weight: 500; line-height: 1.4; }
+.post-sold-stamp { position: absolute; top: 76rpx; right: 26rpx; z-index: 1; display: flex; align-items: center; justify-content: center; width: 118rpx; height: 118rpx; border: 4rpx solid rgba(13, 148, 94, .8); border-radius: 50%; background: rgba(255, 255, 255, .14); color: #0d945e; font-size: 30rpx; font-weight: 800; letter-spacing: 2rpx; padding-left: 2rpx; transform: rotate(-12deg); }
+.post-cert-label { flex: 0 0 auto; padding: 2rpx 10rpx; border-radius: 4rpx; background: linear-gradient(135deg, #667eea 0%, #764ba2); color: #fff; font-size: 20rpx; font-weight: 500; line-height: 1.4; }
+/* 头衔徽标：尺寸对齐「作者」标签（2026-11-10）；配色见 styles/title-colors.wxss */
+.post-level-chip { flex: 0 0 auto; height: 34rpx; padding: 0 11rpx; border-radius: 9rpx; color: #fff; font-size: 22rpx; font-weight: 700; line-height: 34rpx; }
 .post-time { color: #a5afbc; font-size: 21rpx; }
 .post-meta { display: flex; align-items: center; gap: 9rpx; color: #9ea9b7; font-size: 21rpx; }
 .meta-dot { color: #d3d9e0; }
@@ -33,15 +48,24 @@
 .post-video { width: 100%; height: 100%; background: #000; border-radius: 8rpx; }
 .post-img-error { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: #8290a0; font-size: 22rpx; }
 .image-count { position: absolute; right: 8rpx; bottom: 8rpx; min-width: 44rpx; height: 32rpx; padding: 0 8rpx; border-radius: 16rpx; background: rgba(0, 0, 0, .56); color: #fff; font-size: 20rpx; line-height: 32rpx; text-align: center; }
+/* ===== 校园交易信息行（仅交易帖渲染） ===== */
+.post-trade-row { display: flex; align-items: center; gap: 12rpx; margin-top: 14rpx; padding: 14rpx 18rpx; border-radius: 12rpx; background: #f7f9fc; }
+.trade-type-badge { flex: 0 0 auto; padding: 4rpx 14rpx; border-radius: 6rpx; color: #fff; font-size: 21rpx; font-weight: 700; }
+.trade-type--sell { background: #2e9e5b; }
+.trade-type--buy { background: #e8830c; }
+.trade-price { flex: 1; min-width: 0; color: #e64340; font-size: 32rpx; font-weight: 800; text-align: right; }
+.trade-price--negotiable { color: #8a97a8; font-size: 24rpx; font-weight: 500; }
+
 .post-footer { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin-top: 18rpx; padding-top: 14rpx; border-top: 1rpx solid #f0f2f5; }
 .post-topic-meta { display: flex; align-items: center; min-width: 0; gap: 10rpx; }
 .campus-tag { max-width: 138rpx; overflow: hidden; padding: 3rpx 8rpx; border-radius: 4rpx; background: #f0f5ff; color: #5e7fb6; font-size: 20rpx; text-overflow: ellipsis; white-space: nowrap; }
-.footer-actions { display: flex; align-items: center; justify-content: flex-end; gap: 14rpx; flex: 1; min-width: 0; }
-.footer-action { display: flex; align-items: center; gap: 4rpx; color: #99a5b4; font-size: 20rpx; white-space: nowrap; }
-.footer-action-icon { width: 44rpx; height: 44rpx; opacity: .72; }
+.footer-actions { display: flex; align-items: center; justify-content: flex-end; gap: 18rpx; flex: 1; min-width: 0; }
+.footer-action { display: flex; align-items: center; gap: 6rpx; color: #99a5b4; font-size: 20rpx; white-space: nowrap; }
+.footer-action-icon { width: 44rpx; height: 44rpx; opacity: .72; background-repeat: no-repeat; background-position: center; }
 .footer-action.active-like { color: #e75e6b; }
-.footer-action.active-like .footer-action-icon, .footer-action.active-favorite .footer-action-icon { opacity: 1; }
+.footer-action.active-like .footer-action-icon, .footer-action.active-favorite .footer-action-icon, .footer-action.active-follow .footer-action-icon { opacity: 1; }
 .footer-action.active-favorite { color: #d49429; }
+.footer-action.active-follow { color: #6d9eeb; }
 .note-editor-mask { position: fixed; z-index: 1000; inset: 0; background: rgba(0, 0, 0, .48); }
 .note-editor { position: fixed; z-index: 1001; left: 50%; width: 660rpx; padding: 28rpx; box-sizing: border-box; border-radius: 8rpx; background: #fff; box-shadow: 0 14rpx 36rpx rgba(23, 38, 59, .18); transform: translateX(-50%); }
 .note-editor-header { display: flex; align-items: center; justify-content: space-between; }
@@ -49,7 +73,7 @@
 .note-editor-count { color: #9aa6b6; font-size: 22rpx; }
 .note-editor-input { width: 100%; height: 174rpx; margin-top: 20rpx; padding: 18rpx; box-sizing: border-box; border: 1rpx solid #dce3ec; border-radius: 6rpx; background: #f8fafc; color: #203147; font-size: 27rpx; line-height: 1.5; }
 .note-editor-actions { display: flex; gap: 16rpx; margin-top: 20rpx; }
-.note-editor-btn { flex: 1; height: 74rpx; margin: 0; border: 0; border-radius: 6rpx; font-size: 27rpx; line-height: 74rpx; }
+.note-editor-btn { display: flex; flex: 1; height: 74rpx; align-items: center; justify-content: center; margin: 0; padding: 0; border: 0; border-radius: 6rpx; font-size: 27rpx; line-height: 74rpx; }
 .note-editor-btn::after { border: none; }
 .note-editor-btn.cancel { background: #f1f3f6; color: #627084; }
 .note-editor-btn.confirm { background: #3478f6; color: #fff; }
@@ -57,7 +81,7 @@
 
 .anon-sheet-mask { position: fixed; z-index: 1100; inset: 0; background: rgba(0, 0, 0, .45); }
 .anon-sheet { position: fixed; z-index: 1101; left: 0; right: 0; bottom: 0; background: #f4f4f6; border-radius: 36rpx 36rpx 0 0; padding: 44rpx 40rpx calc(56rpx + env(safe-area-inset-bottom)); }
-.anon-sheet-close { position: absolute; top: 36rpx; right: 32rpx; width: 64rpx; height: 64rpx; border-radius: 50%; background: #e9e9ec; color: #7c7c82; font-size: 40rpx; line-height: 60rpx; text-align: center; }
+.anon-sheet-close { position: absolute; top: 36rpx; right: 32rpx; display: flex; width: 64rpx; height: 64rpx; align-items: center; justify-content: center; border-radius: 50%; background: #e9e9ec; color: #7c7c82; font-size: 40rpx; line-height: 60rpx; text-align: center; }
 .anon-sheet-user { display: flex; align-items: center; }
 .anon-sheet-avatar { width: 108rpx; height: 108rpx; border-radius: 26rpx; background: #fff; flex: 0 0 auto; }
 .anon-sheet-nick { margin-left: 24rpx; font-size: 36rpx; font-weight: 700; color: #1a1a1a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -86,19 +110,45 @@
 .footer-action.anim-unpop .footer-action-icon { animation: cardActionUnpop .28s ease; }
 @keyframes cardActionPop { 0% { transform: scale(.55); } 55% { transform: scale(1.22); } 100% { transform: scale(1); } }
 @keyframes cardActionUnpop { 0% { transform: scale(1.18); } 100% { transform: scale(1); } }
-.heart-fly { position: absolute; left: 6rpx; top: -12rpx; width: 26rpx; height: 26rpx; pointer-events: none; z-index: 3; animation: heartFloatUp .85s cubic-bezier(.22, .61, .36, 1) forwards; }
-.heart-fly-core { position: absolute; left: 1rpx; top: 4rpx; width: 24rpx; height: 22rpx; }
-.heart-fly-core::before, .heart-fly-core::after { content: ""; position: absolute; top: 0; width: 12rpx; height: 19rpx; border-radius: 12rpx 12rpx 0 0; background: #e75e6b; }
-.heart-fly-core::before { left: 12rpx; transform: rotate(-45deg); transform-origin: 0 100%; }
-.heart-fly-core::after { left: 0; transform: rotate(45deg); transform-origin: 100% 100%; }
-@keyframes heartFloatUp { 0% { transform: translateY(0) scale(.5); opacity: 0; } 18% { transform: translateY(-14rpx) scale(1.15); opacity: 1; } 60% { transform: translateY(-58rpx) scale(1); opacity: .92; } 100% { transform: translateY(-96rpx) scale(.85); opacity: 0; } }
+.like-fly { position: absolute; left: 6rpx; top: -12rpx; width: 26rpx; height: 26rpx; pointer-events: none; z-index: 3; animation: likeFloatUp .85s cubic-bezier(.22, .61, .36, 1) forwards; }
+/* 飘心不再单独存一份 SVG：模板里给它挂了 act-thumb on，图形直接复用上面那枚实心大拇指 */
+.like-fly-core { position: absolute; inset: 0; background-repeat: no-repeat; }
+@keyframes likeFloatUp { 0% { transform: translateY(0) scale(.5); opacity: 0; } 18% { transform: translateY(-14rpx) scale(1.15); opacity: 1; } 60% { transform: translateY(-58rpx) scale(1); opacity: .92; } 100% { transform: translateY(-96rpx) scale(.85); opacity: 0; } }
 
-/* ===== 点赞图标 SVG 双态：未选中灰描边，选中整体实心红 ===== */
-.footer-action-icon { background-size: 100% 100%; background-repeat: no-repeat; }
-.act-heart { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2399a5b4' d='M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z'/%3E%3C/svg%3E"); }
-.act-heart.on { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23e75e6b' d='M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'/%3E%3C/svg%3E"); }
+/* ===== 操作图标：三枚统一口径 =====
+   ① 全部内联 SVG（PNG 的字形只占画布中部，与 SVG 混排会明显显小）；
+   ② 未选中描边空心，选中才实心换主题色（点赞红 / 蹲贴蓝）；
+   ③ 各枚字形原生高度不同（评论 20 / 蹲贴 18 / 点赞 19.9，描边再各加 1.8），
+      按各自高度反算 background-size 归一到 17 格，同一行才看起来一样大。
+      描边与实心的外框高度不同，所以选中态要单独给 background-size，否则点亮瞬间会跳尺寸。
+      微信内联 SVG 禁用 transform / <g>（会静默不渲染），只能在 CSS 侧留边。
+   ④ 2026-11-18 圆润化：这两枚的拐点全走 A/Q，描边加 stroke-linecap='round'，线宽仍 1.8；
+      同款图标在 post-card / post-detail / index / forum-ui 四份样式里各存一份，必须逐字一致，
+      见护栏 tests/action-icon-roundness.test.js。 */
+.act-comment { background-size: 78%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%2399a5b4' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M7.2 2.4H16.8A5 5 0 0 1 21.8 7.4V19.4Q21.8 22 19.5 20.8Q18.3 20.2 17.7 18.9L16.9 17.9H7.2A5 5 0 0 1 2.2 12.9V7.4A5 5 0 0 1 7.2 2.4Z'/%3E%3C/svg%3E"); }
+.act-thumb { background-size: 78%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%2399a5b4' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M3.2 9.7H4.9A1.7 1.7 0 0 1 6.6 11.4V19.3A1.7 1.7 0 0 1 4.9 21H3.2A1.7 1.7 0 0 1 1.5 19.3V11.4A1.7 1.7 0 0 1 3.2 9.7Z M18 2.5C19.3 2.7 20.1 3.9 19.9 5.2C19.6 6.6 19.6 7.6 20.3 8C21.6 8.3 22.7 9.3 22.6 10.9L21.4 17.9C21.2 19.7 19.7 21 17.9 21H10.6Q8.9 21 8.9 19.4V13.4C8.9 12.2 9.6 11.2 10.7 10.6L13.7 8.8C14.4 8.4 14.9 7.7 15 6.9L15.4 4.5C15.6 3.1 16.7 2.2 18 2.5Z'/%3E%3C/svg%3E"); }
+.act-thumb.on { background-size: 85%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23e75e6b' d='M3.2 9.7H4.9A1.7 1.7 0 0 1 6.6 11.4V19.3A1.7 1.7 0 0 1 4.9 21H3.2A1.7 1.7 0 0 1 1.5 19.3V11.4A1.7 1.7 0 0 1 3.2 9.7Z M18 2.5C19.3 2.7 20.1 3.9 19.9 5.2C19.6 6.6 19.6 7.6 20.3 8C21.6 8.3 22.7 9.3 22.6 10.9L21.4 17.9C21.2 19.7 19.7 21 17.9 21H10.6Q8.9 21 8.9 19.4V13.4C8.9 12.2 9.6 11.2 10.7 10.6L13.7 8.8C14.4 8.4 14.9 7.7 15 6.9L15.4 4.5C15.6 3.1 16.7 2.2 18 2.5Z'/%3E%3C/svg%3E"); }
+.act-bookmark { background-size: 86%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%2399a5b4' stroke-width='1.8' stroke-linejoin='round' d='M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z'/%3E%3C/svg%3E"); }
+.act-bookmark.on { background-size: 94%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%236d9eeb' d='M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z'/%3E%3C/svg%3E"); }
 /* 帖子卡片内投票摘要条（对齐参考样式：★ + 问题 + 单选/多选角标） */
 .post-poll-summary { display: flex; align-items: center; gap: 10rpx; margin-top: 16rpx; padding: 16rpx 20rpx; border-radius: 14rpx; background: #f5f7fa; }
 .poll-summary-star { color: #f7a500; font-size: 28rpx; flex-shrink: 0; }
 .poll-summary-question { flex: 1; min-width: 0; color: #1d3048; font-size: 26rpx; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .poll-summary-mode { flex-shrink: 0; padding: 2rpx 12rpx; border-radius: 999rpx; background: #f7a500; color: #ffffff; font-size: 20rpx; font-weight: 600; }
+
+/* ===== 管理员删除二次确认弹窗（带「删除并封禁该账号」勾选） ===== */
+.delete-modal-mask { position: fixed; z-index: 1002; inset: 0; background: rgba(0, 0, 0, .48); }
+.delete-modal { position: fixed; z-index: 1003; left: 50%; top: 50%; width: 620rpx; padding: 34rpx 30rpx 26rpx; box-sizing: border-box; border-radius: 16rpx; background: #fff; box-shadow: 0 14rpx 36rpx rgba(23, 38, 59, .18); transform: translate(-50%, -50%); }
+.delete-modal-title { color: #1e2f45; font-size: 32rpx; font-weight: 700; text-align: center; }
+.delete-modal-text { margin-top: 16rpx; color: #5b6a7e; font-size: 27rpx; line-height: 1.55; text-align: center; }
+.delete-modal-ban { display: flex; align-items: center; gap: 14rpx; margin-top: 24rpx; padding: 18rpx 20rpx; border-radius: 10rpx; background: #fdf1f1; border: 1rpx solid #f3d3d3; }
+.delete-modal-ban.checked { border-color: #e64340; background: #fbe9e8; }
+.ban-checkbox { flex: 0 0 auto; width: 34rpx; height: 34rpx; border-radius: 8rpx; border: 2rpx solid #c9b6b6; background: #fff; box-sizing: border-box; position: relative; }
+.ban-checkbox.on { background: #e64340; border-color: #e64340; }
+.ban-checkbox.on::after { content: ''; position: absolute; left: 10rpx; top: 5rpx; width: 10rpx; height: 17rpx; border: solid #fff; border-width: 0 4rpx 4rpx 0; transform: rotate(45deg); }
+.ban-text { flex: 1; min-width: 0; color: #b23026; font-size: 26rpx; font-weight: 600; }
+.delete-modal-actions { display: flex; gap: 16rpx; margin-top: 26rpx; }
+.delete-modal-btn { display: flex; flex: 1; height: 74rpx; align-items: center; justify-content: center; margin: 0; padding: 0; border: 0; border-radius: 10rpx; font-size: 27rpx; line-height: 74rpx; }
+.delete-modal-btn::after { border: none; }
+.delete-modal-btn.cancel { background: #f1f3f6; color: #627084; }
+.delete-modal-btn.confirm { background: #e64340; color: #fff; }

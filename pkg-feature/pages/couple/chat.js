@@ -39,7 +39,10 @@ Page({
     sending: false,
     imageSending: false,
     recalling: false,
-    scrollIntoView: ''
+    scrollIntoView: '',
+    // 键盘高度（px）：input 关了 adjust-position（否则微信把整个 WebView 上推，
+    // 100vh 的聊天容器顶部内容会被推出屏幕且滚不回来），改由容器底部让位
+    keyboardHeight: 0
   },
 
   onLoad(options) {
@@ -156,12 +159,32 @@ Page({
     this.setData({ activePanel: '' })
   },
 
+  // 键盘高度变化 → 容器底部让位，消息列表随 flex 收缩，输入栏停在键盘上沿。
+  // 与私信聊天页（pages/chat）同一套口径：不能沿用 input 默认的 adjust-position=true，
+  // 那是「把整个 WebView 上推」，100vh 且不可滚动的页面会把顶部内容推出可视区。
+  onKeyboardHeightChange(e) {
+    const raw = Number((e && e.detail && e.detail.height) || 0) || 0
+    // 收起键盘可能回调 0/负值/异常大值：一律夹到 [0,600]，否则整块内容被顶出屏幕
+    const height = raw > 0 && raw < 600 ? raw : 0
+    if (height === this.data.keyboardHeight) return
+    this.setData({ keyboardHeight: height })
+    // 可视区变矮后保持贴底，避免最新一条消息被挡在可视区外
+    if (height > 0) this.scrollBottom()
+  },
+
+  // 失焦兜底：keyboardheightchange 不保证每次都回调，漏一次就会在底部留下一条空隙
+  onInputBlur() {
+    if (this.data.keyboardHeight) this.setData({ keyboardHeight: 0 })
+  },
+
   onToggleEmoji() {
     if (this.data.recording) return
     if (wx.hideKeyboard) wx.hideKeyboard()
     this.setData({
       voiceMode: false,
-      activePanel: this.data.activePanel === 'emoji' ? '' : 'emoji'
+      activePanel: this.data.activePanel === 'emoji' ? '' : 'emoji',
+      // 表情面板与键盘互斥：直接归零，不等可能漏掉的 keyboardheightchange
+      keyboardHeight: 0
     })
   },
 
@@ -171,7 +194,8 @@ Page({
     if (wx.hideKeyboard) wx.hideKeyboard()
     this.setData({
       voiceMode: false,
-      activePanel: this.data.activePanel === 'tools' ? '' : 'tools'
+      activePanel: this.data.activePanel === 'tools' ? '' : 'tools',
+      keyboardHeight: 0
     })
   },
 
@@ -181,7 +205,8 @@ Page({
     if (wx.hideKeyboard) wx.hideKeyboard()
     this.setData({
       voiceMode: !this.data.voiceMode,
-      activePanel: ''
+      activePanel: '',
+      keyboardHeight: 0
     })
   },
 
@@ -439,7 +464,7 @@ Page({
     const current = e.currentTarget.dataset.src
     const urls = this.data.messages.filter((item) => item.type === 'image').map((item) => item.content).filter(Boolean)
     if (!current || !urls.length) return
-    wx.previewImage({ current, urls })
+    wx.previewImage({ current, urls, showmenu: true })
   },
 
   onRecallMessage(e) {

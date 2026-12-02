@@ -172,7 +172,7 @@ Page({
   onPreviewImage(e) {
     const url = e.currentTarget.dataset.url
     if (!url) return
-    wx.previewImage({ urls: [url] })
+    wx.previewImage({ urls: [url], showmenu: true })
   },
 
   toast(title) {

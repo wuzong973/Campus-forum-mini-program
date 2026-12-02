@@ -49,7 +49,7 @@
     <view class="empty-orb">CP</view>
     <text class="empty-title">还没有历史匹配</text>
     <text class="empty-sub">完成第一次匹配后，这里会保留你之前看过和聊过的对象。</text>
-    <button class="btn-secondary" bindtap="goIndex">去参与</button>
+    <button class="btn-secondary spring-btn" hover-class="press-spring" hover-stay-time="120" bindtap="goIndex">去参与</button>
   </view>
 
   <view class="history-foot">达到 10 位后将无法继续匹配新同学 · 历史对象只读</view>
@@ -59,3 +59,5 @@
   <view class="loading-dot"></view>
   <text>正在加载历史匹配...</text>
 </view>
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

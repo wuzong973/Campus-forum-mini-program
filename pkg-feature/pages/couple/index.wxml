@@ -3,15 +3,15 @@
     <view class="empty-orb">CP</view>
     <text class="empty-title">一周CP暂不可用</text>
     <text class="empty-sub">服务暂时无法连接，请稍后重试；如果刚刚部署，请确认服务端已重启并完成数据库迁移。</text>
-    <button class="btn-secondary" bindtap="load">重新加载</button>
-    <button class="btn-secondary" bindtap="goHome">返回首页</button>
+    <button class="btn-secondary spring-btn" hover-class="press-spring" hover-stay-time="120" bindtap="load">重新加载</button>
+    <button class="btn-secondary spring-btn" hover-class="press-spring" hover-stay-time="120" bindtap="goHome">返回首页</button>
   </view>
 
   <view class="empty-state card" wx:elif="{{maintenance}}">
     <view class="empty-orb">CP</view>
     <text class="empty-title">一周CP维护中</text>
     <text class="empty-sub">功能正在维护，稍后再来看看。</text>
-    <button class="btn-secondary" bindtap="goHome">返回首页</button>
+    <button class="btn-secondary spring-btn" hover-class="press-spring" hover-stay-time="120" bindtap="goHome">返回首页</button>
   </view>
 
   <block wx:else>
@@ -37,8 +37,8 @@
         <text class="matched-score">{{currentMatch.score}}%</text>
       </view>
       <view class="matched-actions">
-        <button class="btn-secondary" bindtap="goChat">去聊天</button>
-        <button class="btn-primary" bindtap="goResult">查看结果</button>
+        <button class="btn-secondary spring-btn" hover-class="press-spring" hover-stay-time="120" bindtap="goChat">去聊天</button>
+        <button class="btn-primary spring-btn" hover-class="press-spring" hover-stay-time="120" bindtap="goResult">查看结果</button>
       </view>
       <view class="matched-foot" bindtap="goHistory" wx:if="{{historyCount}}">历史匹配 {{historyCount}} 位 ›</view>
     </view>
@@ -177,7 +177,7 @@
       </view>
 
       <view class="submit-bar">
-        <button class="submit-btn" loading="{{submitting}}" disabled="{{submitting}}" bindtap="submit">{{submitText}}</button>
+        <button class="submit-btn spring-btn" hover-class="press-spring" hover-stay-time="120" loading="{{submitting}}" disabled="{{submitting}}" bindtap="submit">{{submitText}}</button>
       </view>
     </block>
 
@@ -191,8 +191,8 @@
             <text>本轮已匹配 {{windowUsed}}/10 位</text>
             <text>历史对象仍可查看</text>
           </view>
-          <button class="btn-primary" bindtap="startNewRound">开始新一轮</button>
-          <button class="btn-secondary" bindtap="goHistory">查看历史匹配</button>
+          <button class="btn-primary spring-btn" hover-class="press-spring" hover-stay-time="120" bindtap="startNewRound">开始新一轮</button>
+          <button class="btn-secondary spring-btn" hover-class="press-spring" hover-stay-time="120" bindtap="goHistory">查看历史匹配</button>
         </block>
         <block wx:elif="{{windowFull}}">
           <view class="status-orb">♥</view>
@@ -206,7 +206,7 @@
             <text>本轮已匹配 {{windowUsed}}/10 位</text>
             <text>还可重新匹配 {{windowRemaining}} 次</text>
           </view>
-          <button class="btn-secondary" bindtap="goHistory">查看历史匹配</button>
+          <button class="btn-secondary spring-btn" hover-class="press-spring" hover-stay-time="120" bindtap="goHistory">查看历史匹配</button>
         </block>
         <block wx:else>
           <view class="status-orb">✓</view>
@@ -235,8 +235,8 @@
           </view>
 
           <view class="status-actions">
-            <button class="btn-secondary" bindtap="editSignup">修改资料</button>
-            <button class="btn-secondary" bindtap="goHistory">历史匹配</button>
+            <button class="btn-secondary spring-btn" hover-class="press-spring" hover-stay-time="120" bindtap="editSignup">修改资料</button>
+            <button class="btn-secondary spring-btn" hover-class="press-spring" hover-stay-time="120" bindtap="goHistory">历史匹配</button>
           </view>
         </block>
       </view>
@@ -247,7 +247,7 @@
         <view class="status-orb">♥</view>
         <text class="status-title">填写资料后进入匹配池</text>
         <text class="status-sub">系统按批次匹配，随时可以加入。</text>
-        <button class="btn-primary" bindtap="startNewRound">开始匹配</button>
+        <button class="btn-primary spring-btn" hover-class="press-spring" hover-stay-time="120" bindtap="startNewRound">开始匹配</button>
       </view>
     </block>
 
@@ -265,3 +265,5 @@
   <view class="loading-dot"></view>
   <text>正在加载一周CP...</text>
 </view>
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

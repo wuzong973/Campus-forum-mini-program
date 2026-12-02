@@ -18,8 +18,18 @@
     </view>
   </view>
 
-  <!-- 警示横幅 -->
-  <view class="warn-banner">
+  <!-- 接单大厅横幅（后台「配置 → 发布横幅 → 接单大厅横幅」可配文案/图片/链接；未配置时回退内置警示条） -->
+  <swiper class="hall-swiper" wx:if="{{hallBanners.length}}" autoplay circular interval="3500" duration="500">
+    <swiper-item wx:for="{{hallBanners}}" wx:key="id">
+      <view class="hall-banner style-{{item.style}}" style="{{item.bannerStyle}}" data-index="{{index}}" bindtap="onHallBannerTap">
+        <text class="hall-banner-chip" wx:if="{{item.icon}}">{{item.icon}}</text>
+        <text class="hall-banner-text">{{item.text}}</text>
+        <image class="hall-banner-image" wx:if="{{item.image}}" src="{{item.image}}" mode="aspectFill"></image>
+        <text class="hall-banner-close" data-index="{{index}}" catchtap="onCloseHallBanner">✕</text>
+      </view>
+    </swiper-item>
+  </swiper>
+  <view class="warn-banner" wx:elif="{{!hallBannerConfigured}}">
     <text class="warn-chip">！警示</text>
     <text class="warn-text">取消订单后台有记录<text class="warn-u">完成率过低</text>将冻结账户<text class="warn-u">禁止接单</text></text>
   </view>
@@ -79,30 +89,6 @@
     </view>
   </scroll-view>
 
-  <!-- 区域筛选（仅全部订单标签下显示） -->
-  <view class="filter-section" wx:if="{{activeListTab === 0}}">
-    <view class="filter-label">区域</view>
-    <view class="filter-row">
-      <view class="filter-btn {{activeRegion < 0 ? 'active' : ''}}" bindtap="onAllRegionSelect">全部区域</view>
-      <view
-        class="filter-btn {{activeRegion === index ? 'active' : ''}}"
-        wx:for="{{visibleCampusGroups}}"
-        wx:key="name"
-        data-index="{{index}}"
-        bindtap="onRegionSelect"
-      >{{item.name}}</view>
-    </view>
-    <view class="filter-row campus-sub-filter" wx:if="{{subCampuses.length}}">
-      <view
-        class="filter-btn {{activeSubCampus === item ? 'active' : ''}}"
-        wx:for="{{subCampuses}}"
-        wx:key="*this"
-        data-value="{{item}}"
-        bindtap="onSubCampusSelect"
-      >{{item}}</view>
-    </view>
-  </view>
-
   <!-- 订单列表（图二版式：头像+昵称+时间 / 公开描述+红色金额 / 状态胶囊） -->
   <view class="order-list">
     <block wx:for="{{orders}}" wx:key="id">
@@ -113,7 +99,6 @@
             <view class="card-name-row">
               <text class="card-name">{{item.authorName}}</text>
               <text class="card-tag tag-campus" wx:if="{{item.campus}}">{{item.campus}}</text>
-              <text class="card-tag tag-gender-{{item.genderClass}}" wx:if="{{item.genderText}}">{{item.genderText}}</text>
             </view>
             <text class="card-time">{{item.publishTime}}</text>
           </view>
@@ -124,7 +109,6 @@
             <text class="card-title">{{item.descText}}</text>
             <text class="amount-price">¥{{item.price}}</text>
           </view>
-          <text class="card-expect">期望时间：{{item.expectText}}</text>
           <text class="card-expect" wx:if="{{item.deadlineText}}">截止时间：{{item.deadlineText}}</text>
         </view>
         <view class="card-foot" wx:if="{{item.action}}">
@@ -153,13 +137,14 @@
     <view class="empty-btn" bindtap="goPublish" wx:elif="{{activeListTab !== 1}}">去发布需求</view>
   </view>
 
-  <!-- 右侧浮动导航（发布/消息/首页，保持在右下角） -->
+  <!-- 右侧浮动导航（发布/首页，保持在右下角） -->
   <view class="float-nav">
     <view class="float-item spring-btn" hover-class="float-item-hover press-spring" hover-stay-time="80" bindtap="goPublish"><text class="float-icon">✚</text><text class="float-label">发布</text></view>
-    <view class="float-item spring-btn" hover-class="float-item-hover press-spring" hover-stay-time="80" bindtap="goMessages"><text class="float-icon">✉</text><text class="float-label">消息</text></view>
     <view class="float-item spring-btn" hover-class="float-item-hover press-spring" hover-stay-time="80" bindtap="goHome"><text class="float-icon">⌂</text><text class="float-label">首页</text></view>
   </view>
 
   <!-- 管理员微信二维码弹窗（公告栏"管理员"点击唤起，隐藏于页面底部） -->
   <contact-admin id="adminQr" direct></contact-admin>
 </view>
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

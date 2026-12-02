@@ -22,8 +22,8 @@
 .row-value-wrap{display:flex;align-items:center;gap:12rpx;min-width:0}
 .link{color:#4d96fa}
 .arrow{color:#b6c0cd;font-size:30rpx}
-.copy-btn{flex-shrink:0;padding:2rpx 14rpx;border:1rpx solid #e3e8ef;border-radius:8rpx;color:#8390a0;font-size:23rpx}
-.contact{height:74rpx;line-height:74rpx;border:2rpx solid #b9d7ff;border-radius:14rpx;background:#fff;color:#4d96fa;font-size:29rpx;margin-top:14rpx;display:flex;align-items:center;justify-content:center;gap:8rpx}
+.copy-btn{flex-shrink:0;padding:4rpx 16rpx;border:0;border-radius:8rpx;background:#eef2f8;color:#5a6a80;font-size:23rpx}
+.contact{height:74rpx;line-height:74rpx;border:0;border-radius:14rpx;background:#347ff2;color:#fff;font-size:29rpx;margin-top:14rpx;display:flex;align-items:center;justify-content:center;gap:8rpx;box-shadow:0 6rpx 16rpx rgba(52,127,242,.24)}
 .contact::after{border:0}
 .contact-icon{font-size:30rpx}
 .finish-desc{font-size:27rpx;color:#4a5a6e;background:#f7f8fa;border-radius:10rpx;padding:16rpx}
@@ -85,15 +85,17 @@
 /* 联系方式选择弹窗 */
 .contact-popup{width:600rpx;background:#fff;border-radius:20rpx;padding:32rpx 28rpx;display:flex;flex-direction:column}
 .contact-popup-title{font-size:32rpx;font-weight:600;text-align:center;color:#22303f;margin-bottom:8rpx}
-.contact-option{display:flex;align-items:center;gap:20rpx;padding:26rpx 20rpx;margin-top:16rpx;border-radius:16rpx;background:#f7f9fb}
-.contact-option-hover{background:#eef4fb; transform: scale(0.96); box-shadow: inset 0 2rpx 6rpx rgba(16, 32, 64, 0.16), inset 0 -1rpx 2rpx rgba(255, 255, 255, 0.08); }
-.contact-option-icon{width:72rpx;height:72rpx;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:32rpx;color:#fff;flex-shrink:0}
-.contact-option-icon.online{background:#347ff2}
-.contact-option-icon.phone{background:#3ba872}
+.contact-option{display:flex;align-items:center;gap:20rpx;padding:26rpx 22rpx;margin-top:16rpx;border-radius:18rpx;background:#f5f7fa}
+.contact-option-hover{background:#eaf0f8; transform: scale(0.96); box-shadow: inset 0 2rpx 6rpx rgba(16, 32, 64, 0.16), inset 0 -1rpx 2rpx rgba(255, 255, 255, 0.08); }
+/* 两枚图标同一口径：品牌色圆底 + 白色内联 SVG 实心字形（40rpx 居中），
+   不再用 ✉ / ✆ 字符——字符字形粗细与基线各字体不一致，并排看就是歪的 */
+.contact-option-icon{width:72rpx;height:72rpx;border-radius:50%;flex-shrink:0;background-repeat:no-repeat;background-position:center;background-size:40rpx}
+.contact-option-icon.wechat{background-color:#07c160;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23FFFFFF' d='M21.99 4c0-1.1-.89-2-1.99-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14l4 4-.01-18z'/%3E%3Ccircle cx='8.5' cy='10' r='1.5' fill='%2307C160'/%3E%3Ccircle cx='15.5' cy='10' r='1.5' fill='%2307C160'/%3E%3C/svg%3E")}
+.contact-option-icon.phone{background-color:#347ff2;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23FFFFFF' d='M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z'/%3E%3C/svg%3E")}
 .contact-option-body{display:flex;flex-direction:column;gap:6rpx;flex:1;min-width:0}
 .contact-option-name{font-size:28rpx;font-weight:600;color:#22303f}
-.contact-option-desc{font-size:22rpx;color:#9aa6b5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.contact-arrow{font-size:32rpx;color:#c3ccd6}
+.contact-option-desc{font-size:22rpx;color:#8a95a4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.contact-arrow{font-size:34rpx;color:#c3ccd6;flex-shrink:0}
 .contact-cancel{margin-top:24rpx;height:76rpx;line-height:76rpx;text-align:center;border-radius:40rpx;background:#f4f6f8;color:#5a6a80;font-size:28rpx}
 
 /* ===== 待确认 / 有异议状态条 ===== */
@@ -110,7 +112,7 @@
 .acceptor-info{display:flex;flex-direction:column;gap:6rpx;flex:1;min-width:0}
 .acceptor-name{font-size:29rpx;color:#22303f;font-weight:600}
 .acceptor-time{font-size:23rpx;color:#9aa6b5}
-.acceptor-contact{flex-shrink:0;margin:0;height:64rpx;line-height:64rpx;padding:0 26rpx;border:2rpx solid #b9d7ff;border-radius:32rpx;background:#fff;color:#4d96fa;font-size:26rpx}
+.acceptor-contact{flex-shrink:0;margin:0;height:64rpx;line-height:64rpx;padding:0 26rpx;border:0;border-radius:32rpx;background:#347ff2;color:#fff;font-size:26rpx}
 .acceptor-contact::after{border:0}
 
 /* ===== 异议信息卡片 ===== */
@@ -161,8 +163,18 @@
 .taken-btn{width:100%;margin-top:18rpx;height:88rpx;line-height:88rpx;border-radius:44rpx;background:#347ff2;color:#fff;font-size:30rpx}
 .taken-btn::after{border:0}
 
-/* 隐私信息卡（接单后仅双方可见） */
+/* 隐私信息卡（接单后仅双方可见）：暖黄底 + 琥珀描边，标题带锁图标；
+   未接单时同一张卡显示「接单后可见」占位，不让页面出现空洞 */
+.privacy-card{background:#fffdf6;border:2rpx solid #ffe3a8}
 .privacy-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8rpx; }
-.privacy-tag { flex-shrink: 0; padding: 2rpx 12rpx; border-radius: 999rpx; background: #eef4fe; color: #3478f6; font-size: 20rpx; }
-.privacy-tip { display: block; margin-top: 14rpx; color: #9aa7b6; font-size: 22rpx; line-height: 1.5; }
-.dial-btn { border-color: #3478f6; background: #3478f6; color: #ffffff; }
+.privacy-title-wrap { display: flex; align-items: center; gap: 10rpx; }
+.privacy-lock { width: 30rpx; height: 30rpx; flex-shrink: 0; background-repeat: no-repeat; background-position: center; background-size: 100%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23e6a23c' d='M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z'/%3E%3C/svg%3E"); }
+.privacy-tag { flex-shrink: 0; padding: 2rpx 12rpx; border-radius: 999rpx; background: #fff2d6; color: #b7791f; font-size: 20rpx; }
+.privacy-tip { display: block; margin-top: 14rpx; color: #a89a7c; font-size: 22rpx; line-height: 1.5; }
+.privacy-raw { padding: 4rpx 0; }
+.privacy-raw-text { display: block; color: #3a4552; font-size: 27rpx; line-height: 1.65; word-break: break-all; white-space: pre-wrap; }
+.privacy-empty { display: flex; flex-direction: column; align-items: center; gap: 18rpx; padding: 52rpx 0 44rpx; }
+.privacy-none { padding: 48rpx 0 44rpx; text-align: center; color: #a8b2bf; font-size: 24rpx; }
+.privacy-lock-lg { width: 88rpx; height: 88rpx; background-repeat: no-repeat; background-position: center; background-size: 100%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23cbd3de' d='M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z'/%3E%3C/svg%3E"); }
+.privacy-empty-text { font-size: 24rpx; color: #a8b2bf; }
+.dial-btn { background: #3478f6; color: #ffffff; }

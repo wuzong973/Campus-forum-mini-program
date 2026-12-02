@@ -1,0 +1,62 @@
+<view class="page">
+  <!-- 自定义导航栏：点击标题切换时间段 -->
+  <view class="custom-nav" style="padding-top: {{statusBarHeight}}px;">
+    <view class="nav-inner">
+      <view class="back-pill spring-btn" hover-class="back-pill-hover press-spring" hover-stay-time="80" bindtap="goBack"><text class="back-pill-icon">‹</text><text>返回</text></view>
+      <view class="nav-title" bindtap="toggleMenu">
+        <text>{{currentLabel}}</text>
+        <text class="nav-title-arrow {{menuVisible ? 'up' : ''}}">▼</text>
+      </view>
+    </view>
+  </view>
+  <view class="nav-space" style="height: {{statusBarHeight + 56}}px;"></view>
+
+  <!-- 顶部海报接卡片动效共享层的描边（styles/card-fx.wxss，设计文档 §2）。
+       只上描边、不上背光：海报下沿到榜单之间只有本元素自己的 8rpx 下边距，
+       远小于 §2.5 要求的 24rpx 背光落脚空隙，而本轮不为塞特效改本页间距。
+       没有背光层就不需要 .fx-stage，降级 class 直接挂在卡片根上。
+       mode="widthFix" 的卡高由图片自己决定：.fx-body 保持随流（见 wxss 注释），
+       换一张比例不同的海报卡高跟着变，不会按写死的数值把画面裁掉。 -->
+  <view class="hot-poster-wrap fx-card is-live {{fxOff ? 'fx-off' : ''}}">
+    <view class="fx-ring"><view class="fx-ring-spin"></view></view>
+    <view class="fx-body">
+      <image class="hot-poster" src="/assets/banners/hot-rank-poster.jpg" mode="widthFix"></image>
+      <!-- 照片不含文字：标题/TOP10 都由 WXML 叠加（矢量字清晰，改文案不用重出图） -->
+      <view class="hot-poster-copy">
+        <text class="hot-poster-title">今日热榜</text>
+        <text class="hot-poster-sub">校园新鲜事 · 每日更新</text>
+      </view>
+      <text class="hot-poster-top">TOP 10</text>
+      <view class="hot-poster-fade"></view>
+    </view>
+  </view>
+
+  <!-- 帖子榜单 -->
+  <view class="hot-list" wx:if="{{posts.length}}">
+    <!-- post-card 是自定义组件，动画类要挂在外层 wrapper 上（首页 .post-feed 同款做法） -->
+    <view wx:for="{{posts}}" wx:key="id" class="hot-item anim-stagger" style="--i: {{index < 6 ? index : 0}};">
+      <post-card post="{{item}}" avatarToDetail="{{true}}" />
+    </view>
+  </view>
+  <empty-state wx:elif="{{!loading}}" text="暂无上榜帖子" icon="🔥" />
+  <view class="hot-loading" wx:else>榜单更新中...</view>
+
+  <!-- 时间段下拉菜单 -->
+  <view class="hot-menu-mask" wx:if="{{menuVisible}}" bindtap="closeMenu"></view>
+  <view class="hot-menu" wx:if="{{menuVisible}}" style="top: {{statusBarHeight + 64}}px;">
+    <view
+      class="hot-menu-option"
+      wx:for="{{periods}}"
+      wx:key="key"
+      data-index="{{index}}"
+      bindtap="onPeriodTap"
+    >
+      <text wx:if="{{index === periodIndex}}" class="hot-menu-check">✓</text>
+      <text>{{item.label}}</text>
+    </view>
+    <view class="hot-menu-gap"></view>
+    <view class="hot-menu-option cancel" bindtap="onCancelMenu">取消</view>
+  </view>
+</view>
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

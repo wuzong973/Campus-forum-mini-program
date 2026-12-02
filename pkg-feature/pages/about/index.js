@@ -1,5 +1,6 @@
 // 「关于我们」页底部「开发人员」模块的数据源。
 // 需要修改姓名 / 邮箱 / 技术栈时，只改这一处即可，WXML 会自动渲染。
+const versionUpdate = require('../../../utils/version-update')
 const DEVELOPER = {
   // TODO: 替换为你的真实姓名（头像里的首字母会由 name 自动截取）
   name: 'Twelve',
@@ -27,7 +28,41 @@ Page({
   data: {
     developer: Object.assign({}, DEVELOPER, {
       initial: String(DEVELOPER.name || '?').slice(0, 1).toUpperCase()
+    }),
+    // 版本号原先写死在 WXML 里（v1.1.28），发版后必然与线上一致不上 —— 改为运行时读取
+    versionText: '',
+    updateVisible: false,
+    updateVersion: '',
+    updateReleasedAt: '',
+    updateNotes: [],
+    updateImages: []
+  },
+
+  onShow() {
+    const local = versionUpdate.getLocalVersion()
+    this.setData({ versionText: local ? ('当前版本 v' + local) : '当前版本' })
+  },
+
+  // 「查看更新说明」：随时弹出更新海报弹窗（notice 态，只有「我知道了」）
+  onShowVersionNotes() {
+    wx.showLoading({ title: '加载中', mask: true })
+    versionUpdate.fetchVersionNotes().then((info) => {
+      wx.hideLoading()
+      this.setData({
+        updateVisible: true,
+        updateVersion: info.version || '',
+        updateReleasedAt: info.releasedAt || '',
+        updateNotes: info.notes || [],
+        updateImages: info.images || []
+      })
+    }).catch(() => {
+      wx.hideLoading()
+      wx.showToast({ title: '更新说明加载失败，请稍后重试', icon: 'none' })
     })
+  },
+
+  onCloseVersionNotes() {
+    this.setData({ updateVisible: false })
   },
 
   // 点击联系方式复制到剪贴板

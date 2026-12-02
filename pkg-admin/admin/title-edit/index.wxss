@@ -1,0 +1,76 @@
+/* 自定义头衔编辑页（2026-11-25c）：预览 + 名称 + 配色 + 样式 + 其他 */
+.page { min-height: 100vh; padding: 20rpx 20rpx 0; box-sizing: border-box; background: #f4f6fa; }
+
+/* ===== 预览 ===== */
+.preview-card { margin-bottom: 16rpx; padding: 22rpx; border-radius: 14rpx; background: #ffffff; }
+.preview-label { display: block; margin-bottom: 14rpx; color: var(--text-tertiary, #8b95a3); font-size: 22rpx; }
+.preview-row { display: flex; align-items: center; justify-content: center; height: 96rpx; border-radius: 10rpx; }
+.preview-row.light { background: #f7f8fa; }
+.preview-row.dark { margin-top: 12rpx; background: #1f2430; }
+
+.chip { display: inline-flex; align-items: center; max-width: 560rpx; min-height: 52rpx; padding: 0 18rpx; border-radius: 8rpx; }
+.chip-text { color: #ffffff; font-size: 28rpx; font-weight: 600; }
+/* 样式 1：渐变文字（background-clip: text）。小程序里需要 -webkit- 前缀 */
+.chip-text.text-grad {
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+}
+.chip-block { margin-right: 10rpx; padding: 2rpx 12rpx; border-radius: 6rpx; color: #ffffff; font-size: 24rpx; font-weight: 600; }
+
+/* ===== 卡片 ===== */
+.card { margin-bottom: 16rpx; padding: 22rpx; border-radius: 14rpx; background: #ffffff; }
+.card-title { display: block; margin-bottom: 16rpx; color: var(--text-primary, #1f2937); font-size: 28rpx; font-weight: 600; }
+.field { margin-bottom: 16rpx; }
+.field-label { display: block; margin-bottom: 8rpx; color: var(--text-secondary, #6b7482); font-size: 23rpx; }
+.field-input { width: 100%; height: 76rpx; padding: 0 18rpx; border: 1rpx solid #e4e9f2; border-radius: 10rpx; background: #f8fafc; color: #1f2937; font-size: 26rpx; box-sizing: border-box; }
+.hint { display: block; margin-top: 6rpx; color: #9aa4b2; font-size: 21rpx; line-height: 1.5; }
+
+/* ===== 预设配色 ===== */
+.preset-wrap { display: flex; flex-wrap: wrap; }
+.preset { width: 96rpx; margin: 0 12rpx 14rpx 0; padding: 6rpx; border: 2rpx solid transparent; border-radius: 10rpx; box-sizing: border-box; }
+.preset.picked { border-color: var(--primary, #315cff); background: #eef4ff; }
+.preset-bar { height: 40rpx; border-radius: 6rpx; }
+.preset-bar.custom { background: linear-gradient(90deg, #7c5cd6, #f472b6 50%, #f89b21); }
+.preset-label { display: block; margin-top: 4rpx; color: #8b95a3; font-size: 19rpx; text-align: center; }
+
+/* ===== 角度 ===== */
+.angle-row { display: flex; flex-wrap: wrap; }
+.angle { margin: 0 12rpx 10rpx 0; padding: 8rpx 20rpx; border: 1rpx solid #e4e9f2; border-radius: 8rpx; color: #4b5563; font-size: 23rpx; }
+.angle.picked { border-color: var(--primary, #315cff); background: #eef4ff; color: var(--primary, #315cff); }
+
+/* ===== 样式 ===== */
+.style-row { display: flex; flex-direction: column; }
+.style-item { margin-bottom: 10rpx; padding: 14rpx 18rpx; border: 1rpx solid #e4e9f2; border-radius: 10rpx; }
+.style-item.picked { border-color: var(--primary, #315cff); background: #eef4ff; }
+.style-name { display: block; color: #1f2937; font-size: 25rpx; font-weight: 600; }
+.style-desc { display: block; margin-top: 4rpx; color: #9aa4b2; font-size: 21rpx; }
+
+/* ===== 底部按钮 ===== */
+.foot-space { height: 160rpx; }
+/* 只留「存草稿 / 发布并生成兑换码」两个按钮：返回交给系统导航栏，
+   空间让给 8 字文案（曾因三个按钮等宽被折成两行，且「返回」被省略号截断） */
+.footer { position: fixed; right: 0; bottom: 0; left: 0; display: flex; align-items: center; padding: 16rpx 16rpx calc(16rpx + env(safe-area-inset-bottom)); background: #ffffff; box-shadow: 0 -2rpx 12rpx rgba(31, 42, 61, .06); }
+.btn { display: flex; height: 84rpx; align-items: center; justify-content: center; margin: 0 6rpx; padding: 0 8rpx; border-radius: 10rpx; font-size: 26rpx; line-height: 84rpx; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btn::after { border: none; }
+.btn.draft { flex: 1; background: #eef4ff; color: var(--primary, #315cff); }
+.btn.publish { flex: 1.6; padding: 0 8rpx; background: var(--primary, #315cff); color: #ffffff; font-size: 25rpx; }
+
+/* ===== 发布后生成兑换码的弹层（2026-11-25d）===== */
+.form-mask { position: fixed; z-index: 20; inset: 0; display: flex; align-items: flex-end; background: rgba(0, 0, 0, .42); }
+.form-card { width: 100%; max-height: 88vh; padding: 28rpx 24rpx calc(24rpx + env(safe-area-inset-bottom)); overflow-y: auto; background: #ffffff; border-radius: 16rpx 16rpx 0 0; box-sizing: border-box; }
+.form-title { display: block; margin-bottom: 20rpx; color: #1f2937; font-size: 32rpx; font-weight: 600; }
+.form-label { display: block; margin: 18rpx 0 8rpx; color: #6b7482; font-size: 23rpx; }
+.form-card input { width: 100%; min-height: 76rpx; margin-bottom: 8rpx; padding: 16rpx; border: 1rpx solid #e4e9f2; border-radius: 8rpx; font-size: 26rpx; box-sizing: border-box; }
+.config-hint { margin: 0 0 16rpx; padding: 14rpx 18rpx; border-radius: 10rpx; background: #eef4ff; color: #4a6b9c; font-size: 22rpx; line-height: 1.5; }
+.form-buttons { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin-top: 24rpx; }
+.form-buttons button { display: flex; flex: 1; height: 84rpx; align-items: center; justify-content: center; margin: 0; padding: 0; border-radius: 10rpx; font-size: 28rpx; line-height: 84rpx; }
+.cancel-btn { background: #f2f3f5; color: #1f2937; }
+.save-btn { background: var(--primary, #315cff); color: #ffffff; }
+.cancel-btn::after, .save-btn::after { border: none; }
+
+/* 兑换码展示行：等宽字体便于肉眼核对 O/0、l/1 */
+.code-row { display: flex; align-items: center; justify-content: space-between; padding: 22rpx 20rpx; border: 1rpx solid #e4e9f2; border-radius: 10rpx; background: #f8fafc; }
+.code-text { color: #1f2937; font-family: Menlo, Consolas, monospace; font-size: 30rpx; font-weight: 600; letter-spacing: 2rpx; }
+.code-copy { padding-left: 20rpx; color: var(--primary, #315cff); font-size: 25rpx; }

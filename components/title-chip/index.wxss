@@ -1,0 +1,36 @@
+/* 头衔芯片（2026-11-25c）：等级头衔样式仍由全局 .level-chip / .title-color-N 提供，这里只管自定义头衔 */
+.tc {
+  display: inline-flex;
+  align-items: center;
+  max-width: 420rpx;
+  min-height: 34rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 6rpx;
+  vertical-align: middle;
+  box-sizing: border-box;
+}
+
+/* 样式 1：无底色，只做渐变文字 */
+.tc-s1 { padding: 0; background: transparent; }
+
+.tc-text { color: #ffffff; font-size: 20rpx; font-weight: 600; line-height: 1.3; }
+
+/* 渐变文字：小程序需要 -webkit- 前缀；不支持的旧内核会退化成透明字，
+   所以样式 1 额外给一层兜底色（transparent 时文字仍可见） */
+.tc-grad {
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+}
+
+/* 样式 3：主名称小色块 + 子名称渐变文字 */
+.tc-block {
+  margin-right: 6rpx;
+  padding: 1rpx 8rpx;
+  border-radius: 4rpx;
+  color: #ffffff;
+  font-size: 19rpx;
+  font-weight: 600;
+}
+.tc-s3 { padding-left: 0; background: transparent !important; }

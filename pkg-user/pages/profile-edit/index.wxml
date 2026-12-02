@@ -39,6 +39,39 @@
     </view>
   </view>
 
+  <!-- 头衔设置卡：显示开关 + 佩戴、颜色与兑换入口 -->
+  <view class="card section-card">
+    <view class="card-header"><text class="card-title">头衔设置</text></view>
+    <view class="title-vis-cell">
+      <view class="action-icon icon-visible"></view>
+      <view class="title-vis-text">
+        <text class="action-text">显示我的头衔</text>
+        <text class="title-vis-hint">关闭后其他用户将看不到你的等级头衔</text>
+      </view>
+      <switch checked="{{titleVisible}}" color="#3478f6" bindchange="onTitleVisibleChange"/>
+    </view>
+    <view class="action-row spring-btn" hover-stay-time="80" hover-class="row-pressed press-spring" bindtap="goTitlePage" data-section="titles">
+      <view class="action-icon icon-title"></view>
+      <text class="action-text">我的头衔</text>
+      <text class="value-text">{{titleSettings.title || '未佩戴'}}</text>
+      <text class="chev">›</text>
+    </view>
+    <view class="action-row spring-btn" hover-stay-time="80" hover-class="row-pressed press-spring" bindtap="goTitlePage" data-section="colors">
+      <view class="action-icon icon-color"></view>
+      <text class="action-text">头衔颜色</text>
+      <view class="title-color-preview" style="background: {{titleSettings.colorBg}};">{{titleSettings.title || '默认'}}</view>
+      <text class="chev">›</text>
+    </view>
+    <!-- 兑换头衔（2026-11-25）：不再跳经验等级页 —— 直接弹兑换窗（参考图二），
+         兑换码只能由管理员生成，用户侧仅输入核销 -->
+    <view class="action-row spring-btn" hover-stay-time="80" hover-class="row-pressed press-spring" bindtap="openRedeem">
+      <view class="action-icon icon-gift"></view>
+      <text class="action-text">兑换头衔</text>
+      <text class="value-text">{{redeemHint}}</text>
+      <text class="chev">›</text>
+    </view>
+  </view>
+
   <!-- 头像设置卡 -->
   <view class="card section-card">
     <view class="card-header"><text class="card-title">头像设置</text></view>
@@ -71,6 +104,11 @@
       </view>
       <!-- 透明按钮铺满整行承接 open-type，避免原生 button 默认样式破坏 flex 排版 -->
       <button hover-class="press-spring" class="phone-hit spring-btn" open-type="getPhoneNumber" bindgetphonenumber="onGetPhoneNumber" aria-label="绑定手机" hover-stay-time="120"></button>
+    </view>
+    <!-- 微信号：接单门槛要求「微信号或手机号」至少一项，这里补上用户级微信号 -->
+    <view class="wechat-cell">
+      <text class="wechat-label">微信号</text>
+      <input class="wechat-input" value="{{wechatId}}" placeholder="填写后同学可通过微信联系你" maxlength="64" data-field="wechatDraft" bindinput="onWechatInput" bindblur="onWechatBlur" />
     </view>
   </view>
 
@@ -109,3 +147,7 @@
     </view>
   </view>
 </view>
+<!-- 兑换头衔弹窗（2026-11-25）：与经验等级页共用同一组件，避免两处实现漂移 -->
+<title-redeem id="titleRedeem" bind:success="onRedeemSuccess" />
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

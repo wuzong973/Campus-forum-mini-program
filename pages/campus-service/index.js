@@ -115,7 +115,7 @@ Page({
   onPreviewCardImage(e) {
     const page = this.data.servicePage
     if (!page || !page.images.length) return
-    wx.previewImage({ urls: page.images, current: e.currentTarget.dataset.url })
+    wx.previewImage({ urls: page.images, current: e.currentTarget.dataset.url, showmenu: true })
   },
 
   failBack() {

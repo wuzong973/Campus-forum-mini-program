@@ -5,7 +5,7 @@
  *   服务端 `GET /post/hot-rank` 一直带 `p.status = 1`，且生产实测（含 58 条 post.delete
  *   审计记录逐条比对）确认「已删除但 status 仍为 1」的帖子数为 **0** —— 服务端过滤是对的。
  *   真正的问题在**客户端展示逻辑**：
- *     1. `pages/hot-rank/index.js` 与 `pages/search/index.js` 只在 onLoad 拉热榜，
+ *     1. `pkg-post/pages/hot-rank/index.js` 与 `pages/search/index.js` 只在 onLoad 拉热榜，
  *        onShow 不刷新。这两个页面会留在导航栈里（点进帖子详情再返回时 onLoad 不重跑），
  *        于是作者/管理员在别处删除的帖子会一直留在榜单上；
  *     2. 首页/详情页热榜请求**失败**时原样保留旧列表，其中可能含刚被删除的帖子；
@@ -185,7 +185,7 @@ async function run() {
 
   // ===== C. 热榜页 / 搜索页 onShow 重拉 =====
   await checkAsync(async () => {
-    const { makeInstance, calls } = loadPage('pages/hot-rank/index.js')
+    const { makeInstance, calls } = loadPage('pkg-post/pages/hot-rank/index.js')
     const inst = makeInstance()
     inst.onLoad()
     assert.strictEqual(calls.getHotPostRank, 1, 'onLoad 拉一次')
@@ -205,7 +205,7 @@ async function run() {
   }, 'C2. 搜索页 onShow 重拉今日热榜')
 
   check(() => {
-    const src = read('pages/hot-rank/index.js')
+    const src = read('pkg-post/pages/hot-rank/index.js')
     assert.ok(src.indexOf('filterRemovedPosts') > -1, '热榜页必须在渲染前过滤本地已标记删除的帖子')
     const search = read('pages/search/index.js')
     assert.ok(/if \(this\._loadedOnce\) this\.loadTodayHot\(\)/.test(search), '搜索页 onShow 必须重拉')
@@ -213,7 +213,7 @@ async function run() {
 
   // ===== D. 详情页广播 =====
   check(() => {
-    const src = read('pages/post-detail/index.js')
+    const src = read('pkg-post/pages/post-detail/index.js')
     assert.ok(/handlePostMissing\(postId\)/.test(src), 'handlePostMissing 必须接收 postId')
     assert.ok(src.indexOf('hotRank.markPostRemoved(postId)') > -1, '404 路径必须广播已删帖')
     assert.ok(/await api\.deletePost\(post\.id\)[\s\S]{0,220}hotRank\.markPostRemoved\(post\.id\)/.test(src), '删除成功后必须广播已删帖')
@@ -224,7 +224,7 @@ async function run() {
   check(() => {
     const index = read('pages/index/index.js')
     assert.ok(/catch\(\(\) => \{[\s\S]{0,400}filterRemovedPosts\(this\.data\.hotPosts\)/.test(index), '首页热榜拉取失败时必须剔除已删帖')
-    const detail = read('pages/post-detail/index.js')
+    const detail = read('pkg-post/pages/post-detail/index.js')
     assert.ok(/filterRemovedPosts\(this\.data\.hotPosts\)/.test(detail), '详情页热榜拉取失败时必须剔除已删帖')
   }, 'E. 热榜拉取失败时剔除已删帖，不再原样保留旧列表')
 

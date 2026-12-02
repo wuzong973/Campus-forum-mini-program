@@ -6,7 +6,7 @@
 //
 // 三个模式，都不让运营直接面对路径字符串：
 //   选页面 —— 从 utils/page-list.js 的清单里搜中文名
-//   选帖子 —— 搜标题/正文/作者，选中自动拼 /pages/post-detail/index?id=N
+//   选帖子 —— 搜标题/正文/作者，选中自动拼 /pkg-post/pages/post-detail/index?id=N
 //   手动输入 —— 外链、以及清单外的带参详情页；失焦时自动纠错
 //
 // 对外只有一个出口：`change` 事件带 { value }，宿主把它写进自己的表单字段即可。
@@ -84,12 +84,12 @@ Component({
         patch.pageKeyword = ''
         patch.pageResults = pageList.PICKER_OPTIONS
         if (current && !pageList.pageIndexOf(current) && !link.isWebUrl(current)) {
-          patch.hint = current.indexOf('/pages/post-detail/index') === 0
+          patch.hint = current.indexOf('/pkg-post/pages/post-detail/index') === 0
             ? '当前填的是帖子详情页，用「选帖子」可以重新挑一个'
             : '当前填的是「' + current + '」，不在页面列表里（外链或详情页），请用「手动输入」'
         }
       } else if (mode === 'post') {
-        if (current && current.indexOf('/pages/post-detail/index') !== 0) {
+        if (current && current.indexOf('/pkg-post/pages/post-detail/index') !== 0) {
           patch.hint = '当前填的不是帖子详情页；搜索并选中一个帖子会覆盖它'
         }
       }

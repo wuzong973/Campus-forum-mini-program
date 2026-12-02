@@ -1,0 +1,135 @@
+<view class="page">
+  <!-- 预览：白底卡片 + 深色背景各一次（渐变在深底容易发灰，必须两个场景都看） -->
+  <view class="preview-card">
+    <text class="preview-label">预览</text>
+    <view class="preview-row light">
+      <view class="chip chip-{{textStyle}}" style="background: {{textStyle === 1 ? 'transparent' : previewGradient}};">
+        <text wx:if="{{textStyle === 3}}" class="chip-block" style="background: {{previewGradient}};">{{mainName || '主名称'}}</text>
+        <text class="chip-text {{textStyle === 1 ? 'text-grad' : ''}}" style="{{textStyle === 1 ? 'background-image:' + previewGradient : ''}}">{{textStyle === 3 ? (subName || '子名称') : (previewName || '主名称 子名称')}}</text>
+      </view>
+    </view>
+    <view class="preview-row dark">
+      <view class="chip chip-{{textStyle}}" style="background: {{textStyle === 1 ? 'transparent' : previewGradient}};">
+        <text wx:if="{{textStyle === 3}}" class="chip-block" style="background: {{previewGradient}};">{{mainName || '主名称'}}</text>
+        <text class="chip-text {{textStyle === 1 ? 'text-grad' : ''}}" style="{{textStyle === 1 ? 'background-image:' + previewGradient : ''}}">{{textStyle === 3 ? (subName || '子名称') : (previewName || '主名称 子名称')}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 名称 -->
+  <view class="card">
+    <text class="card-title">头衔名称</text>
+    <view class="field">
+      <text class="field-label">主名称（前置，6 字内）</text>
+      <input class="field-input" value="{{mainName}}" maxlength="12" placeholder="如：校园" data-key="mainName" bindinput="onInput" />
+    </view>
+    <view class="field">
+      <text class="field-label">子名称（后缀，10 字内）</text>
+      <input class="field-input" value="{{subName}}" maxlength="12" placeholder="如：风云人物" data-key="subName" bindinput="onInput" />
+    </view>
+    <text class="hint">两段之间自动留一个空格；只填一段也能发布（退化为单段头衔）。</text>
+  </view>
+
+  <!-- 配色 -->
+  <view class="card">
+    <text class="card-title">配色（渐变）</text>
+    <view class="preset-wrap">
+      <view wx:for="{{presets}}" wx:key="key" class="preset {{gradientKey === item.key ? 'picked' : ''}}" data-key="{{item.key}}" bindtap="pickPreset">
+        <view class="preset-bar" style="background: {{item.gradient}};"></view>
+        <text class="preset-label">{{item.label}}</text>
+      </view>
+      <view class="preset {{gradientKey === 'custom' ? 'picked' : ''}}" bindtap="useCustom">
+        <view class="preset-bar custom"></view>
+        <text class="preset-label">自定义</text>
+      </view>
+    </view>
+
+    <block wx:if="{{gradientKey === 'custom'}}">
+      <view class="field">
+        <text class="field-label">起始色（#RRGGBB）</text>
+        <input class="field-input" value="{{colorFrom}}" maxlength="7" placeholder="#7c5cd6" data-key="colorFrom" bindinput="onInput" />
+      </view>
+      <view class="field">
+        <text class="field-label">中间色（选填）</text>
+        <input class="field-input" value="{{colorMid}}" maxlength="7" placeholder="留空 = 双色渐变" data-key="colorMid" bindinput="onInput" />
+      </view>
+      <view class="field">
+        <text class="field-label">结束色（#RRGGBB）</text>
+        <input class="field-input" value="{{colorTo}}" maxlength="7" placeholder="#f472b6" data-key="colorTo" bindinput="onInput" />
+      </view>
+      <view class="field">
+        <text class="field-label">渐变角度</text>
+        <view class="angle-row">
+          <view wx:for="{{angleOptions}}" wx:key="*this" class="angle {{colorAngle === item ? 'picked' : ''}}" data-value="{{item}}" bindtap="pickAngle">{{item}}°</view>
+        </view>
+      </view>
+    </block>
+  </view>
+
+  <!-- 芯片样式 -->
+  <view class="card">
+    <text class="card-title">芯片样式</text>
+    <view class="style-row">
+      <view wx:for="{{styleOptions}}" wx:key="value" class="style-item {{textStyle === item.value ? 'picked' : ''}}" data-value="{{item.value}}" bindtap="pickStyle">
+        <text class="style-name">{{item.label}}</text>
+        <text class="style-desc">{{item.value === 1 ? '无底色，最轻' : (item.value === 2 ? '整块渐变，最醒目' : '主名色块 + 子名渐变')}}</text>
+      </view>
+    </view>
+    <text class="hint">同一个头衔在全站（帖子/评论/主页/经验等级页）统一按这里选的样式渲染。</text>
+  </view>
+
+  <!-- 其他 -->
+  <view class="card">
+    <text class="card-title">其他</text>
+    <view class="field">
+      <text class="field-label">排序（大的在前）</text>
+      <input class="field-input" type="number" value="{{sort}}" placeholder="0" data-key="sort" bindinput="onInput" />
+    </view>
+    <view class="field">
+      <text class="field-label">运营备注（选填）</text>
+      <input class="field-input" value="{{remark}}" maxlength="100" placeholder="如：愚人节限定" data-key="remark" bindinput="onInput" />
+    </view>
+  </view>
+
+  <view class="foot-space"></view>
+</view>
+
+<view class="footer">
+  <button class="btn draft spring-btn" hover-class="press-spring" hover-stay-time="80" data-publish="0" bindtap="save">{{status === 1 ? '保存' : '存草稿'}}</button>
+  <button class="btn publish spring-btn" hover-class="press-spring" hover-stay-time="80" loading="{{saving}}" disabled="{{saving}}" data-publish="1" bindtap="save">发布并生成兑换码</button>
+</view>
+
+<!-- 发布后立刻生成兑换码：头衔已固定为当前这条，只需填次数与备注 -->
+<view wx:if="{{codeForm.show}}" class="form-mask" bindtap="closeCodeForm">
+  <view class="form-card" catchtap="noop">
+    <text class="form-title">生成兑换码</text>
+    <view class="config-hint">头衔已发布：{{previewName || '当前头衔'}}。一次生成 1 个码，「可兑换次数」是这个码能被多少个不同用户各兑换一次 —— 不是生成多少个码。</view>
+    <view class="form-label">可兑换次数（1-100 次）</view>
+    <input type="number" value="{{codeForm.uses}}" placeholder="如 10" bindinput="onCodeUsesInput" />
+    <view class="form-label">备注（选填，如「愚人节活动」）</view>
+    <input value="{{codeForm.remark}}" maxlength="100" placeholder="用于区分批次" bindinput="onCodeRemarkInput" />
+    <view class="form-buttons">
+      <button hover-class="press-spring" class="cancel-btn spring-btn" bindtap="closeCodeForm" hover-stay-time="120">稍后</button>
+      <button hover-class="press-spring" class="save-btn spring-btn" loading="{{codeForm.submitting}}" disabled="{{codeForm.submitting}}" bindtap="submitCode" hover-stay-time="120">生成</button>
+    </view>
+  </view>
+</view>
+
+<!-- 生成结果：运营要复制发给用户，否则整个兑换流程走不通 -->
+<view wx:if="{{codeResult}}" class="form-mask" bindtap="closeCodeResult">
+  <view class="form-card" catchtap="noop">
+    <text class="form-title">已生成兑换码</text>
+    <view class="config-hint">这个码可兑换 {{codeResult.maxUses}} 次：不同用户各兑一次，同一用户只能兑一次，每兑一次扣 1 次。批次号：{{codeResult.batchNo}}</view>
+    <view class="code-row">
+      <text class="code-text">{{codeResult.code}}</text>
+      <text class="code-copy" bindtap="copyCode">复制</text>
+    </view>
+    <view class="form-buttons">
+      <button hover-class="press-spring" class="cancel-btn spring-btn" bindtap="closeCodeResult" hover-stay-time="120">完成</button>
+      <button hover-class="press-spring" class="save-btn spring-btn" bindtap="copyCode" hover-stay-time="120">复制兑换码</button>
+    </view>
+  </view>
+</view>
+
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

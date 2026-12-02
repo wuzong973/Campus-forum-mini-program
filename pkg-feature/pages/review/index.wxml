@@ -31,3 +31,5 @@
 
 <!-- 校区选择弹层：仅广州/佛山两个主校区（fixed 元素放在带动画容器外，避免 transform 裁剪） -->
 <campus-picker mainOnly visible="{{showCampusPanel}}" value="{{campus}}" bind:change="onCampusChange" bind:close="onCloseCampus" />
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

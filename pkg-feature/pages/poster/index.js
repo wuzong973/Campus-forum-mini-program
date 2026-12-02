@@ -554,7 +554,7 @@ Page({
     const post = this.data.post
     const share = {
       title: post ? (post.title || post.content || '校园帖子分享') : '校园帖子分享',
-      path: '/pages/post-detail/index?id=' + this.data.postId,
+      path: '/pkg-post/pages/post-detail/index?id=' + this.data.postId,
     }
     // 海报页转发的封面就用刚生成的海报，否则卡片只剩一行文字
     if (this.data.posterTempPath) share.imageUrl = this.data.posterTempPath

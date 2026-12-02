@@ -236,16 +236,16 @@ async function run() {
     assert.ok(indexJs.indexOf('hotRank.isDailyHotVisible()') > -1, '首页 onShow 同步偏好')
     assert.ok(indexJs.indexOf('if (!this.data.dailyHotVisible) return') > -1, 'onTodayHotTap 偏好兜底')
     // 帖子详情页
-    const detailWxml = read('pages/post-detail/index.wxml')
+    const detailWxml = read('pkg-post/pages/post-detail/index.wxml')
     assert.ok(detailWxml.indexOf('wx:if="{{dailyHotVisible && hotPosts.length}}"') > -1, '详情页热榜预览卡受偏好控制')
     assert.ok(detailWxml.indexOf('wx:elif="{{dailyHotVisible && hotLoading}}"') > -1)
-    assert.ok(read('pages/post-detail/index.js').indexOf('hotRank.isDailyHotVisible()') > -1, '详情页 onShow 同步偏好')
+    assert.ok(read('pkg-post/pages/post-detail/index.js').indexOf('hotRank.isDailyHotVisible()') > -1, '详情页 onShow 同步偏好')
     // 搜索页
     const searchWxml = read('pages/search/index.wxml')
     assert.ok(searchWxml.indexOf('wx:if="{{!searched && dailyHotVisible}}"') > -1, '搜索页今日热榜区受偏好控制')
     assert.ok(read('pages/search/index.js').indexOf('isDailyHotVisible()') > -1, '搜索页 onShow 同步偏好')
     // 独立热榜页
-    const rankJs = read('pages/hot-rank/index.js')
+    const rankJs = read('pkg-post/pages/hot-rank/index.js')
     assert.ok(rankJs.indexOf('isDailyHotVisible()') > -1, '热榜页 onShow 校验偏好')
     assert.ok(rankJs.indexOf('navigateBack') > -1, '关闭时退出热榜页')
     // 设置页

@@ -1,0 +1,14 @@
+<view class="lu-mask" wx:if="{{visible}}" catchtap="onClose" catchtouchmove="noop">
+  <view class="lu-card" catchtap="noop">
+    <view class="lu-glow"></view>
+    <text class="lu-close" catchtap="onClose">×</text>
+    <view class="lu-badge">{{to}}</view>
+    <view class="lu-title">恭喜升级</view>
+    <view class="lu-sub">Lv.{{from}} → Lv.{{to}}</view>
+    <view class="lu-panel">
+      <view class="lu-panel-label">{{label}}</view>
+      <view class="lu-chip {{kind === 'title' ? 'lu-chip-title' : ''}}" style="{{kind === 'title' ? '' : 'background:' + chipBg}}">{{chipText}}</view>
+    </view>
+    <view class="lu-btn" catchtap="onView">去查看</view>
+  </view>
+</view>

@@ -130,7 +130,7 @@
           <text class="random-select-arrow">{{randomDropdown === 'rating' ? '▴' : '▾'}}</text>
         </view>
       </view>
-      <view class="random-options random-options--rating" wx:if="{{randomDropdown === 'rating'}}">
+      <view class="random-options" wx:if="{{randomDropdown === 'rating'}}">
         <view
           wx:for="{{randomRatingOptions}}"
           wx:key="*this"
@@ -143,3 +143,5 @@
     <view class="random-draw-btn {{drawing ? 'random-draw-btn--busy' : ''}}" bindtap="onRandomDraw">{{drawing ? '抽取中...' : '开始抽取'}}</view>
   </view>
 </view>
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

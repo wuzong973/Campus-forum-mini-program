@@ -181,6 +181,8 @@ async function start() {
   require("./services/subscribeRetryService").start();
   // 媒体内容安全：定时刷新「异步检测已判违规」的地址集合，读取出口统一过滤
   require("./services/mediaCheckService").start();
+  // 自定义头衔：加载展示信息并每 30s 刷新（帖子/评论/主页的芯片从这里取两段名称与渐变）
+  require("./utils/customTitleCache").startAutoRefresh();
   // 计数器对账：修正点赞/评论/收藏/蹲贴/转发计数与明细表的双写偏差（P22）
   require("./services/counterReconcileService").start();
   // 微信群播报（论坛广播）：定时聚合新帖生成「摘要+小程序短链」文案，BROADCAST_ENABLED=1 才开定时

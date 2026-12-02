@@ -58,3 +58,14 @@ jw-crawler/login_debug/
 db-backup/
 db-backup-*.sql
 *.sql.bak-*
+
+# 运行日志不入库（2026-11-18 清理，曾误跟踪 server/codex-server.*.log、broadcast-bot 日志）
+*.log
+
+# 企微播报机器人的内置 Python 运行时：约 51MB / 1210 个第三方文件，
+# 只在运行机器人的电脑上有意义，磁盘保留但禁止入库（曾把 .git 撑到 120M）
+broadcast-bot/runtime/
+
+# 工具插件状态目录（video2code / video-agent 残留，会自动再生）
+.v2c/
+.video_agent/

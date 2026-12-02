@@ -1,0 +1,11 @@
+{
+  "navigationBarTitleText": "校园交易",
+  "enablePullDownRefresh": true,
+  "backgroundColor": "#F5F7FA",
+  "onReachBottomDistance": 120,
+  "usingComponents": {
+    "trade-card": "/components/trade-card/trade-card",
+    "empty-state": "/components/empty-state/empty-state",
+    "load-more": "/components/load-more/load-more"
+  }
+}

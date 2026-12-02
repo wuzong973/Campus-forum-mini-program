@@ -1,19 +1,22 @@
-<view class="post-card" bindtap="onTap">
+<view class="post-card {{post.isAnonymous ? 'is-anon' : ''}}" bindtap="onTap">
   <view class="post-header">
     <image class="post-avatar" src="{{post.avatarUrl || '/assets/icons/avatar.png'}}" mode="aspectFill" lazy-load catchtap="onAvatarTap"></image>
     <view class="post-user-info">
       <view class="post-nick-row">
         <text class="post-nick">{{authorName}}</text>
-        <view class="post-anonymous-label"><text class="post-anonymous-main">作者</text><text class="post-anonymous-tag" wx:if="{{post.isAnonymous}}">AN</text></view>
+        <!-- 身份标识在前、头衔在后（2026-11-23 统一口径）：
+             官方号只显示黑色「官方」，其余显示「作者」；认证标签与头衔依次排在其后 -->
+        <view class="post-anonymous-label is-official" wx:if="{{certLabel === '官方' && !post.isAnonymous}}"><text class="post-anonymous-main">官方</text></view>
+        <view class="post-anonymous-label" wx:elif="{{!post.authorLevel || post.isAnonymous || !post.authorLevel.worn}}"><text class="post-anonymous-main">作者</text><text class="post-anonymous-tag" wx:if="{{post.isAnonymous}}">AN</text></view>
+        <!-- 「官方」已由上面的徽标承担，这里不再重复渲染认证标签 -->
+        <text class="post-cert-label" wx:if="{{certLabel && !post.isAnonymous && certLabel !== '官方'}}">{{certLabel}}</text>
+        <title-chip extra-class="post-level-chip" level="{{post.authorLevel}}" wx:if="{{post.authorLevel && !post.isAnonymous && post.authorLevel.worn}}" />
         <text class="post-review-note" wx:if="{{post.reviewNote}}">备注：{{post.reviewNote}}</text>
-        <text class="post-cert-label" wx:if="{{certLabel && !post.isAnonymous}}">{{certLabel}}</text>
       </view>
       <view class="post-meta">
         <text class="meta-category">{{post.category || '日常话题'}}</text>
         <text class="meta-dot">·</text>
         <text>{{timeText}}</text>
-        <text class="meta-dot">·</text>
-        <text>{{viewText}}</text>
       </view>
     </view>
     <text class="post-pin-tag" wx:if="{{post.pinned}}">置顶</text>
@@ -21,9 +24,11 @@
   </view>
 
   <view class="post-deleted-stamp" wx:if="{{readonly}}">已删除</view>
+  <view class="post-sold-stamp" wx:if="{{!readonly && post.tradeSold}}">已售出</view>
 
-  <text class="post-title" wx:if="{{post.title}}">{{post.title}}</text>
-  <view class="post-content">
+  <text class="post-title" wx:if="{{titleText}}">{{titleText}}</text>
+  <!-- 交易帖首行整行做标题时剩余内容为空：正文区块整个不渲染，避免标题下面再重复一遍 -->
+  <view class="post-content" wx:if="{{displayContent || isLongContent}}">
     <text>{{displayContent}}</text><text class="post-full" wx:if="{{isLongContent}}" catchtap="onViewFull">全文</text>
   </view>
 
@@ -43,17 +48,43 @@
     <text class="poll-summary-mode">{{pollSummary.modeText}}</text>
   </view>
 
+  <!-- 校园交易信息行：仅交易帖渲染（price/tradeType 有值）。求购=橙，出售=绿；价格为空显示「价格面议」
+       徽标修饰符用 sell/buy 而不是中文：WXSS 编译器会拒绝中文类名（unexpected token） -->
+  <view class="post-trade-row" wx:if="{{post.tradeType || (post.price !== null && post.price !== undefined)}}">
+    <text class="trade-type-badge trade-type--{{post.tradeType === '求购' ? 'buy' : 'sell'}}">{{post.tradeType || '出售'}}</text>
+    <text class="trade-price" wx:if="{{post.price !== null && post.price !== undefined}}">¥{{post.price}}</text>
+    <text class="trade-price trade-price--negotiable" wx:else>价格面议</text>
+  </view>
+
   <view class="post-footer" wx:if="{{showFooter}}">
     <view class="post-topic-meta">
       <view class="campus-tag">{{post.campus || '未设置校区'}}</view>
     </view>
     <view class="footer-actions">
-      <view class="footer-action {{post.isLiked ? 'active-like' : ''}} {{likeAnim}} spring-btn" hover-class="action-pressed press-spring" hover-start-time="0" hover-stay-time="120" catchtap="onLike"><view class="footer-action-icon act-heart {{post.isLiked ? 'on' : ''}}"></view><text>{{post.likeCount > 0 ? post.likeCount : '点赞'}}</text><view class="heart-fly" wx:if="{{likeHeartFly}}"><view class="heart-fly-core"></view></view></view>
-      <view class="footer-action" catchtap="onComment"><image class="footer-action-icon" src="/assets/icons/comment.png" mode="aspectFit"></image><text>{{post.commentCount > 0 ? post.commentCount : '评论'}}</text></view>
+      <view class="footer-action" catchtap="onComment"><view class="footer-action-icon act-comment"></view><text>{{post.commentCount || 0}}</text></view>
+      <view class="footer-action {{post.isFollowed ? 'active-follow' : ''}} {{followAnim}} spring-btn" hover-class="action-pressed press-spring" hover-start-time="0" hover-stay-time="120" catchtap="onFollow"><view class="footer-action-icon act-bookmark {{post.isFollowed ? 'on' : ''}}"></view><text>{{post.followCount || 0}}</text></view>
+      <view class="footer-action {{post.isLiked ? 'active-like' : ''}} {{likeAnim}} spring-btn" hover-class="action-pressed press-spring" hover-start-time="0" hover-stay-time="120" catchtap="onLike"><view class="footer-action-icon act-thumb {{post.isLiked ? 'on' : ''}}"></view><text>{{post.likeCount || 0}}</text><view class="like-fly" wx:if="{{likeFly}}"><view class="like-fly-core act-thumb on"></view></view></view>
     </view>
   </view>
 
   <view class="note-editor-mask" wx:if="{{showNoteEditor}}" catchtap="closeNoteEditor"></view>
+
+  <!-- 管理员删除二次确认弹窗：wx.showModal 带不了勾选框，自定义实现。
+       勾选「删除并封禁该账号」后确认 → 服务端事务内删帖 + 停用账号 -->
+  <view class="delete-modal-mask" wx:if="{{showDeleteModal}}" catchtap="onCancelDelete"></view>
+  <view class="delete-modal" wx:if="{{showDeleteModal}}" catchtap="noop">
+    <view class="delete-modal-title">删除帖子</view>
+    <view class="delete-modal-text">删除后无法恢复，是否确认删除？</view>
+    <view class="delete-modal-ban {{deleteBanChecked ? 'checked' : ''}}" wx:if="{{deleteBanAvailable}}" catchtap="onDeleteBanToggle">
+      <view class="ban-checkbox {{deleteBanChecked ? 'on' : ''}}"></view>
+      <text class="ban-text">删除并封禁该账号</text>
+    </view>
+    <view class="delete-modal-actions">
+      <button hover-class="press-spring" class="delete-modal-btn cancel spring-btn" catchtap="onCancelDelete" hover-stay-time="120">取消</button>
+      <button hover-class="press-spring" class="delete-modal-btn confirm spring-btn" loading="{{deletingPost}}" disabled="{{deletingPost}}" catchtap="onConfirmDelete" hover-stay-time="120">确认删除</button>
+    </view>
+  </view>
+
   <view class="note-editor" wx:if="{{showNoteEditor}}" catchtap="noop" style="bottom: {{noteKeyboardHeight ? noteKeyboardHeight : 16}}px;">
     <view class="note-editor-header">
       <view class="note-editor-title">添加备注</view>

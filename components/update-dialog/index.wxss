@@ -1,1 +1,46 @@
-.update-mask{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(12,20,36,.45);padding:48rpx}.update-dialog{width:100%;max-width:560rpx;padding:36rpx 32rpx 28rpx;border-radius:16rpx;background:#fff;box-shadow:0 24rpx 64rpx rgba(10,25,54,.22)}.update-title{display:block;font-size:34rpx;font-weight:700;color:#1f2a44;text-align:center}.update-body{margin-top:24rpx}.update-message{display:block;font-size:29rpx;line-height:1.6;color:#3c4a63;text-align:center}.update-version{display:block;margin-top:10rpx;font-size:23rpx;color:#8794a8;text-align:center}.update-actions{display:flex;gap:18rpx;margin-top:34rpx}.update-btn{flex:1;height:80rpx;line-height:80rpx;margin:0;padding:0;border-radius:10rpx;font-size:29rpx;font-weight:600}.update-btn::after{border:none}.update-btn.ghost{background:#f3f6fb;color:#4a5870}.update-btn.primary{background:#315cff;color:#fff}.update-btn.is-disabled{opacity:.68}
+/* 版本更新海报弹窗：对齐运营参考图（图标+名称+版本+NEW+日期 / 🔔更新内容 / 编号列表 / 底部按钮）。
+   层级沿用原弹窗的 9999（高于 share-popup 的 999），确保更新提示一定盖在最上层。 */
+.update-mask{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(12,20,36,.45);padding:48rpx}
+.update-dialog{position:relative;width:100%;max-width:600rpx;max-height:88vh;display:flex;flex-direction:column;padding:40rpx 34rpx 30rpx;border-radius:20rpx;background:#fff;box-shadow:0 24rpx 64rpx rgba(10,25,54,.22)}
+.update-close{position:absolute;top:20rpx;right:22rpx;width:56rpx;height:56rpx;line-height:52rpx;text-align:center;border-radius:50%;color:#9aa4b2;font-size:40rpx;transition:transform .35s cubic-bezier(.34,1.42,.6,1)}
+.update-close-hover{background:#f1f3f7;color:#5d6878;transform:scale(0.96)}
+.update-head{display:flex;align-items:center;gap:20rpx}
+.update-logo{width:88rpx;height:88rpx;border-radius:20rpx;background:#eef3fb;flex:0 0 auto}
+.update-head-main{display:flex;flex-direction:column;gap:8rpx;min-width:0}
+.update-title-row{display:flex;align-items:center;gap:10rpx}
+.update-app{color:#1f2a44;font-size:32rpx;font-weight:700}
+.update-ver{color:#1f2a44;font-size:28rpx;font-weight:600}
+/* NEW 角标：红底白字小胶囊（与 service-grid 的 .badge-new 同一语义，这里按参考图取红色实心） */
+.update-badge{padding:2rpx 10rpx;border-radius:8rpx;background:#f34e72;color:#fff;font-size:18rpx;font-weight:700;line-height:1.6}
+.update-date{color:#9aa4b2;font-size:23rpx}
+.update-divider{height:1rpx;margin:26rpx 0 22rpx;background:#eef1f6}
+.update-section-title{display:flex;align-items:center;gap:10rpx;color:#22303f;font-size:29rpx;font-weight:700}
+.update-bell{font-size:30rpx;line-height:1}
+/* 说明条数与配图高度都不定：这块区域是唯一的伸缩项（flex:1 + min-height:0），
+   高到 54vh 就内部滚动 —— 弹窗整体另有 88vh 硬上限，保证「我知道了」永远在屏内。 */
+.update-body{flex:1 1 auto;min-height:0;max-height:54vh;margin-top:16rpx}
+.update-head,.update-divider,.update-section-title,.update-actions{flex:0 0 auto}
+.update-note{color:#3c4a63;font-size:27rpx;line-height:1.75;word-break:break-word}
+.update-note-empty{display:block;color:#9aa4b2;font-size:26rpx;line-height:1.7}
+/* 公告配图：给一块「固定大小的展示区」+ aspectFit —— 图整体缩放塞进去，绝不裁切。
+   单张占满宽度、最高 40vh（方图受宽度限制，尺寸不变；长海报整体缩到看得全）；
+   多张时两列缩略图，点开看大图。 */
+.update-images{display:flex;flex-direction:column;gap:16rpx;margin-top:18rpx}
+.update-images.is-grid{flex-direction:row;flex-wrap:wrap}
+.update-images.is-grid .update-image{width:calc((100% - 16rpx) / 2);height:220rpx}
+.update-image{display:block;width:100%;height:40vh;max-height:600rpx;border-radius:12rpx;background:#f4f6fa}
+.update-actions{display:flex;gap:18rpx;margin-top:32rpx}
+.update-btn{display:flex;flex:1;height:84rpx;align-items:center;justify-content:center;line-height:84rpx;margin:0;padding:0;border-radius:42rpx;font-size:29rpx;font-weight:600}
+.update-btn::after{border:none}
+.update-btn.ghost{background:#f3f6fb;color:#4a5870}
+.update-btn.primary{background:#315cff;color:#fff}
+.update-btn.primary.single{flex:1}
+.update-btn.is-disabled{opacity:.68}
+
+/* ===== 配图放大态 =====
+   在弹窗内就地放大（不是微信自带查看器），长按才会走到我们自己的
+   识别/保存菜单；层级压在弹窗之上，并把自定义 tabBar 临时隐藏（JS 里做）
+   才算是真全屏。底部留出安全区，提示文字不会被 Home 指示条压住。 */
+.update-zoom{position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24rpx;background:rgba(0,0,0,.94);padding:40rpx 40rpx calc(40rpx + env(safe-area-inset-bottom))}
+.update-zoom-img{width:100%;height:76vh}
+.update-zoom-tip{color:rgba(255,255,255,.7);font-size:23rpx;text-align:center}

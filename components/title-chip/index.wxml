@@ -1,0 +1,9 @@
+<!-- 自定义头衔：两段名称 + 渐变；样式 1 用渐变文字（background-clip），样式 2 整块渐变底，样式 3 主名色块 + 子名渐变 -->
+<block wx:if="{{level && level.custom}}">
+  <view class="tc tc-s{{level.custom.style}} {{extraClass}}" style="background: {{level.custom.style === 1 ? 'transparent' : level.custom.gradient}};">
+    <text wx:if="{{level.custom.style === 3 && level.custom.main}}" class="tc-block" style="background: {{level.custom.gradient}};">{{level.custom.main}}</text>
+    <text class="tc-text {{level.custom.style === 1 ? 'tc-grad' : ''}}" style="{{level.custom.style === 1 ? 'background-image:' + level.custom.gradient : ''}}">{{level.custom.style === 3 ? (level.custom.sub || level.custom.main) : level.title}}</text>
+  </view>
+</block>
+<!-- 等级头衔：沿用全局 title-color-N（15 套渐变文字），与改动前完全一致 -->
+<text wx:elif="{{level && level.worn}}" class="level-chip title-color-{{level.color}} {{extraClass}}">{{level.title}}</text>

@@ -32,7 +32,7 @@
 .toolbar { height: 72rpx; padding: 0 18rpx; margin-bottom: 16rpx; background: #fff; border-radius: 10rpx; border: 1rpx solid var(--border); }
 .toolbar input { flex: 1; height: 100%; font-size: 26rpx; }.toolbar text { color: var(--primary); padding-left: 18rpx; font-size: 26rpx; }
 .filters { white-space: nowrap; margin: 0 -6rpx 14rpx; }.filter { flex: 0 0 auto; margin: 0 6rpx; padding: 10rpx 18rpx; background: #fff; color: var(--text-secondary); border-radius: 8rpx; font-size: 23rpx; }.filter.selected { color: #fff; background: var(--primary); }
-.batch-bar { margin-bottom: 14rpx; color: var(--text-secondary); font-size: 24rpx; }.plain-btn, .primary-mini { margin: 0; line-height: 56rpx; font-size: 24rpx; }.plain-btn { color: var(--primary); background: #fff; }.primary-mini, .save-btn { color: #fff; background: var(--primary); }.primary-mini::after, .plain-btn::after, .save-btn::after, .cancel-btn::after { border: none; }
+.batch-bar { margin-bottom: 14rpx; color: var(--text-secondary); font-size: 24rpx; }.plain-btn, .primary-mini { display: flex; height: 56rpx; align-items: center; justify-content: center; margin: 0; padding: 0 14rpx; line-height: 56rpx; font-size: 24rpx; }.plain-btn { color: var(--primary); background: #fff; }.primary-mini, .save-btn { color: #fff; background: var(--primary); }.primary-mini::after, .plain-btn::after, .save-btn::after, .cancel-btn::after { border: none; }
 .post-row { display: flex; align-items: flex-start; padding-left: 16rpx; }.post-row checkbox { margin: 5rpx 16rpx 0 0; }.post-main { flex: 1; min-width: 0; }
 /* 帖子卡片：头像+昵称行（无标题，直接展示正文） */
 .post-user-row { display: flex; align-items: center; gap: 14rpx; }
@@ -41,12 +41,16 @@
 .post-nick { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-primary); font-size: 27rpx; font-weight: 600; }
 .post-title, .row-title { font-size: 28rpx; font-weight: 500; }.post-content { display: -webkit-box; margin: 14rpx 0 8rpx; overflow: hidden; color: var(--text-primary); font-size: 27rpx; line-height: 1.55; word-break: break-word; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }.meta, .row-sub { display: block; margin-top: 8rpx; color: var(--text-tertiary); font-size: 22rpx; }.status { flex: 0 0 auto; padding: 3rpx 8rpx; border-radius: 6rpx; color: #fff; font-size: 20rpx; }.s1 { background: #52c41a; }.s2 { background: #faad14; }.s3 { background: #969799; }.s0 { background: #ff4d4f; }.actions { justify-content: flex-start; gap: 24rpx; margin-top: 16rpx; padding-top: 14rpx; border-top: 1rpx solid var(--divider); color: var(--primary); font-size: 24rpx; }.danger { color: var(--error) !important; }.section-head { margin: 0 0 16rpx; }.section-head .section-title-inline { margin: 0; }.mini-tabs text { margin-right: 24rpx; color: var(--text-secondary); font-size: 26rpx; }.mini-tabs .on { color: var(--primary); font-weight: 600; }.feature-head { margin-top: 34rpx; }.compact-row { min-height: 94rpx; }
 .cert-label-display { display: inline-block; margin-left: 8rpx; padding: 2rpx 10rpx; border-radius: 4rpx; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #fff; font-size: 20rpx; font-weight: 500; line-height: 1.4; }.row-actions { gap: 20rpx; color: var(--primary); font-size: 24rpx; }.link { color: var(--primary); font-size: 24rpx; }.empty { padding: 48rpx 20rpx; color: var(--text-tertiary); text-align: center; font-size: 26rpx; }
-.form-mask { position: fixed; z-index: 10; inset: 0; display: flex; align-items: flex-end; background: rgba(0,0,0,.42); }.form-card { width: 100%; max-height: 88vh; padding: 28rpx 24rpx calc(24rpx + env(safe-area-inset-bottom)); overflow-y: auto; background: #fff; border-radius: 16rpx 16rpx 0 0; }.form-title { margin-bottom: 20rpx; font-size: 32rpx; font-weight: 600; }.form-card input, .form-card textarea { width: 100%; min-height: 76rpx; margin-bottom: 16rpx; padding: 16rpx; border: 1rpx solid var(--border); border-radius: 8rpx; font-size: 26rpx; }.form-card textarea { height: 160rpx; }.switch-row { margin: 10rpx 0 22rpx; color: var(--text-secondary); font-size: 26rpx; }.form-buttons { gap: 16rpx; }.form-buttons button { flex: 1; margin: 0; }.cancel-btn { background: #f2f3f5; color: var(--text-primary); }.save-btn { color: #fff; }
+.form-mask { position: fixed; z-index: 10; inset: 0; display: flex; align-items: flex-end; background: rgba(0,0,0,.42); }.form-card { width: 100%; max-height: 88vh; padding: 28rpx 24rpx calc(24rpx + env(safe-area-inset-bottom)); overflow-y: auto; background: #fff; border-radius: 16rpx 16rpx 0 0; }.form-title { margin-bottom: 20rpx; font-size: 32rpx; font-weight: 600; }.form-card input, .form-card textarea { width: 100%; min-height: 76rpx; margin-bottom: 16rpx; padding: 16rpx; border: 1rpx solid var(--border); border-radius: 8rpx; font-size: 26rpx; }.form-card textarea { height: 160rpx; }.switch-row { margin: 10rpx 0 22rpx; color: var(--text-secondary); font-size: 26rpx; }.form-buttons { gap: 16rpx; }.form-buttons button { display: flex; flex: 1; height: 76rpx; align-items: center; justify-content: center; margin: 0; padding: 0; font-size: 28rpx; line-height: 76rpx; }.cancel-btn { background: #f2f3f5; color: var(--text-primary); }.save-btn { color: #fff; }
 /* 首页配置：轮播/公告表单 */
 .config-hint { margin: 0 0 16rpx; padding: 14rpx 18rpx; border-radius: 10rpx; background: #eef4ff; color: #4a6b9c; font-size: 22rpx; line-height: 1.5; }
 /* 页面横幅管理入口 */
 .banner-entry-row { display: flex; gap: 16rpx; margin-bottom: 8rpx; }
 .banner-entry-row .plain-btn { flex: 1; }
+/* 发布横幅：三个独立区域切换（选中 = 主色底白字，未选中 = 白底主色描边） */
+.publish-scope-row { margin-bottom: 16rpx; }
+.publish-scope-row .plain-btn { flex: 1 1 30%; padding: 0 6rpx; border: 1rpx solid var(--primary); border-radius: 8rpx; font-size: 22rpx; }
+.publish-scope-row .plain-btn.active { color: #fff; background: var(--primary); }
 /* 概览：刷新状态条 */
 .stats-meta { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14rpx; color: var(--text-tertiary); font-size: 22rpx; }
 .stats-refresh { color: var(--primary); }
@@ -67,7 +71,7 @@
    这里补上可见的圆角边框（描边式按钮），并给两种状态不同视觉：
    已冻结=危险操作（红描边），待解冻=常规恢复（主色描边）。 */
 .runner-actions { display: flex; justify-content: flex-end; margin-top: 12rpx; }
-.runner-actions .runner-btn { margin: 0; padding: 0 28rpx; line-height: 56rpx; font-size: 24rpx; border-radius: 28rpx; border: 1rpx solid var(--primary); color: var(--primary); background: #fff; }
+.runner-actions .runner-btn { display: flex; height: 56rpx; align-items: center; justify-content: center; margin: 0; padding: 0 28rpx; line-height: 56rpx; font-size: 24rpx; border-radius: 28rpx; border: 1rpx solid var(--primary); color: var(--primary); background: #fff; }
 .runner-actions .runner-btn::after { border: none; }
 .runner-actions .runner-btn--danger { border-color: var(--error); color: var(--error); }
 .upload-row { margin-bottom: 16rpx; }
@@ -84,7 +88,7 @@
 .confirm-note { display: block; margin-bottom: 20rpx; color: var(--text-tertiary); font-size: 23rpx; line-height: 1.55; }
 .confirm-card textarea { box-sizing: border-box; width: 100%; height: 150rpx; margin-bottom: 24rpx; padding: 18rpx; border: 1rpx solid var(--border); border-radius: 10rpx; font-size: 26rpx; }
 .confirm-buttons { display: flex; gap: 20rpx; }
-.confirm-buttons button { flex: 1; margin: 0; font-size: 28rpx; line-height: 76rpx; }
+.confirm-buttons button { display: flex; flex: 1; height: 76rpx; align-items: center; justify-content: center; margin: 0; padding: 0; font-size: 28rpx; line-height: 76rpx; }
 .confirm-buttons button::after { border: none; }
 /* ===== 内容配置弹窗：与「页面横幅」编辑器统一的表单样式 ===== */
 .form-item { margin-bottom: 24rpx; }
@@ -227,7 +231,7 @@
 .audit-detail-rich { display: block; --rt-size: 24rpx; --rt-color: #667085; --rt-line: 1.7; }
 .form-actions { display: flex; align-items: center; gap: 16rpx; margin-top: 8rpx; }
 .form-actions button { flex: 1; margin: 0; }
-.danger-mini { margin: 0; line-height: 56rpx; font-size: 24rpx; color: #e34d4d; background: rgba(240, 68, 56, 0.08); }
+.danger-mini { display: flex; height: 56rpx; align-items: center; justify-content: center; margin: 0; padding: 0 14rpx; line-height: 56rpx; font-size: 24rpx; color: #e34d4d; background: rgba(240, 68, 56, 0.08); }
 .danger-mini::after { border: none; }
 
 /* 多图网格（图片介绍） */
@@ -318,3 +322,27 @@
 .repair-service { display: block; margin-top: 10rpx; color: var(--text-primary); font-size: 25rpx; line-height: 1.5; word-break: break-word; }
 .repair-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10rpx; }
 .repair-amount { color: #f2635f; font-size: 27rpx; font-weight: 600; }
+
+/* ===== 头衔兑换码（2026-11-25）===== */
+/* 「生成兑换码」与「新增物品」并排：次要按钮用主色描边，避免两个主按钮抢焦点 */
+.title-code-btn { border: 1rpx solid var(--primary); border-radius: 8rpx; }
+/* 兑换码要能被运营肉眼核对，等宽 + 字间距，避免 O/0、l/1 混看 */
+.title-code-text { font-family: Menlo, Consolas, monospace; letter-spacing: 2rpx; }
+.title-code-result-list { max-height: 46vh; margin-bottom: 16rpx; padding: 6rpx 16rpx; border: 1rpx solid var(--border); border-radius: 10rpx; background: #f8fafc; box-sizing: border-box; }
+.title-code-result-row { display: flex; align-items: center; justify-content: space-between; min-height: 64rpx; border-bottom: 1rpx dashed var(--divider); }
+.title-code-result-row:last-child { border-bottom: none; }
+.title-code-copy { padding-left: 20rpx; color: var(--primary); font-size: 24rpx; }
+
+/* ===== 自定义头衔（2026-11-25c）===== */
+.ct-main { flex: 1; min-width: 0; }
+/* 列表里的芯片预览：渐变底 + 白字（样式 3 用主名称小块 + 子名称文字） */
+.ct-chip { display: inline-flex; align-items: center; max-width: 420rpx; min-height: 44rpx; padding: 0 16rpx; border-radius: 8rpx; }
+.ct-chip-block { margin-right: 8rpx; padding: 2rpx 10rpx; border-radius: 5rpx; background: rgba(255, 255, 255, .22); color: #ffffff; font-size: 22rpx; font-weight: 600; }
+.ct-chip-text { color: #ffffff; font-size: 24rpx; font-weight: 600; text-shadow: 0 1rpx 2rpx rgba(0, 0, 0, .14); }
+
+/* ===== 学生认证 - 证件审核（2026-11-27，挂在「审核」页） ===== */
+.sv-imgs { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 10rpx; }
+.sv-img { width: 140rpx; height: 140rpx; border-radius: 10rpx; background: #f2f4f8; }
+.sv-empty { padding: 60rpx 0; text-align: center; color: #9aa3b2; font-size: 26rpx; }
+.reject-input { width: 100%; min-height: 160rpx; margin: 20rpx 0 10rpx; padding: 16rpx; box-sizing: border-box; border: 2rpx solid #e3e7ef; border-radius: 10rpx; font-size: 26rpx; }
+.sv-legacy { display: inline-block; margin-left: 6rpx; padding: 2rpx 8rpx; border-radius: 4rpx; background: #eef1f6; color: #8b93a2; font-size: 20rpx; font-weight: 600; vertical-align: 2rpx; }

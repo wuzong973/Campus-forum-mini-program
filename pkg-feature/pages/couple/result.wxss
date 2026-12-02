@@ -227,10 +227,13 @@ button::after { border: none; }
 .limit-strong { color: #e5486a; font-size: 28rpx; }
 .limit-sub { display: block; margin-top: 5rpx; font-size: 19rpx; color: #969799; }
 .limit-actions { display: flex; align-items: center; gap: 12rpx; flex-shrink: 0; }
-.link-btn { font-size: 21rpx; color: #e5486a; font-weight: 700; transition: opacity 0.12s ease; }
-.link-press { opacity: 0.55; }
+.link-btn { font-size: 21rpx; color: #e5486a; font-weight: 700; transition: opacity 0.12s ease, transform .35s cubic-bezier(.34, 1.42, .6, 1); }
+.link-press { opacity: 0.55; transform: scale(0.96); }
 .btn-ghost {
+  display: flex;
   height: 60rpx;
+  align-items: center;
+  justify-content: center;
   line-height: 58rpx;
   padding: 0 20rpx;
   border: 1rpx solid #ffc6d2;

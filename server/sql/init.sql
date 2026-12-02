@@ -17,7 +17,8 @@ USE gqg_campus;
 -- =====================================================================
 
 -- 小程序用户主表。openid 唯一；phone/student_id 唯一（可为 NULL）。role: user / admin / super_admin。
--- is_verified + cert_label 由管理后台「认证标签」与骑手审核写入，用于帖子/主页认证角标。
+-- is_verified + cert_label 由管理后台「认证标签」写入，用于帖子/主页认证角标；
+-- 接单门槛的学生认证 = 绑定教务系统（jw_credential），骑手审核通道已下线（2026-11）。
 -- allow_anonymous_pm=0 时其他用户无法与其建立匿名私信会话。
 CREATE TABLE IF NOT EXISTS `sys_user` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
@@ -27,11 +28,20 @@ CREATE TABLE IF NOT EXISTS `sys_user` (
   `gender` tinyint(4) DEFAULT '1',
   `campus` varchar(64) DEFAULT '',
   `phone` varchar(20) DEFAULT NULL,
+  -- 用户级微信号：接单前「微信号或手机号至少一项」校验的数据源之一（与订单级 wechat_id 分开）
+  `wechat_id` varchar(64) DEFAULT '',
   `student_id` varchar(32) DEFAULT NULL,
   `real_name` varchar(32) DEFAULT '',
   `is_verified` tinyint(1) DEFAULT '0',
+  -- 头衔经验系统：总经验值，等级/头衔由 server/utils/levelConfig.js 派生
+  `exp` int(11) NOT NULL DEFAULT '0',
   `cert_label` varchar(32) DEFAULT NULL,
   `allow_anonymous_pm` tinyint(1) DEFAULT '1',
+  `title_visible` tinyint(1) DEFAULT '1',
+  -- 头衔设置：佩戴的展示头衔等级（NULL = 跟随当前等级）
+  `display_title_level` tinyint DEFAULT NULL,
+  -- 头衔颜色：佩戴的渐变色下标（NULL = 按等级默认档）
+  `display_title_color` tinyint DEFAULT NULL,
   `status` tinyint(1) DEFAULT '1',
   `role` varchar(32) NOT NULL DEFAULT 'user',
   `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
@@ -69,25 +79,26 @@ CREATE TABLE IF NOT EXISTS `jw_captcha_challenge` (
   KEY `idx_captcha_expiry` (`expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS `rider_verification` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+-- rider_verification 表已随骑手认证下线（2026-11）移除建表：
+-- 学生认证 = 绑定教务系统（jw_credential）；存量库中的历史表保留不动，仅供数据追溯
+
+-- 经验每日计数（头衔经验系统）：PRIMARY KEY 天然防重复；once 类动作固定落 2000-01-01 实现「终身一次」
+CREATE TABLE IF NOT EXISTS `exp_daily` (
   `user_id` int(10) unsigned NOT NULL,
-  `campus_name` varchar(64) DEFAULT '',
-  `student_id` varchar(32) DEFAULT '',
-  `campus_credential` varchar(512) DEFAULT '',
-  `real_name` varchar(64) DEFAULT '',
-  `identity_number` varchar(32) DEFAULT '',
-  `identity_credential` varchar(512) DEFAULT '',
-  `phone` varchar(20) DEFAULT '',
-  `status` enum('pending','approved','rejected') NOT NULL DEFAULT 'pending',
-  `review_note` varchar(255) DEFAULT '',
-  `reviewed_by` int(10) unsigned DEFAULT NULL,
-  `reviewed_at` datetime DEFAULT NULL,
-  `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
+  `day` date NOT NULL,
+  `action` varchar(32) NOT NULL,
+  `count` int(11) NOT NULL DEFAULT '1',
   `updated_at` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_rider_verification_user` (`user_id`),
-  KEY `idx_rider_verification_status` (`status`,`created_at`)
+  PRIMARY KEY (`user_id`,`day`,`action`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 点赞经验去重（2026-11-08）：同一条帖子/评论只给首次点赞发经验，取消再点不重复发放
+CREATE TABLE IF NOT EXISTS `exp_like_grant` (
+  `user_id` int(10) unsigned NOT NULL,
+  `action` varchar(32) NOT NULL,
+  `target_id` int(10) unsigned NOT NULL,
+  `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`user_id`,`action`,`target_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `user_blacklist` (
@@ -127,6 +138,11 @@ CREATE TABLE IF NOT EXISTS `forum_post` (
   `user_id` int(10) unsigned NOT NULL,
   `title` varchar(128) DEFAULT '',
   `category` varchar(32) DEFAULT '日常生活',
+  -- 校园交易专用：交易类型（出售/求购）与价格（元）；其他分类为 NULL
+  `trade_type` varchar(8) DEFAULT NULL,
+  `price` decimal(10,2) DEFAULT NULL,
+  -- 校园交易「已售出」标记（2026-11-10）：仅交易帖使用
+  `trade_sold` tinyint(1) NOT NULL DEFAULT 0,
   `content` text NOT NULL,
   `images` json DEFAULT NULL,
   `contact` json DEFAULT NULL,
@@ -337,6 +353,8 @@ CREATE TABLE IF NOT EXISTS `system_notification` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
   `user_id` int(10) unsigned NOT NULL,
   `type` enum('comment','like','system','errand','repair','follow','reply') NOT NULL,
+  -- 业务场景：'' = 论坛等既有场景，'review' = 评价模块（reply 的 related_id 是评分对象 id 而非帖子 id）
+  `scene` varchar(16) NOT NULL DEFAULT '',
   `title` varchar(128) NOT NULL,
   `content` text,
   `related_id` varchar(64) DEFAULT '',
@@ -455,6 +473,11 @@ CREATE TABLE IF NOT EXISTS `errand_order` (
   `delivery_building` varchar(64) DEFAULT '',
   `delivery_room` varchar(32) DEFAULT '',
   `remark` text,
+  -- 发布页「隐私信息」（取件码/门牌号等，仅接单者可见）与其图片：与公开 remark/images 分开存
+  `private_info` text,
+  `private_images` json DEFAULT NULL,
+  -- 发单人发布时填的微信号（仅订单双方可见，联系方式弹窗用）
+  `wechat_id` varchar(64) DEFAULT '',
   `images` json DEFAULT NULL,
   `is_large_item` tinyint(1) DEFAULT '0',
   `is_urgent` tinyint(1) DEFAULT '0',
@@ -944,6 +967,8 @@ CREATE TABLE IF NOT EXISTS `feedback_comment` (
   `reply_to` bigint(20) unsigned NOT NULL DEFAULT '0',
   `reply_to_nick` varchar(64) DEFAULT '',
   `content` varchar(500) NOT NULL,
+  `images` json DEFAULT NULL,
+  `anonymous_identity` json DEFAULT NULL,
   `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_feedback_comment` (`feedback_id`,`created_at`)
@@ -1095,7 +1120,7 @@ CREATE TABLE IF NOT EXISTS `review_target` (
   `avatar` VARCHAR(512) DEFAULT '',
   `campus` VARCHAR(32) DEFAULT '' COMMENT '广州校区/南海南/南海北（课程为空）',
   `floor` VARCHAR(16) DEFAULT '' COMMENT '1层/2层/3层',
-  `grade` VARCHAR(32) DEFAULT '' COMMENT '课程分类：通识课/大一/.../本科二年级',
+  `grade` VARCHAR(32) DEFAULT '' COMMENT '课程分类：选修课/大一/.../本科二年级',
   `levels` VARCHAR(64) DEFAULT '' COMMENT '适用学历层次：专科,本科,专升本',
   `hot_comment` VARCHAR(255) DEFAULT '',
   `rating_sum` DECIMAL(10,2) DEFAULT 0,

@@ -176,5 +176,18 @@ check(() => {
   assert.ok(js.indexOf('onSheetKeyboardChange') > -1, '必须提供键盘高度处理函数')
 }, 'D. 源码护栏：onPostComment 不再抢焦点，且键盘处理函数在位')
 
+// ===== E. 已选图片可点开预览（2026-11-28 用户反馈「怎么无法点击图片预览」）=====
+check(() => {
+  const wxml = read('pages/index/index.wxml')
+  assert.ok(
+    /<image class="sheet-preview-img"[^>]*catchtap="onSheetPreviewImage"/.test(wxml),
+    '抽屉里已选图片的缩略图必须绑定点击预览（此前只绑了删除）'
+  )
+  const js = read('pages/index/index.js')
+  const fn = /onSheetPreviewImage\(e\)\s*\{([\s\S]*?)\n  \},/.exec(js)
+  assert.ok(fn, '必须实现 onSheetPreviewImage')
+  assert.ok(/wx\.previewImage\(\{ current, urls/.test(fn[1]), '预览要走 wx.previewImage，并带上全部已选图片')
+}, 'E. 抽屉已选图片可点开预览')
+
 console.log(testCount + ' tests passed.')
 process.exit(0)

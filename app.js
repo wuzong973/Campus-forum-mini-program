@@ -6,6 +6,7 @@ const avatar = require('./utils/avatar')
 const versionUpdate = require('./utils/version-update')
 const subscribe = require('./utils/subscribe')
 const scheduleUtil = require('./utils/schedule')
+const dailyActive = require('./utils/daily-active')
 
 // 为所有页面提供默认分享配置，页面可自行定义同名生命周期来覆盖默认行为。
 const originalPage = Page
@@ -25,7 +26,7 @@ App({
     this.installPrivacyGuards()
     // 尽早注册微信更新包事件，避免首页 onLoad 时已经错过 onUpdateReady。
     versionUpdate.ensureManager()
-    // 1. 检查登录时效性（token 自身过期 / 90 天未使用则清除登录凭证）
+    // 1. 检查登录时效性（token 自身过期 / 180 天未使用则清除登录凭证）
     // checkLoginExpiry 返回 false 或 { reason }：reason 用于区分文案，
     // 两种情形都必须明确告知并引导重新登录，否则用户会停在「看似已登录、
     // 实际所有接口都 401」的僵尸态里。
@@ -36,7 +37,7 @@ App({
         title: '登录已过期',
         content: reason === 'token-expired'
           ? '登录状态已失效，请重新登录后继续使用'
-          : '您已超过 90 天未使用小程序，为保障账号安全，请重新登录',
+          : '您已超过 180 天未使用小程序，为保障账号安全，请重新登录',
         showCancel: true,
         cancelText: '稍后再说',
         confirmText: '去登录',
@@ -88,6 +89,7 @@ App({
       messageStore.syncUnreadCount().then((total) => this.noticeColdStartUnread(total)).catch(() => {})
       syncQueue.flushProfile().catch(() => {})
       syncQueue.flushScheduleConfig().then(() => this.syncScheduleConfig()).catch(() => {})
+      dailyActive.ping()
     }
     if (scheduleConfig) {
       this.globalData.scheduleConfig = Object.assign({}, this.globalData.scheduleConfig, scheduleConfig)
@@ -207,6 +209,7 @@ App({
       messageStore.syncUnreadCount()
       syncQueue.flushProfile().catch(() => {})
       syncQueue.flushScheduleConfig().then(() => this.syncScheduleConfig()).catch(() => {})
+      dailyActive.ping()
     }
   },
 

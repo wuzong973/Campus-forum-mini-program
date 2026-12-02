@@ -49,7 +49,7 @@ exports.postWxacode = async (req, res) => {
     const { data } = await axios.post(
       `https://api.weixin.qq.com/wxa/getwxacodeunlimit?access_token=${accessToken}`,
       {
-        page: "pages/post-detail/index",
+        page: "pkg-post/pages/post-detail/index",
         scene: `id=${postId}`,
         width: 430,
         check_path: false,

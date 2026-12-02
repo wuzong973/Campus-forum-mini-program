@@ -193,6 +193,18 @@ exports.createErrandPayment = async (req, res) => {
     delete params.prepayId
     success(res, params)
   } catch (error) {
+    // 重试支付时微信返回 ORDERPAID = 该单在微信侧已扣款，只是异步回调没入账（验签公钥未配置）。
+    // 主动查单补结算并返回 alreadyPaid，客户端据此跳过拉起支付、直接轮询入账结果，
+    // 而不是误报「支付未完成」诱导用户重复支付
+    if (error && error.wxCode === 'ORDERPAID') {
+      try {
+        const remote = await wechat.queryTransaction(order.order_no)
+        if (remote && remote.trade_state === 'SUCCESS') {
+          await settlePayment(remote, 'query')
+          return success(res, { alreadyPaid: true })
+        }
+      } catch (e) { /* 查单失败按下面统一 502 处理，卡单兜底任务稍后也会补 */ }
+    }
     await pool.query("UPDATE payment_transaction SET last_error = ? WHERE business_type = 'errand' AND business_order_id = ? AND status IN ('CREATED', 'PREPAY')", [safeMessage(error).slice(0, 500), order.id]).catch(() => {})
     fail(res, 'Unable to create WeChat payment. Please try again later.', 502)
   }

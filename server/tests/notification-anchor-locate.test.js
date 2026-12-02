@@ -144,11 +144,11 @@ async function main() {
     navCalls.length = 0
     page.onOpenNotification({ currentTarget: { dataset: { id: 11 } } })
     assert.strictEqual(navCalls.length, 1, '点通知应发起一次跳转')
-    assert.ok(/^\/pages\/post-detail\/index\?id=501/.test(navCalls[0]),
+    assert.ok(/^\/pkg-post\/pages\/post-detail\/index\?id=501/.test(navCalls[0]),
       '互动通知应直接进原帖详情，实际：' + navCalls[0])
     assert.ok(navCalls[0].indexOf('commentId=9001') > -1,
       '必须带上 commentId 才能定位到那条评论，实际：' + navCalls[0])
-    assert.ok(navCalls[0].indexOf('/pages/message-detail/') === -1,
+    assert.ok(navCalls[0].indexOf('/pkg-user/pages/message-detail/') === -1,
       '不应再经过 message-detail 中间页（多一跳用户还得再点「查看原帖」）')
   }, '评论通知直接定位')
 
@@ -162,7 +162,7 @@ async function main() {
     ])
     navCalls.length = 0
     page.onOpenNotification({ currentTarget: { dataset: { id: 12 } } })
-    assert.strictEqual(navCalls[0], '/pages/post-detail/index?id=501&commentId=9002',
+    assert.strictEqual(navCalls[0], '/pkg-post/pages/post-detail/index?id=501&commentId=9002',
       '回复通知应直接带 commentId 进详情，实际：' + navCalls[0])
   }, '回复通知直接定位')
 
@@ -176,7 +176,7 @@ async function main() {
     ])
     navCalls.length = 0
     page.onOpenNotification({ currentTarget: { dataset: { id: 14 } } })
-    assert.strictEqual(navCalls[0], '/pages/post-detail/index?id=502',
+    assert.strictEqual(navCalls[0], '/pkg-post/pages/post-detail/index?id=502',
       '没有来源评论时只跳帖子、不得拼出 commentId=0，实际：' + navCalls[0])
   }, '无来源评论时优雅退化')
 
@@ -193,7 +193,7 @@ async function main() {
     appStub.__messageDetail = null
     page.onOpenNotification({ currentTarget: { dataset: { id: 15 } } })
     assert.strictEqual(navCalls.length, 1, '系统通知应仍能打开消息详情')
-    assert.ok(navCalls[0].indexOf('/pages/message-detail/') === 0,
+    assert.ok(navCalls[0].indexOf('/pkg-user/pages/message-detail/') === 0,
       '无关联帖子的通知走消息详情，实际：' + navCalls[0])
     assert.ok(appStub.__messageDetail && appStub.__messageDetail.content === '系统通知',
       '经 globalData 交接的通知快照应带上正文')
@@ -215,10 +215,10 @@ async function main() {
   // =====================================================================
   // B. post-detail：锚点与高亮分离 + 定时淡出
   // =====================================================================
-  const PD_FILE = path.join(ROOT, 'pages', 'post-detail', 'index.js')
+  const PD_FILE = path.join(ROOT, 'pkg-post', 'pages', 'post-detail', 'index.js')
   const pdSource = fs.readFileSync(PD_FILE, 'utf8')
-  const pdWxml = read('pages/post-detail/index.wxml')
-  const pdWxss = read('pages/post-detail/index.wxss')
+  const pdWxml = read('pkg-post/pages/post-detail/index.wxml')
+  const pdWxss = read('pkg-post/pages/post-detail/index.wxss')
 
   check(() => {
     // 两个字段都要在 data 里声明，且高亮字段是独立的
@@ -247,13 +247,47 @@ async function main() {
   }, '高亮自动淡出并可清理')
 
   check(() => {
-    // 定位到目标后必须先滚动、再高亮（顺序与视频一致）
-    const fn = pdSource.slice(pdSource.indexOf('applyPendingCommentAnchor'), pdSource.indexOf('pulseCommentHighlight(anchor) {') > -1 ? pdSource.indexOf('pulseCommentHighlight(anchor) {') : pdSource.length)
-    assert.ok(fn.indexOf("this.setData({ commentAnchor: anchor })") > -1,
-      '定位成功应先设 scroll-into-view 锚点')
-    assert.ok(/setTimeout\(\(\)\s*=>\s*this\.pulseCommentHighlight\(anchor\)/.test(fn),
+    // 定位到目标后必须先滚动、再高亮（顺序与视频一致）。
+    // 滚动赋值收在 scrollCommentIntoView 里（见下一组断言），这里只校验调用关系。
+    const fn = pdSource.slice(pdSource.indexOf('applyPendingCommentAnchor'), pdSource.indexOf('scrollCommentIntoView(anchor) {'))
+    assert.ok(/this\.scrollCommentIntoView\(anchor\)/.test(fn),
+      '定位成功必须走 scrollCommentIntoView 设 scroll-into-view 锚点')
+    const scroller = pdSource.slice(pdSource.indexOf('scrollCommentIntoView(anchor) {'))
+    assert.ok(/this\.setData\(\{ commentAnchor: anchor \}\)/.test(scroller),
+      'scrollCommentIntoView 必须真正写入 commentAnchor')
+    assert.ok(/setTimeout\(\(\)\s*=>\s*this\.pulseCommentHighlight\(anchor\)/.test(scroller),
       '应在下一帧再开启高亮（先滚动、后亮色）')
   }, '先滚动后高亮')
+
+  // 2026-11-05 回归：用户反馈「从消息通知跳进来常常定位不到，非要再点一下才跳过去」。
+  // 三个静默失败点各自锁一条，改回旧写法立刻变红。
+  check(() => {
+    const scroller = pdSource.slice(pdSource.indexOf('scrollCommentIntoView(anchor) {'))
+    assert.ok(/if \(this\.data\.commentAnchor === anchor\) this\.setData\(\{ commentAnchor: '' \}\)/.test(scroller),
+      '同一目标二次定位必须先清空 commentAnchor：scroll-into-view 只在值变化时触发，不清空就纹丝不动')
+  }, '锚点可重复触发（值不变必须重置）')
+
+  check(() => {
+    const fn = pdSource.slice(pdSource.indexOf('applyPendingCommentAnchor'), pdSource.indexOf('scrollCommentIntoView(anchor) {'))
+    assert.ok(/if \(!this\.data\.post\) return/.test(fn),
+      '帖子未就绪时必须直接返回：onLoad 里 loadPost 与 loadComments 并发，' +
+      '此时翻页扫描会撞上 loadMoreComments 的 !post 守卫，待定位 id 从此没人消费')
+    assert.ok(/this\.applyPendingCommentAnchor\(\)/.test(
+      pdSource.slice(pdSource.indexOf('loadPost(id)'), pdSource.indexOf('handlePostMissing')),
+    ), 'loadPost 收尾必须补一次锚点消费，否则帖子先于评论返回的场景永远定位不到')
+  }, '并发时序：帖子未就绪不抢跑，loadPost 收尾补一次')
+
+  check(() => {
+    // 回复的父评论未加载时会被 buildCommentThreads 提成根线程，渲染出的 id 是 comment-xxx；
+    // 旧实现按 rawComments 的 parentId 判断返回 reply-xxx，指向不存在的节点。
+    const resolver = pdSource.slice(pdSource.indexOf('resolveCommentAnchor(comments, targetId)'))
+    assert.ok(/'comment-' \+ id/.test(resolver) && /'reply-' \+ id/.test(resolver),
+      'resolveCommentAnchor 必须两种节点 id 都可能返回')
+    assert.ok(!/rawComments/.test(resolver.slice(0, resolver.indexOf('\n  },'))),
+      'resolveCommentAnchor 只能看渲染后的线程（comments），不得再按 rawComments 猜节点 id')
+    assert.ok(/this\.resolveCommentAnchor\(this\.data\.comments/.test(pdSource),
+      '锚点解析的入参必须是 this.data.comments（渲染态），不是 rawComments')
+  }, '节点 id 按渲染态判定（回复被提成根线程时不能返回 reply-）')
 
   check(() => {
     // 高亮样式必须是显眼的实心底 + 描边（视频里的琥珀色卡片）

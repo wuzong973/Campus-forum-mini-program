@@ -1,0 +1,310 @@
+.page { height: 100vh; background: radial-gradient(ellipse at 14% -6%, rgba(137, 202, 255, 0.28) 0%, rgba(137, 202, 255, 0) 48%), linear-gradient(180deg, #d7efff 0%, #eaf6ff 18%, #f5f9fd 46%, #f7f8fb 72%, #f4f6fa 100%); overflow: hidden; }
+.page-scroll { box-sizing: border-box; }
+.post-detail, .comments-section { margin: 16rpx 14rpx; padding: 24rpx 22rpx; border-radius: 12rpx; background: #ffffff; }
+.post-detail { position: relative; }
+/* 分身帖左侧竖色条：与 components/post-card 同款（背景渐变，被容器圆角裁切，四角自动贴合）。
+   分包页面无法 @import 组件样式，只能镜像一份，改一处必须同步另一处。 */
+.post-detail.is-anon { background: linear-gradient(90deg, #c9d8ee 0, #c9d8ee 8rpx, #ffffff 8rpx, #ffffff 100%); }
+/* 已售出印章：盖在正文区（不再压住右上角「…」与底部操作栏）。
+   2026-11-11 修：印章原 top:96rpx/-74rpx 会盖住 more 图标与价格/联系行，导致菜单看不见、点不到；
+   现在整体下移到头部下方，并把头部/操作栏/联系区提到印章之上兜底。 */
+.trade-sold-mark { position: absolute; top: 174rpx; left: 0; right: 0; height: 0; z-index: 2; pointer-events: none; }
+.trade-sold-line { position: absolute; top: 0; left: 26rpx; right: 26rpx; border-top: 3rpx solid rgba(13, 148, 94, .42); transform: rotate(-8deg); }
+.trade-sold-stamp { position: absolute; top: -74rpx; right: 88rpx; display: flex; align-items: center; justify-content: center; width: 172rpx; height: 172rpx; border: 6rpx solid rgba(13, 148, 94, .70); border-radius: 50%; background: rgba(255, 255, 255, .1); color: rgba(13, 148, 94, .80); transform: rotate(-8deg); }
+.trade-sold-text { font-size: 46rpx; font-weight: 800; letter-spacing: 6rpx; padding-left: 6rpx; }
+.post-header { display: flex; align-items: center; }
+/* 头部（含「…」菜单）、操作栏、联系方式区永远压在印章之上：印章再大也不会挡住可点元素 */
+.post-header, .post-actions, .contact-info { position: relative; z-index: 3; }
+.post-avatar, .comment-avatar { width: 60rpx; height: 60rpx; border-radius: 50%; background: #edf1f6; flex: 0 0 auto; }
+.post-avatar { margin-right: 14rpx; }
+.post-user-info { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4rpx; }
+/* 昵称过长单行省略（分身组合名可能较长）：父容器已 min-width:0，overflow 非 visible 才允许收缩 */
+.post-nick, .comment-nick { overflow: hidden; color: #203147; font-size: 27rpx; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.post-nick-row { display: flex; align-items: center; gap: 8rpx; }
+/* 头部「作者」标识：与首页帖子卡片（post-card）同款，分身帖追加 AN 角标 */
+.post-anonymous-label { display: inline-flex; align-items: center; overflow: hidden; height: 34rpx; flex: 0 0 auto; border-radius: 9rpx; background: #f34e72; color: #fff; font-size: 22rpx; font-weight: 700; line-height: 1; }
+/* 官方号徽标：与「作者」同位同尺寸，仅换底色（对齐群聊「官方」徽标的黑底） */
+.post-anonymous-label.is-official { background: #1a1c20; }
+.post-anonymous-main { display: inline-flex; align-items: center; height: 100%; padding: 0 11rpx; }
+.post-anonymous-tag { display: inline-flex; align-items: center; height: 100%; padding: 0 6rpx; background: #f6d84a; color: #4c5b22; font-size: 16rpx; line-height: 1; }
+.post-cert-label { flex: 0 0 auto; padding: 2rpx 10rpx; border-radius: 4rpx; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #fff; font-size: 20rpx; font-weight: 500; line-height: 1.4; }
+.comment-time { color: #a1aab6; font-size: 21rpx; }
+.post-meta { display: flex; align-items: center; gap: 9rpx; color: #9ea9b7; font-size: 21rpx; }
+.meta-dot { color: #d3d9e0; }
+.meta-category { flex: 0 1 auto; max-width: 168rpx; overflow: hidden; padding: 2rpx 10rpx; border-radius: 6rpx; background: #f0edff; color: #7268b8; font-size: 20rpx; text-overflow: ellipsis; white-space: nowrap; }
+.post-review-note { display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; max-width: 240rpx; overflow: hidden; padding: 2rpx 10rpx; border: 2rpx solid #ef5b73; border-radius: 6rpx; background: #fff1f3; color: #b4233e; font-size: 20rpx; font-weight: 600; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+.more-icon { width: 30rpx; height: 30rpx; opacity: .62; }
+.note-editor-mask { position: fixed; z-index: 1000; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0, 0, 0, .48); }
+.note-editor { position: fixed; z-index: 1001; left: 50%; width: 660rpx; padding: 28rpx; box-sizing: border-box; border-radius: 8rpx; background: #fff; box-shadow: 0 14rpx 36rpx rgba(23, 38, 59, .18); transform: translateX(-50%); }
+.note-editor-header { display: flex; align-items: center; justify-content: space-between; }
+.note-editor-title { color: #1e2f45; font-size: 32rpx; font-weight: 700; }
+.note-editor-count { color: #9aa6b6; font-size: 22rpx; }
+.note-editor-input { width: 100%; height: 174rpx; margin-top: 20rpx; padding: 18rpx; box-sizing: border-box; border: 1rpx solid #dce3ec; border-radius: 6rpx; background: #f8fafc; color: #203147; font-size: 27rpx; line-height: 1.5; }
+.note-editor-actions { display: flex; gap: 16rpx; margin-top: 20rpx; }
+.note-editor-btn { display: flex; flex: 1; height: 74rpx; align-items: center; justify-content: center; margin: 0; padding: 0; border: 0; border-radius: 6rpx; font-size: 27rpx; line-height: 74rpx; }
+.note-editor-btn::after { border: none; }
+.note-editor-btn.cancel { background: #f1f3f6; color: #627084; }
+.note-editor-btn.confirm { background: #3478f6; color: #fff; }
+.note-editor-btn.confirm.is-disabled { background: #b7c7e4; color: #fff; }
+.post-title { display: block; margin-top: 18rpx; color: #1c2e44; font-size: 31rpx; font-weight: 700; line-height: 1.45; }
+/* 交易类型徽标配色：出售绿/求购橙（操作栏中位的 trade-action-badge 复用） */
+.trade-type--sell { background: #2e9e5b; }
+.trade-type--buy { background: #e8830c; }
+.post-content { display: block; margin-top: 16rpx; color: #1e3048; font-size: 30rpx; line-height: 1.6; word-break: break-word; }
+/* 图片九宫格：1图大图(4:3)、2图半宽、3图及以上三列，aspect-ratio 随屏宽等比缩放 */
+/* 每项都留 12rpx 余量：原来 calc(50% - 6rpx) + gap 12rpx 正好凑满 100%，
+   rpx→px 向上取整就会挤成换行（两张图变竖排），且只在部分机型上出现 */
+.post-images { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 16rpx; }
+.post-img-wrap { width: calc(33.333% - 12rpx); aspect-ratio: 1 / 1; overflow: hidden; border-radius: 8rpx; background: #edf1f6; }
+.post-images.count-1 .post-img-wrap { width: 65%; aspect-ratio: 4 / 3; }
+.post-images.count-2 .post-img-wrap { width: calc(50% - 12rpx); }
+.post-img { width: 100%; height: 100%; }
+.post-video { background: #000; }
+.post-img-error { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: #8290a0; font-size: 22rpx; }
+.post-components { margin-top: 22rpx; }
+.detail-poll { margin-top: 16rpx; padding: 24rpx; border: 1rpx solid #eef1f6; border-radius: 16rpx; background: #fcfdff; }
+.component-detail-head { display: flex; align-items: center; gap: 10rpx; color: #1e3048; font-size: 29rpx; font-weight: 700; }
+.component-detail-icon { color: #f7b52c; font-size: 32rpx; }
+.component-question-text { flex: 1; min-width: 0; line-height: 1.45; }
+/* 单选/多选角标：黄色实心（对齐参考样式） */
+.component-detail-mode { flex: 0 0 auto; padding: 4rpx 14rpx; border-radius: 14rpx; background: #ffc53d; color: #ffffff; font-size: 21rpx; font-weight: 600; }
+/* 选项条：圆角胶囊 + 按票数占比填充的橙色进度（对齐参考样式） */
+.poll-option-bar { position: relative; display: flex; align-items: center; min-height: 76rpx; margin-top: 16rpx; padding: 0 24rpx; border: 1rpx solid #f2e2bd; border-radius: 38rpx; background: #fffdf6; overflow: hidden; }
+/* 未投票时的选中态：整条暖色填充（参考视频里点选的反馈），此时不显示票数与占比 */
+.poll-option-bar.selected { border-color: #f0b93f; background: #f9d9a3; }
+.poll-option-fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 38rpx 0 0 38rpx; background: #ffedb8; transition: width .3s ease; }
+.poll-option-text { position: relative; z-index: 1; color: #405068; font-size: 27rpx; }
+.poll-option-count { position: relative; z-index: 1; margin-left: auto; color: #8b97a6; font-size: 25rpx; }
+.component-action-btn { display: flex; align-items: center; justify-content: center; width: 100%; height: 72rpx; margin-top: 16rpx; padding: 0; border: 0; border-radius: 12rpx; background: #3478f6; color: #fff; font-size: 26rpx; line-height: 1; }
+.component-action-btn[disabled] { background: #c5d3e8; color: #fff; }
+.component-action-btn::after { border: none; }
+.post-topic-meta { display: flex; align-items: center; gap: 10rpx; margin-top: 18rpx; }
+.campus-tag { max-width: 180rpx; overflow: hidden; padding: 4rpx 10rpx; border-radius: 4rpx; background: #f0f5ff; color: #5e7fb6; font-size: 21rpx; text-overflow: ellipsis; white-space: nowrap; }
+.post-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 18rpx; padding-top: 15rpx; border-top: 1rpx solid #eef1f4; }
+/* 校园交易信息（仅交易帖渲染）：类型徽标 + 价格，常驻操作栏中位（原顶部交易行已并入） */
+.trade-action-trade { flex: 0 1 auto; min-width: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 10rpx; }
+.trade-action-badge { flex: 0 0 auto; padding: 3rpx 14rpx; border-radius: 6rpx; color: #ffffff; font-size: 20rpx; font-weight: 700; }
+.trade-action-price-value { color: #e64340; font-size: 30rpx; font-weight: 800; white-space: nowrap; }
+.trade-action-price-value.is-negotiable { color: #8a97a8; font-size: 24rpx; font-weight: 500; }
+.post-action-group { display: flex; align-items: center; gap: 18rpx; }
+.post-action-group-right { gap: 18rpx; }
+.post-action { display: flex; align-items: center; gap: 6rpx; color: #8995a3; font-size: 22rpx; white-space: nowrap; position: relative; transition: transform 0.35s cubic-bezier(0.34, 1.42, 0.6, 1), box-shadow 0.35s cubic-bezier(0.34, 1.42, 0.6, 1); }
+.active-like { color: #e55b69; }
+.active-favorite { color: #f7b500; }
+.active-follow { color: #6d9eeb; }
+/* ===== SVG 图标统一口径：与首页帖子卡片同一套规则 =====
+   同一 24×24 网格；未选中描边空心，选中才实心换主题色（点赞红 / 收藏黄 / 蹲贴浅蓝）。
+   各枚字形原生高度不同（收藏 19 / 评论 20 / 蹲贴 18 / 点赞 19.9，描边再各加 1.8），
+   按各自高度反算 background-size 归一到 17 格，一排五个才看起来一样大；
+   描边与实心外框高度不同，选中态单独给值，避免点亮瞬间跳尺寸。
+   2026-11-18：.pa-thumb / .pa-comment 圆润化（拐点全走 A/Q，描边 round），
+   与 post-card 的同名图标逐字一致（护栏 tests/action-icon-roundness.test.js）。 */
+.pa-icon { width: 38rpx; height: 38rpx; background-repeat: no-repeat; background-position: center; opacity: .74; flex: 0 0 auto; }
+.pa-icon.on { opacity: 1; }
+.pa-thumb { background-size: 78%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%238995a3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M3.2 9.7H4.9A1.7 1.7 0 0 1 6.6 11.4V19.3A1.7 1.7 0 0 1 4.9 21H3.2A1.7 1.7 0 0 1 1.5 19.3V11.4A1.7 1.7 0 0 1 3.2 9.7Z M18 2.5C19.3 2.7 20.1 3.9 19.9 5.2C19.6 6.6 19.6 7.6 20.3 8C21.6 8.3 22.7 9.3 22.6 10.9L21.4 17.9C21.2 19.7 19.7 21 17.9 21H10.6Q8.9 21 8.9 19.4V13.4C8.9 12.2 9.6 11.2 10.7 10.6L13.7 8.8C14.4 8.4 14.9 7.7 15 6.9L15.4 4.5C15.6 3.1 16.7 2.2 18 2.5Z'/%3E%3C/svg%3E"); }
+.pa-thumb.on { background-size: 85%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23e55b69' d='M3.2 9.7H4.9A1.7 1.7 0 0 1 6.6 11.4V19.3A1.7 1.7 0 0 1 4.9 21H3.2A1.7 1.7 0 0 1 1.5 19.3V11.4A1.7 1.7 0 0 1 3.2 9.7Z M18 2.5C19.3 2.7 20.1 3.9 19.9 5.2C19.6 6.6 19.6 7.6 20.3 8C21.6 8.3 22.7 9.3 22.6 10.9L21.4 17.9C21.2 19.7 19.7 21 17.9 21H10.6Q8.9 21 8.9 19.4V13.4C8.9 12.2 9.6 11.2 10.7 10.6L13.7 8.8C14.4 8.4 14.9 7.7 15 6.9L15.4 4.5C15.6 3.1 16.7 2.2 18 2.5Z'/%3E%3C/svg%3E"); }
+.pa-star { background-size: 89%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%238995a3' d='M22 9.24l-7.19-.62L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27 18.18 21l-1.63-7.03L22 9.24zM12 15.4l-3.76 2.27 1-4.28-3.32-2.88 4.38-.38L12 6.1l1.71 4.04 4.38.38-3.32 2.88 1 4.28L12 15.4z'/%3E%3C/svg%3E"); }
+.pa-star.on { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f7b500' d='M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z'/%3E%3C/svg%3E"); }
+.pa-bookmark { background-size: 86%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%238995a3' stroke-width='1.8' stroke-linejoin='round' d='M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z'/%3E%3C/svg%3E"); }
+.pa-bookmark.on { background-size: 94%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%236d9eeb' d='M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z'/%3E%3C/svg%3E"); }
+.pa-comment { background-size: 78%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%238995a3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M7.2 2.4H16.8A5 5 0 0 1 21.8 7.4V19.4Q21.8 22 19.5 20.8Q18.3 20.2 17.7 18.9L16.9 17.9H7.2A5 5 0 0 1 2.2 12.9V7.4A5 5 0 0 1 7.2 2.4Z'/%3E%3C/svg%3E"); }
+.pa-share { background-size: 94%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%238995a3' stroke-width='2' d='M8.6 10.6 15.4 7.4M8.6 13.4 15.4 16.6'/%3E%3Ccircle cx='6' cy='12' r='3' fill='%238995a3'/%3E%3Ccircle cx='18' cy='6' r='3' fill='%238995a3'/%3E%3Ccircle cx='18' cy='18' r='3' fill='%238995a3'/%3E%3C/svg%3E"); }
+/* ===== 操作按钮动效（纯视觉层，不改业务逻辑）：按下缩小、松开回弹，选中/取消弹跳切换 ===== */
+.post-action-pressed { transform: scale(0.96);  box-shadow: inset 0 2rpx 6rpx rgba(16, 32, 64, 0.16), inset 0 -1rpx 2rpx rgba(255, 255, 255, 0.08); }
+.post-action.anim-pop .pa-icon { animation: actionIconPop .38s cubic-bezier(.2, .9, .3, 1.35); }
+.post-action.anim-unpop .pa-icon { animation: actionIconUnpop .28s ease; }
+@keyframes actionIconPop { 0% { transform: scale(.55); } 55% { transform: scale(1.22); } 100% { transform: scale(1); } }
+@keyframes actionIconUnpop { 0% { transform: scale(1.18); } 100% { transform: scale(1); } }
+/* 点赞飘起图标：与点赞按钮同款的大拇指 SVG，上浮渐隐一次后由 JS 移除节点 */
+.like-fly { position: absolute; left: 4rpx; top: -12rpx; width: 26rpx; height: 26rpx; pointer-events: none; z-index: 3; animation: likeFloatUp .85s cubic-bezier(.22, .61, .36, 1) forwards; }
+/* 飘心复用上面那枚实心大拇指（模板里挂了 pa-thumb on），不另存一份 SVG */
+.like-fly-core { position: absolute; inset: 0; background-repeat: no-repeat; }
+@keyframes likeFloatUp { 0% { transform: translateY(0) scale(.5); opacity: 0; } 18% { transform: translateY(-14rpx) scale(1.15); opacity: 1; } 60% { transform: translateY(-58rpx) scale(1); opacity: .92; } 100% { transform: translateY(-96rpx) scale(.85); opacity: 0; } }
+.contact-info { margin-top: 22rpx; padding-top: 2rpx; border-top: 1rpx solid #eef1f4; }
+.contact-info-content { max-height: 0; padding: 0; opacity: 0; overflow: hidden; transition: max-height .32s ease, padding .32s ease, opacity .26s ease; }
+.contact-info-content.expanded { max-height: 600rpx; padding: 18rpx 0 14rpx; opacity: 1; }
+.contact-row { display: flex; align-items: center; min-height: 54rpx; }
+.contact-label { width: 126rpx; flex: 0 0 auto; color: #9aa5b2; font-size: 24rpx; }
+.contact-value { flex: 1; min-width: 0; color: #25364d; font-size: 28rpx; font-weight: 600; word-break: break-all; }
+.contact-copy { width: 34rpx; height: 34rpx; margin-left: 14rpx; opacity: .7; }
+.contact-tip { display: block; margin-top: 12rpx; padding-top: 16rpx; border-top: 1rpx solid #edf0f4; color: #9da7b2; font-size: 22rpx; text-align: center; }
+/* 联系方式开关：全宽浅灰圆角条 + 圆圈箭头（对齐参考样式） */
+.contact-toggle { display: flex; align-items: center; justify-content: center; gap: 12rpx; min-height: 76rpx; margin-top: 16rpx; border-radius: 16rpx; background: #f2f5f9; color: #55657a; font-size: 26rpx; transition: background-color .2s ease, transform 0.35s cubic-bezier(0.34, 1.42, 0.6, 1), box-shadow 0.35s cubic-bezier(0.34, 1.42, 0.6, 1); }
+.contact-toggle-hover { background: #e8edf3;  transform: scale(0.96); box-shadow: inset 0 2rpx 6rpx rgba(16, 32, 64, 0.16), inset 0 -1rpx 2rpx rgba(255, 255, 255, 0.08); }
+/* 圆圈箭头：CSS 画的 chevron（旋转方块边框），比字符 ⌄ 更居中精致 */
+.contact-toggle-icon { display: flex; align-items: center; justify-content: center; width: 40rpx; height: 40rpx; border: 2rpx solid #bcc8d6; border-radius: 50%; background: #ffffff; transition: transform .32s ease; }
+.contact-toggle-chevron { width: 14rpx; height: 14rpx; border-right: 3rpx solid #7c8a9c; border-bottom: 3rpx solid #7c8a9c; transform: rotate(45deg) translate(-2rpx, -2rpx); }
+.contact-toggle-icon.expanded { transform: rotate(180deg); }
+.contact-toggle-icon.expanded { transform: rotate(180deg); }
+.comments-section { margin-bottom: 150rpx; }
+.comments-header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 18rpx; }
+/* 评论区胶囊标签：白底 + 蓝灰柔影 */
+.comments-tag { display: flex; align-items: center; gap: 10rpx; padding: 10rpx 26rpx; border-radius: 999rpx; background: #ffffff; box-shadow: 0 6rpx 16rpx rgba(46, 61, 82, 0.10); transition: background-color 0.2s ease, transform 0.35s cubic-bezier(0.34, 1.42, 0.6, 1), box-shadow 0.35s cubic-bezier(0.34, 1.42, 0.6, 1); }
+.comments-tag-hover { background: #f1f3f6;  transform: scale(0.96); box-shadow: inset 0 2rpx 6rpx rgba(16, 32, 64, 0.16), inset 0 -1rpx 2rpx rgba(255, 255, 255, 0.08); }
+.comments-tag-text { color: #2e3d52; font-size: 26rpx; font-weight: 600; }
+.comments-tag-count { color: #98a2b3; font-size: 22rpx; }
+/* 排序按钮：外层浅灰胶囊，选中项白色浮动胶囊 */
+.comment-sort { display: flex; gap: 4rpx; padding: 6rpx; border-radius: 999rpx; background: #f1f3f6; }
+.sort-option { padding: 8rpx 26rpx; border-radius: 999rpx; color: #6b7686; font-size: 24rpx; transition: color 0.2s ease, background-color 0.2s ease, transform 0.35s cubic-bezier(0.34, 1.42, 0.6, 1), box-shadow 0.35s cubic-bezier(0.34, 1.42, 0.6, 1); }
+.sort-option.active { background: #ffffff; color: #3478f6; font-weight: 600; box-shadow: 0 2rpx 8rpx rgba(46, 61, 82, 0.12); }
+.sort-hover { opacity: 0.6;  transform: scale(0.96); box-shadow: inset 0 2rpx 6rpx rgba(16, 32, 64, 0.16), inset 0 -1rpx 2rpx rgba(255, 255, 255, 0.08); }
+.comment-content-wrap { flex: 1; min-width: 0; }
+.comment-reply-trigger { min-height: 64rpx; }
+.comment-text { display: block; margin-top: 6rpx; color: #27394f; font-size: 26rpx; line-height: 1.5; word-break: break-word; }
+/* 每条评论一个独立彩色框：左侧色条 + 同色系浅底，颜色按评论 id 稳定分配 */
+.comment-item { position: relative; display: flex; align-items: flex-start; gap: 14rpx; padding: 20rpx 18rpx 16rpx; margin-bottom: 18rpx; border-radius: 16rpx; background: #f7f9fc; border-left: 6rpx solid #d7dee8; transition: box-shadow .25s ease, background-color .35s ease, border-color .35s ease; }
+/* 锚点目标（从消息/通知点击定位进来的评论）：琥珀色实心底 + 描边，一眼就能看出「就是这条」。
+   背景色与描边随高亮整体淡入淡出（transition 见上），2.4s 后由 pulseCommentHighlight 移除类名；
+   同时给一个轻微放大回弹，强化「定位到这里」的视觉落点。 */
+.comment-item.anchored { background: #fef0c7; border-left-color: #f59e0b; box-shadow: 0 0 0 4rpx #f59e0b, 0 10rpx 28rpx rgba(245, 158, 11, 0.28); animation: anchor-pop .5s cubic-bezier(.34, 1.42, .6, 1) both; }
+@keyframes anchor-pop { 0% { transform: scale(1); } 40% { transform: scale(1.015); } 100% { transform: scale(1); } }
+.comment-meta { display: flex; align-items: center; gap: 12rpx; }
+/* 「作者」标识：与首页帖子卡片（post-card 的 .post-anonymous-label）样式保持一致，分身评论追加 AN 角标 */
+.author-comment-label { display: inline-flex; align-items: center; overflow: hidden; height: 34rpx; flex: 0 0 auto; border-radius: 9rpx; background: #f34e72; color: #fff; font-size: 22rpx; font-weight: 700; line-height: 1; }
+/* 官方号评论：同一枚标签只换底色（黑），尺寸/字重/圆角与「作者」完全一致 */
+.author-comment-label.is-official { background: #1a1c20; }
+.author-comment-main { display: inline-flex; align-items: center; height: 100%; padding: 0 11rpx; }
+.author-comment-tag { display: inline-flex; align-items: center; height: 100%; padding: 0 6rpx; background: #f6d84a; color: #4c5b22; font-size: 16rpx; line-height: 1; }
+/* 评论头部：昵称/时间在左，三个点菜单在右上角 */
+.comment-head { display: flex; align-items: center; }
+.comment-head .comment-meta { flex: 1; min-width: 0; }
+.comment-more { flex: 0 0 auto; margin-left: 16rpx; padding: 6rpx 0 6rpx 16rpx; }
+.comment-more-icon { display: block; width: 40rpx; height: 40rpx; opacity: .62; }
+/* 评论内容行：文字在左，点赞固定在文字行的最右边 */
+.comment-body { display: flex; align-items: center; margin-top: 5rpx; }
+.comment-text-wrap { flex: 1; min-width: 0; }
+.comment-reply-to { color: #3478f6; font-size: 25rpx; }
+.comment-image-list { display: flex; flex-wrap: wrap; gap: 8rpx; margin-top: 10rpx; }
+.comment-image { width: 130rpx; height: 130rpx; border-radius: 8rpx; background: #edf1f6; }
+/* 评论内嵌视频：占满整行，可直接点击播放 */
+.comment-video { width: 100%; height: 340rpx; margin-top: 2rpx; border-radius: 12rpx; background: #000; }
+.comment-actions { display: flex; gap: 20rpx; margin-top: 12rpx; color: #98a3af; font-size: 22rpx; }
+.comment-actions .delete { color: #d8666d; }
+.comment-like { display: flex; align-items: center; gap: 6rpx; flex: 0 0 auto; margin-left: 16rpx; color: #99a4b1; font-size: 21rpx; white-space: nowrap; transition: color 0.2s ease, opacity 0.2s ease, transform 0.35s cubic-bezier(0.34, 1.42, 0.6, 1), box-shadow 0.35s cubic-bezier(0.34, 1.42, 0.6, 1); }
+.comment-like image { width: 32rpx; height: 32rpx; opacity: .72; }
+/* 评论区点赞心：复用操作栏 SVG 双态（灰描边→实心红），尺寸放大到 40rpx */
+.comment-like .pa-icon { width: 40rpx; height: 40rpx; opacity: .8; }
+.comment-like .pa-icon.on { opacity: 1; }
+.comment-like .like-count { font-size: 22rpx; line-height: 1.2; }
+.like-hover { opacity: 0.6;  transform: scale(0.96); box-shadow: inset 0 2rpx 6rpx rgba(16, 32, 64, 0.16), inset 0 -1rpx 2rpx rgba(255, 255, 255, 0.08); }
+.reply-list { margin-top: 16rpx; padding: 0; }
+/* 回复也是独立彩色小框（白底 + 自身色条），嵌在父评论框内 */
+.reply-item { position: relative; display: flex; align-items: flex-start; gap: 12rpx; padding: 14rpx 16rpx; margin-top: 14rpx; border-radius: 14rpx; background: #ffffff; border-left: 5rpx solid #d7dee8; transition: box-shadow .25s ease, background-color .35s ease, border-color .35s ease; }
+.reply-item.anchored { background: #fef0c7; box-shadow: 0 0 0 4rpx #f59e0b, 0 6rpx 20rpx rgba(245, 158, 11, 0.26); }
+.reply-avatar { width: 46rpx; height: 46rpx; flex: 0 0 auto; border-radius: 50%; background: #edf1f6; }
+.reply-content { flex: 1; min-width: 0; }
+.reply-item .comment-nick { font-size: 25rpx; }
+.reply-item .comment-text { font-size: 25rpx; }
+.reply-toggle { display: flex; align-items: center; gap: 12rpx; min-height: 54rpx; margin-top: 2rpx; color: #3478f6; font-size: 24rpx; font-weight: 600; }
+.reply-toggle-line { width: 34rpx; height: 1rpx; background: #cfd8e3; }
+.empty-comments { display: flex; flex-direction: column; align-items: center; gap: 8rpx; padding: 50rpx 0 30rpx; color: #a2acb8; font-size: 26rpx; text-align: center; }
+.empty-comments-art { width: 300rpx; height: 300rpx; }
+.empty-comments-text { color: #a2acb8; font-size: 26rpx; }
+.bottom-bar { position: fixed; z-index: 20; right: 0; bottom: 0; left: 0; padding: 12rpx 18rpx calc(12rpx + env(safe-area-inset-bottom)); background: #ffffff; border-top: 1rpx solid #edf0f4; }
+/* ===== 常态单行条（2026-11-11 视频版式）：灰胶囊（铅笔 + 草稿/占位）+ 赞/蹲贴/评论计数 =====
+   胶囊只是「打开评论面板」的触发器，不再放原生 input，键盘交给面板里的 textarea */
+.comment-bar { display: flex; align-items: center; gap: 18rpx; }
+.bar-field { display: flex; align-items: center; flex: 1; min-width: 0; height: 72rpx; padding: 0 20rpx 0 16rpx; box-sizing: border-box; border-radius: 36rpx; background: #f3f5f8; }
+.bar-pencil { position: relative; width: 40rpx; height: 40rpx; flex: 0 0 auto; background-repeat: no-repeat; background-position: center; background-size: 28rpx 28rpx; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%2397a2b0' stroke-width='1.8' stroke-linejoin='round' d='M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 10.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a.9959.9959 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z'/%3E%3C/svg%3E"); }
+/* 笔尖下的青色短线：与视频一致，暗示「这里可以写」 */
+.bar-pencil::after { position: absolute; bottom: 0; left: 4rpx; width: 24rpx; height: 3rpx; border-radius: 2rpx; background: #35b9a6; opacity: .6; content: ''; }
+/* 占位/草稿回显：必须是 view 才能单行截断（text 是 inline，overflow 不生效） */
+.bar-placeholder { flex: 1; min-width: 0; margin-left: 12rpx; overflow: hidden; color: #97a2b0; font-size: 26rpx; line-height: 40rpx; text-overflow: ellipsis; white-space: nowrap; }
+.bar-placeholder.has-draft { color: #1d3048; }
+.bar-draft-tag { flex: 0 0 auto; margin-left: 10rpx; padding: 2rpx 12rpx; border-radius: 16rpx; background: #e8f4ff; color: #3f86d6; font-size: 20rpx; }
+.bar-actions { display: flex; align-items: center; gap: 20rpx; flex: 0 0 auto; }
+.bar-action { display: flex; align-items: center; gap: 4rpx; color: #8995a3; font-size: 22rpx; position: relative; transition: transform 0.35s cubic-bezier(0.34, 1.42, 0.6, 1), box-shadow 0.35s cubic-bezier(0.34, 1.42, 0.6, 1); }
+
+/* ===== 评论面板（图三版式）：表情行 + 多行输入 + 相册/相机/表情/分身 + 字数 + 发送 + 完成 =====
+   textarea 用 adjust-position=false，面板 bottom 跟着键盘高度走（与备注弹层同一套做法） */
+/* 遮罩必须用四边显式定位：inset 简写在部分安卓 WebView 不生效 → 尺寸变 0 → 点空白关不掉面板 */
+.composer-mask { position: fixed; z-index: 29; top: 0; right: 0; bottom: 0; left: 0; }
+.composer { position: fixed; z-index: 30; right: 0; bottom: 0; left: 0; padding: 6rpx 24rpx calc(10rpx + env(safe-area-inset-bottom)); background: #ffffff; border-top: 1rpx solid #edf0f4; box-shadow: 0 -8rpx 28rpx rgba(23, 38, 59, .06); }
+/* 顶部把手：整条可点（约 22px 高、通栏宽），永远是面板里最先进入可视区的元素 */
+.composer-grip { display: flex; align-items: center; justify-content: center; height: 44rpx; }
+.composer-grip-bar { width: 72rpx; height: 8rpx; border-radius: 4rpx; background: #dbe2ea; }
+.composer-emojis { width: 100%; white-space: nowrap; }
+.composer-emoji { display: inline-flex; align-items: center; justify-content: center; width: 78rpx; height: 70rpx; font-size: 42rpx; }
+.composer-input { width: 100%; height: 220rpx; margin-top: 4rpx; padding: 18rpx; box-sizing: border-box; border: 1rpx solid #e8edf4; border-radius: 12rpx; background: #fafbfd; color: #1d3048; font-size: 28rpx; line-height: 1.6; }
+.composer-hint { color: #a5b0bf; }
+.composer-tools { display: flex; align-items: center; gap: 16rpx; margin-top: 14rpx; }
+.composer-chip { width: 66rpx; height: 66rpx; flex: 0 0 auto; box-sizing: border-box; border-radius: 16rpx; background-repeat: no-repeat; background-position: center; background-size: 38rpx 38rpx; }
+.composer-chip--album { position: relative; background-color: #e9f1ff; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%234a7aff' stroke-width='1.8' stroke-linejoin='round' d='M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zm-5.04-6.71l-2.75 3.54-1.96-2.36L6.5 17h11l-3.54-4.71z'/%3E%3C/svg%3E"); }
+/* 相册按钮上的已选数量角标（参考版式：选完图右上角红点「1」） */
+.composer-chip-badge { position: absolute; top: -10rpx; right: -10rpx; min-width: 30rpx; height: 30rpx; padding: 0 7rpx; box-sizing: border-box; border-radius: 15rpx; background: #ff4d4f; color: #ffffff; font-size: 20rpx; line-height: 30rpx; text-align: center; }
+.composer-chip--camera { background-color: #ffeceb; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23fa5151' stroke-width='1.8' stroke-linejoin='round' d='M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9z'/%3E%3C/svg%3E"); }
+.composer-chip--emoji { display: flex; align-items: center; justify-content: center; background-color: #fff6e2; color: #eba234; font-size: 36rpx; line-height: 1; }
+/* 表情行展开时按钮加深一档，让「按钮亮着 = 上面表情开着」一眼可见 */
+.composer-chip--emoji.on { background-color: #ffe4ae; box-shadow: inset 0 0 0 2rpx rgba(235, 162, 52, .45); }
+/* 未开启态：白底细灰边灰字（参考图），不用紫色 */
+.composer-anon { display: flex; align-items: center; gap: 6rpx; flex: 0 0 auto; height: 60rpx; padding: 0 20rpx; border-radius: 30rpx; background: #ffffff; border: 1rpx solid #dfe4ea; color: #868d93; font-size: 24rpx; white-space: nowrap; }
+.composer-anon-dot { width: 12rpx; height: 12rpx; border-radius: 50%; background: #b8bcc5; }
+/* 分身开启：黑色实心填充（2026-11-11 用户要求，不要紫色/蓝色底） */
+.composer-anon.on { background: #17181c; border-color: #17181c; color: #ffffff; font-weight: 700; }
+.composer-anon.on .composer-anon-dot { background: #ffffff; }
+.composer-count { margin-left: auto; color: #a4aebc; font-size: 22rpx; }
+.composer-send { display: flex; align-items: center; justify-content: center; height: 62rpx; padding: 0 28rpx; border-radius: 31rpx; background: #cddff5; color: #ffffff; font-size: 26rpx; white-space: nowrap; }
+.composer-send.on { background: #3478f6; font-weight: 700; }
+.comment-preview-images { display: flex; flex-wrap: wrap; gap: 10rpx; padding: 12rpx 0 8rpx; }
+.comment-preview-item { position: relative; width: 82rpx; height: 82rpx; }
+.comment-preview-img { width: 100%; height: 100%; border-radius: 8rpx; }
+.comment-preview-video { width: 100%; height: 100%; border-radius: 8rpx; background: #000; }
+.comment-preview-remove { position: absolute; top: -9rpx; right: -9rpx; width: 28rpx; height: 28rpx; line-height: 26rpx; border-radius: 50%; background: #364152; color: #fff; text-align: center; }
+.modal-mask { position: fixed; z-index: 30; inset: 0; background: rgba(0, 0, 0, .5); }
+.edit-modal { position: fixed; z-index: 31; top: 50%; left: 50%; width: 600rpx; padding: 28rpx; box-sizing: border-box; border-radius: 16rpx; background: #fff; transform: translate(-50%, -50%); }
+.modal-header { display: flex; align-items: center; justify-content: space-between; }
+.modal-title { color: #1d3048; font-size: 30rpx; font-weight: 700; }
+.modal-close { color: #8c98a6; font-size: 40rpx; }
+.modal-textarea { width: 100%; min-height: 180rpx; margin-top: 22rpx; padding: 18rpx; box-sizing: border-box; border-radius: 10rpx; background: #f4f6f9; font-size: 27rpx; }
+.modal-actions { display: flex; gap: 16rpx; margin-top: 20rpx; }
+.modal-btn { flex: 1; height: 72rpx; line-height: 72rpx; border: 0; border-radius: 36rpx; font-size: 27rpx; }
+.modal-btn.cancel { background: #f2f4f7; color: #607084; }
+.modal-btn.confirm { background: #3478f6; color: #fff; }
+.modal-btn::after { border: none; }
+
+
+/* 帖子详情页横幅：与「我的」页消息通知横幅同款蓝色渐变，边距对齐热榜卡片 */
+.detail-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 20rpx 12rpx;
+  padding: 22rpx 26rpx;
+  border-radius: 22rpx;
+  background: linear-gradient(90deg, #3d7bfa 0%, #5b8cff 100%);
+  box-shadow: 0 8rpx 24rpx rgba(61, 123, 250, 0.22);
+  transition: all 0.24s cubic-bezier(0.2, 0, 0, 1);
+}
+.detail-banner:active { transform: translateY(-2rpx); box-shadow: 0 12rpx 26rpx rgba(61, 123, 250, 0.3); }
+.detail-banner-left { display: flex; flex: 1; min-width: 0; align-items: center; }
+.detail-banner-icon { margin-right: 12rpx; color: var(--banner-fg, #ffffff); font-size: 30rpx; line-height: 1; flex-shrink: 0; }
+.detail-banner-text { overflow: hidden; color: var(--banner-fg, #ffffff); font-size: 28rpx; font-weight: 600; line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
+.detail-banner-arrow { margin-left: 16rpx; color: var(--banner-fg, rgba(255, 255, 255, 0.92)); opacity: .92; font-size: 24rpx; flex-shrink: 0; }
+
+/* 今日热榜预览：与首页保持相同尺寸、轮换和交互样式 */
+.today-hot-card {
+  margin: 0 20rpx 12rpx;
+  padding: 12rpx 18rpx 8rpx;
+  border: 1rpx solid rgba(234, 238, 247, 0.82);
+  border-radius: 22rpx;
+  background: #fffdf1;
+  box-shadow: 0 8rpx 24rpx rgba(28, 43, 86, 0.07);
+  box-sizing: border-box;
+  transition: all 0.24s cubic-bezier(0.2, 0, 0, 1);
+}
+.today-hot-card:active { transform: translateY(-2rpx); box-shadow: 0 12rpx 26rpx rgba(237, 176, 42, 0.14); }
+.today-hot-header { display: flex; align-items: center; min-height: 40rpx; }
+.today-hot-title-wrap { display: flex; align-items: center; gap: 14rpx; flex: 1; min-width: 0; }
+.today-hot-fire { color: #f04f36; font-size: 34rpx; line-height: 1; }
+.today-hot-title { color: #272727; font-size: 30rpx; font-weight: 800; }
+.today-hot-more { padding: 6rpx 12rpx; border-radius: 8rpx; background: #ff3d62; color: #fff; font-size: 20rpx; font-weight: 700; }
+.today-hot-swiper { height: 76rpx; margin-top: 2rpx; }
+.today-hot-row { display: flex; height: 38rpx; align-items: center; gap: 10rpx; }
+.today-hot-rank { width: 30rpx; flex: 0 0 30rpx; color: #e4af11; font-size: 24rpx; font-weight: 800; text-align: right; }
+.today-hot-text { overflow: hidden; flex: 1; color: #222; font-size: 25rpx; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.today-hot-loading { padding: 24rpx 18rpx; color: #9aa5b1; font-size: 25rpx; text-align: center; }
+
+
+
+/* 评论加载更多提示 */
+.load-more{text-align:center;padding:16rpx 0 24rpx;font-size:24rpx;color:#9aa4b2}

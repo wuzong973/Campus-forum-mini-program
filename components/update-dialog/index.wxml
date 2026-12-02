@@ -1,14 +1,70 @@
-<view wx:if="{{visible}}" class="update-mask" catchtouchmove="stopPropagation">
+<!-- 版本更新海报弹窗（样式对齐运营参考图）：
+     头部 = 应用图标 + 名称 + 版本号 + NEW 角标 + 发布日期；正文 = 🔔 更新内容编号列表；
+     底部按 mode 切换：restart（有新包待重启）给「稍后 / 立即重启」，notice（只看说明）给「我知道了」。
+     ✕ 与「稍后」都走 onCancel，由父级记录 dismissed，避免同一版本反复弹。
+     auto 模式：组件自己检查「更新说明」是否变了，显隐走 autoVisible（页面无需传任何属性）。 -->
+<view wx:if="{{visible || autoVisible}}" class="update-mask" catchtouchmove="stopPropagation">
   <view class="update-dialog" catchtap="stopPropagation">
-    <text class="update-title">版本更新</text>
-    <view class="update-body">
-      <text class="update-message">新版本已准备就绪，是否立即重启</text>
-      <text class="update-version" wx:if="{{latestVersion && latestVersion !== 'package'}}">最新版本 {{latestVersion}}</text>
-      <text class="update-version" wx:if="{{localVersion}}">当前版本 {{localVersion}}</text>
+    <view class="update-close spring-btn" hover-class="update-close-hover press-spring" hover-stay-time="120" catchtap="onCancel">×</view>
+
+    <view class="update-head">
+      <image class="update-logo" src="/assets/icons/campus-logo.png" mode="aspectFit"></image>
+      <view class="update-head-main">
+        <view class="update-title-row">
+          <text class="update-app">{{appName}}</text>
+          <text class="update-ver" wx:if="{{displayVersion}}">v{{displayVersion}}</text>
+          <text class="update-badge" wx:if="{{displayVersion}}">NEW</text>
+        </view>
+        <text class="update-date" wx:if="{{releasedAt}}">{{releasedAt}}</text>
+      </view>
     </view>
-    <view class="update-actions">
+
+    <view class="update-divider"></view>
+
+    <view class="update-section-title"><text class="update-bell">🔔</text><text>更新内容</text></view>
+    <!-- 说明与公告配图共用同一块可滚区域：内容再多也不会把底部按钮顶出屏幕 -->
+    <scroll-view class="update-body" scroll-y>
+      <view class="update-note" wx:for="{{notes}}" wx:key="*this">{{index + 1}}. {{item}}</view>
+      <text class="update-note-empty" wx:if="{{!notes.length}}">本次更新暂无更多说明，主要为体验优化与问题修复。</text>
+
+      <!-- 公告配图：aspectFit + 固定展示区（不裁切，长图整体缩放），
+           2026-11-24 用户反馈：之前 180rpx 固定高 + aspectFill 会把群二维码裁掉半截 -->
+      <view class="update-images {{images.length > 1 ? 'is-grid' : ''}}" wx:if="{{images.length}}">
+        <image
+          wx:for="{{images}}"
+          wx:key="*this"
+          class="update-image"
+          src="{{item}}"
+          mode="aspectFit"
+          data-url="{{item}}"
+          data-urls="{{images}}"
+          catchtap="onPreviewImage"
+          bindlongpress="onImageLongPress"
+        ></image>
+      </view>
+    </scroll-view>
+
+    <view class="update-actions" wx:if="{{mode === 'restart'}}">
       <button hover-class="press-spring" class="update-btn ghost {{updating ? 'is-disabled' : ''}} spring-btn" disabled="{{updating}}" bindtap="onCancel" hover-stay-time="120">稍后</button>
       <button hover-class="press-spring" class="update-btn primary {{updating ? 'is-disabled' : ''}} spring-btn" loading="{{updating}}" disabled="{{updating}}" bindtap="onConfirm" hover-stay-time="120">立即重启</button>
     </view>
+    <view class="update-actions" wx:else>
+      <button hover-class="press-spring" class="update-btn primary single spring-btn" bindtap="onCancel" hover-stay-time="120">我知道了</button>
+    </view>
+  </view>
+
+  <!-- 配图放大态：在弹窗内就地放大（不是 wx.previewImage），
+       所以长按还能用我们自己的菜单（识别图中二维码 / 保存图片）；点任意处关闭
+       （longpress 触发后微信不会再补一个 tap，所以长按不会顺手把自己关掉） -->
+  <view wx:if="{{zoomUrl}}" class="update-zoom" catchtap="closeZoom" catchtouchmove="stopPropagation">
+    <image
+      class="update-zoom-img"
+      src="{{zoomUrl}}"
+      mode="aspectFit"
+      data-url="{{zoomUrl}}"
+      data-urls="{{images}}"
+      bindlongpress="onZoomLongPress"
+    ></image>
+    <text class="update-zoom-tip">长按可识别图中二维码或保存图片 · 点击任意处关闭</text>
   </view>
 </view>

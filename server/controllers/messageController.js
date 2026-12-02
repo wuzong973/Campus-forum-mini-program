@@ -4,6 +4,8 @@ const { clampPageSize, safeMessage } = require('../utils/helpers')
 const wsServer = require('../ws/wsServer')
 const subscribeService = require('../services/subscribeService')
 const coupleService = require('../services/coupleService')
+// 文本内容安全（msgSecCheck v2）：私信文本在入库前检测
+const textSecurity = require('../utils/textSecurity')
 // 匿名素材池与归一化：白名单校验必须与「服务端生成分身」用的是同一份列表，
 // 否则会出现「发出去的合法形象，自己校验不通过」这类不一致
 const {
@@ -302,6 +304,15 @@ exports.send = async (req, res) => {
   if (typeof content === 'string' && content.trim().length > 1000) return fail(res, '消息不能超过1000个字符')
   if (!receiverId || !content || !content.trim()) return fail(res, '参数不完整')
   try {
+    // 文本内容安全：只检测文字消息。图片/视频在各自上传接口已做媒体检测，
+    // 语音消息的 content 是 {url,duration} JSON，交给音频安全流程，不能按文本送检。
+    const messageType = String(msgType || 'text')
+    if (messageType === 'text') {
+      await textSecurity.checkText(content, {
+        openid: req.user && req.user.openid,
+        scene: textSecurity.SCENE.SOCIAL_LOG
+      })
+    }
     const message = await createPrivateMessage(
       req.userId,
       receiverId,
@@ -314,7 +325,7 @@ exports.send = async (req, res) => {
       parseInt(req.body.postId, 10) || 0
     )
     success(res, { id: message.id, status: message.status, createdAt: message.createdAt, isAnonymous: message.isAnonymous, personaKey: message.personaKey })
-  } catch (e) { fail(res, safeMessage(e), 400) }
+  } catch (e) { fail(res, e && e.expose ? e.message : safeMessage(e), (e && e.status) || 400) }
 }
 
 exports.createPrivateMessage = createPrivateMessage

@@ -315,7 +315,7 @@ async function run() {
     let st = baseState()
     st.poolState = {
       remain: 2,
-      pendingDue: [{ id: 3, user_id: 8, tpl_type: 'commentNew', data_json: '{"thing6":{"value":"z"}}', page: 'pages/post-detail/index?id=1', summary: '补发', retry_count: 0 }]
+      pendingDue: [{ id: 3, user_id: 8, tpl_type: 'commentNew', data_json: '{"thing6":{"value":"z"}}', page: 'pkg-post/pages/post-detail/index?id=1', summary: '补发', retry_count: 0 }]
     }
     let loaded = loadService(st)
     let r = await loaded.svc.flushPending(50)

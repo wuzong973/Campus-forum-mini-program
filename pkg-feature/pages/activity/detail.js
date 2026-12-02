@@ -36,6 +36,7 @@ Page({
     signupImages: [],
     initiator: null,
     initiatorChar: '友',
+    isInitiator: false,
     auditTip: '',
     auditNote: '',
     signupDisabled: false,
@@ -54,6 +55,13 @@ Page({
 
   onShow() {
     this.refreshActivitySignupSubscribeEntry()
+    // 编辑保存返回后就地刷新：发布页保存成功后设置 activityEditDone 标记
+    const app = getApp()
+    if (app && app.globalData && app.globalData.activityEditDone) {
+      const done = app.globalData.activityEditDone
+      app.globalData.activityEditDone = null
+      if (Number(done.id) === Number(this.activityId)) this.loadDetail()
+    }
   },
 
   // ===== 顶部「订阅活动结果提醒」入口 =====
@@ -110,6 +118,7 @@ Page({
       this.setData({
         loading: false,
         activity,
+        isInitiator: !!activity.isOwner,
         signupImages: (activity.signupImages && activity.signupImages.length)
           ? activity.signupImages
           : (activity.signupImage ? [activity.signupImage] : []),
@@ -127,6 +136,14 @@ Page({
     }).catch(() => this.failBack())
   },
 
+  // 发起人编辑自己的活动：进入发布页编辑模式（回填全部信息，提交走更新接口）
+  onEditActivity() {
+    wx.navigateTo({
+      url: '/pkg-feature/pages/activity/publish?id=' + this.activityId,
+      fail: () => wx.showToast({ title: '打开编辑页失败，请稍后重试', icon: 'none' })
+    })
+  },
+
   failBack() {
     wx.showToast({ title: '活动不存在或已下架', icon: 'none' })
     setTimeout(() => wx.navigateBack({
@@ -142,21 +159,21 @@ Page({
 
   onPreviewCover() {
     const url = this.data.activity && this.data.activity.coverUrl
-    if (url) wx.previewImage({ urls: [url] })
+    if (url) wx.previewImage({ urls: [url], showmenu: true })
   },
 
   onPreviewImage(e) {
     const url = e.currentTarget.dataset.url
     if (!url) return
     const images = this.data.activity.images || []
-    wx.previewImage({ urls: images.length ? images : [url], current: url })
+    wx.previewImage({ urls: images.length ? images : [url], current: url, showmenu: true })
   },
 
   onPreviewSignupImage(e) {
     const url = e.currentTarget.dataset.url
     if (!url) return
     const images = this.data.signupImages.length ? this.data.signupImages : [url]
-    wx.previewImage({ urls: images, current: url })
+    wx.previewImage({ urls: images, current: url, showmenu: true })
   },
 
   // 报名

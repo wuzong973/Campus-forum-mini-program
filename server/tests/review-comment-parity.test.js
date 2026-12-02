@@ -25,6 +25,9 @@ const vm = require("vm");
 const ROOT = path.join(__dirname, "..", "..");
 const WXML = fs.readFileSync(path.join(ROOT, "pkg-feature", "pages", "review", "target.wxml"), "utf8");
 const WXSS = fs.readFileSync(path.join(ROOT, "pkg-feature", "pages", "review", "target.wxss"), "utf8");
+// 2026-11-18：评论区视觉统一到 pkg-feature/styles/forum-ui.wxss（与帖子详情页逐值一致），
+// 页面 wxss 只保留页面特有的锚点高亮/认证标签，因此样式断言要读共享层。
+const SHARED = fs.readFileSync(path.join(ROOT, "pkg-feature", "styles", "forum-ui.wxss"), "utf8");
 const JS = fs.readFileSync(path.join(ROOT, "pkg-feature", "pages", "review", "target.js"), "utf8");
 const API = fs.readFileSync(path.join(ROOT, "utils", "api.js"), "utf8");
 const ROUTES = fs.readFileSync(path.join(ROOT, "server", "routes", "reviewRoutes.js"), "utf8");
@@ -132,17 +135,21 @@ check(() => {
   assert.ok(/class="comment-item[^"]*"/.test(WXML), "评价条目应使用 .comment-item（帖子详情页同款）");
   assert.ok(!/class="comment-card/.test(WXML), "不应再保留旧的 .comment-card 白底卡片");
   assert.ok(
-    /\.comment-item\s*\{[^}]*background:\s*#f7f9fc/.test(WXSS),
+    /@import\s+"\.\.\/\.\.\/styles\/forum-ui\.wxss"/.test(WXSS),
+    "评价页必须引入共享视觉层 forum-ui.wxss",
+  );
+  assert.ok(
+    /\.comment-item\s*\{[^}]*background:\s*#f7f9fc/.test(SHARED),
     ".comment-item 应为浅灰底 #f7f9fc（与帖子详情页一致）",
   );
   assert.ok(
-    /\.comment-item\s*\{[^}]*border-left:\s*6rpx\s+solid/.test(WXSS),
+    /\.comment-item\s*\{[^}]*border-left:\s*6rpx\s+solid/.test(SHARED),
     ".comment-item 应有 6rpx 左侧色条（与帖子详情页一致）",
   );
 }, "A1：条目容器改为帖子详情页同款（浅灰底 + 左色条）");
 
 check(() => {
-  // 点赞图标：SVG 双态爱心，不再是 emoji。
+  // 点赞图标：与帖子详情页同款的 SVG 双态大拇指，不再是 emoji。
   // 注意：必须断言「所有点赞位都是 pa-heart」，只断言「存在一处 pa-heart」是空判据 ——
   // 只要有一个位保留 pa-heart，其余全换成 emoji 也能骗过。
   const bodies = WXML.split('<view class="comment-body">').slice(1);
@@ -158,16 +165,16 @@ check(() => {
     }
     const inner = seg.slice(0, end);
     assert.ok(
-      /class="comment-like[^"]*"[\s\S]*?class="pa-icon pa-heart/.test(inner),
-      "第 " + (idx + 1) + " 处点赞位必须使用 .pa-icon.pa-heart",
+      /class="comment-like[^"]*"[\s\S]*?class="pa-icon pa-thumb/.test(inner),
+      "第 " + (idx + 1) + " 处点赞位必须使用 .pa-icon.pa-thumb",
     );
   });
   // 全文件不应再有任何 👍 作为点赞图标
   assert.ok(!/👍/.test(WXML), "点赞图标不应再出现 👍 emoji");
   // 两态都要有：灰描边 + 实心红
-  assert.ok(/\.pa-heart\s*\{[^}]*background-image/.test(WXSS), "缺少 .pa-heart 未选中态（灰描边）");
-  assert.ok(/\.pa-heart\.on\s*\{[^}]*e55b69/.test(WXSS), "缺少 .pa-heart.on 选中态（实心红 #e55b69）");
-}, "A2：点赞图标改为双态爱心");
+  assert.ok(/\.pa-thumb\s*\{[^}]*background-image/.test(SHARED), "缺少 .pa-thumb 未选中态（灰描边）");
+  assert.ok(/\.pa-thumb\.on\s*\{[^}]*e55b69/.test(SHARED), "缺少 .pa-thumb.on 选中态（实心红 #e55b69）");
+}, "A2：点赞图标与帖子详情页同款（双态大拇指）");
 
 check(() => {
   // 昵称与时间同行：「…」按钮在同一 head 行内
@@ -303,7 +310,7 @@ check(() => {
     "回复的「编辑/删除」应仅在本人时出现（reply.userId === currentUserId）",
   );
   // 样式必须定义，否则入口不可见
-  assert.ok(/\.comment-actions\s*\{/.test(WXSS), "缺少 .comment-actions 样式");
+  assert.ok(/\.comment-actions\s*\{/.test(SHARED), "缺少 .comment-actions 样式");
 }, "C'1：自己的评价有「编辑 / 删除」入口");
 
 check(() => {
@@ -397,7 +404,7 @@ check(() => {
     /class="comments-header"/.test(WXML),
     "评论区顶部栏应使用 .comments-header（与帖子详情页一致），不能与条目头共用 .comment-head",
   );
-  assert.ok(/\.comments-header\s*\{/.test(WXSS), "缺少 .comments-header 样式定义");
+  assert.ok(/\.comments-header\s*\{/.test(SHARED), "缺少 .comments-header 样式定义");
 
   // .comment-head 只能出现在条目内部：首次出现必须在第一个 .comment-item 之后
   const firstItem = WXML.indexOf('class="comment-item');
@@ -424,7 +431,7 @@ check(() => {
     return src.slice(start, i + 1);
   }
 
-  const headBlock = cssBlock(WXSS, ".comment-head");
+  const headBlock = cssBlock(SHARED, ".comment-head");
   assert.ok(headBlock, "应存在 .comment-head 规则块");
   assert.ok(
     !/margin-top/.test(headBlock),
@@ -435,10 +442,12 @@ check(() => {
     ".comment-head 不得含 border-bottom —— 那是顶部栏的分隔线属性",
   );
 
-  // 顶部栏的规则块必须真的带上这些属性（防「改了名也删了样式」）
-  const headerBlock = cssBlock(WXSS, ".comments-header");
-  assert.ok(/margin-top/.test(headerBlock), ".comments-header 应保留 margin-top（顶部栏与上方内容的间距）");
-  assert.ok(/border-bottom/.test(headerBlock), ".comments-header 应保留 border-bottom 分隔线");
+  // 顶部栏与帖子详情页完全同款：不得带分隔线（2026-11-18 统一）；
+  // 页面自己的上下间距写在页面 wxss 的 .comments-header 覆盖里，属版式不属组件样式
+  const headerBlock = cssBlock(SHARED, ".comments-header");
+  assert.ok(!/border-bottom/.test(headerBlock), ".comments-header 不应有分隔线（与帖子详情页一致）");
+  const pageHeader = cssBlock(WXSS, ".comments-header");
+  assert.ok(pageHeader && /margin-top/.test(pageHeader), "评价页应在页面样式里补上下间距（margin-top）");
 }, "C''：顶部栏与条目头的类名不得冲突（头像/昵称错位回归护栏）");
 
 // ============================================================
@@ -460,7 +469,8 @@ check(() => {
   );
 
   // 2) 子评论条目必须 catchtap，且传自己的 id / 昵称
-  const ri = WXML.indexOf('class="reply-item"');
+  // （reply-item 现挂通知锚点高亮类：class="reply-item {{commentHighlightId ...}}"，所以只按前缀定位）
+  const ri = WXML.indexOf('class="reply-item');
   assert.ok(ri > -1, "应存在 .reply-item");
   const replyTag = WXML.slice(ri, WXML.indexOf(">", ri) + 1);
   assert.ok(
@@ -478,58 +488,44 @@ check(() => {
 }, "C'''：回复的 tap 必须用 catchtap，防冒泡覆盖回复目标");
 
 // ============================================================
-// E. 回复态提示条：评价页 ↔ 帖子详情页必须一致
+// E. 回复态提示条：两页此前强制一致，2026-11-08 起有意分叉
 //
-//   需求（2026-10-07）：把评价页输入框上方的蓝色「回复 XXX ✕」提示条，
-//   同样加到帖子详情页的输入框上方。两页的 DOM 结构与样式必须一致。
+//   产品决定（2026-11-08）：帖子详情页去掉「回复 XXX ✕」提示条（用户图一），
+//   回复态只体现在输入框/输入条占位文案（「回复 XXX」）；
+//   退出回复态靠点面板外空白收起面板时一并清空（图二，底栏占位必须还原成
+//   「说点什么...」，不能残留「回复 xxx」）。2026-11-11 输入区改「常态胶囊 + 评论面板」
+//   两态后，这段收尾逻辑搬到了 closeComposer（点空白 / 「完成」都走它）。
+//   评价页仍保留自己的提示条。这里锁住分叉后的两页状态。
 // ============================================================
-const PD_WXML = fs.readFileSync(path.join(ROOT, "pages", "post-detail", "index.wxml"), "utf8");
-const PD_WXSS = fs.readFileSync(path.join(ROOT, "pages", "post-detail", "index.wxss"), "utf8");
-const PD_JS = fs.readFileSync(path.join(ROOT, "pages", "post-detail", "index.js"), "utf8");
+const PD_WXML = fs.readFileSync(path.join(ROOT, "pkg-post", "pages", "post-detail", "index.wxml"), "utf8");
+const PD_WXSS = fs.readFileSync(path.join(ROOT, "pkg-post", "pages", "post-detail", "index.wxss"), "utf8");
+const PD_JS = fs.readFileSync(path.join(ROOT, "pkg-post", "pages", "post-detail", "index.js"), "utf8");
 
 check(() => {
-  // 1) 帖子详情页必须有提示条结构，且取消按钮绑到 onCancelReply
-  assert.ok(
-    /class="reply-hint"\s+wx:if="\{\{replyTo\}\}"/.test(PD_WXML),
-    '帖子详情页底栏应有 <view class="reply-hint" wx:if="{{replyTo}}">',
-  );
-  assert.ok(
-    /class="reply-hint-text">回复 \{\{replyToNick\}\}/.test(PD_WXML),
-    "提示条文案应为「回复 {{replyToNick}}」",
-  );
-  assert.ok(
-    /class="reply-hint-cancel"\s+catchtap="onCancelReply"/.test(PD_WXML),
-    '取消按钮应写 catchtap="onCancelReply"（写 bindtap 会冒泡触发外层）',
-  );
+  // 1) 帖子详情页：不再有提示条结构，回复态只体现在输入区占位
+  assert.ok(!/class="reply-hint"/.test(PD_WXML), "帖子详情页不应再有 reply-hint 提示条（2026-11-08 按需求移除）");
+  assert.ok(!/onCancelReply/.test(PD_WXML) && !/onCancelReply/.test(PD_JS), "提示条移除后 onCancelReply 入口不应残留");
+  assert.ok(PD_WXML.indexOf("replyTo ? '回复 ' + replyToNick") > -1, "输入条占位应体现回复态（回复 {{replyToNick}}）");
 
-  // 2) 输入框必须被 .input-wrap 包住，且该容器 position: relative
-  //    （否则绝对定位的提示条会以 .bottom-bar 为参照，横向对不齐输入框）
-  assert.ok(/class="input-wrap"/.test(PD_WXML), "输入框应被 .input-wrap 包裹，为提示条提供定位参照");
-  assert.ok(
-    /\.input-wrap\s*\{[^}]*position:\s*relative/.test(PD_WXSS),
-    ".input-wrap 必须 position: relative",
-  );
+  // 2) 收起面板时同步清空回复态（无草稿才清）
+  const close = functionBody(PD_JS, "closeComposer");
+  assert.ok(close.indexOf("commentFocus: false") > -1, "closeComposer 应退出聚焦态");
+  assert.ok(close.indexOf("replyTo: keepReply ? this.data.replyTo : null") > -1, "收起面板时应把 replyTo 置 null（点空白还原）");
+  assert.ok(close.indexOf("replyToNick: keepReply ? this.data.replyToNick") > -1, "收起面板时应清空 replyToNick");
 
-  // 3) js 必须有 onCancelReply，且真的清空 replyTo / replyToNick
-  const cancel = functionBody(PD_JS, "onCancelReply");
-  assert.ok(/replyTo:\s*null/.test(cancel), "onCancelReply 应把 replyTo 置 null");
-  assert.ok(/replyToNick:\s*""/.test(cancel), "onCancelReply 应清空 replyToNick");
-
-  // 4) 两页样式必须逐项一致（防「加了结构忘了同步样式」）
-  function cssProps(src, sel) {
-    const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const m = new RegExp("(?:^|\\n)\\s*" + esc + "\\s*\\{([^}]*)\\}").exec(src);
-    if (!m) return null;
-    return m[1].split(";").map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean).sort();
-  }
-  [".reply-hint", ".reply-hint-text", ".reply-hint-cancel"].forEach((sel) => {
-    const a = cssProps(WXSS, sel);
-    const b = cssProps(PD_WXSS, sel);
-    assert.ok(a, sel + " 在评价页应存在");
-    assert.ok(b, sel + " 在帖子详情页应存在");
-    assert.deepStrictEqual(b, a, sel + " 在评价页与帖子详情页的样式必须完全一致");
-  });
-}, "E：回复态提示条两页一致（评价页 ↔ 帖子详情页）");
+  // 3) 评价页（2026-11-18 用户要求）：与帖子详情页完全一致 —— 去掉常驻输入条与提示条，
+  //    改成「灰胶囊 → 评论面板」，回复态只体现在面板占位与底栏占位文案里
+  assert.ok(WXML.indexOf("class=\"reply-hint\"") < 0, "评价页不应再有 reply-hint 提示条（回复态改由面板承载）");
+  assert.ok(WXML.indexOf("class=\"input-wrap\"") < 0, "评价页常驻输入条应并入评论面板");
+  assert.ok(WXML.indexOf("class=\"composer\"") > -1 && WXML.indexOf("class=\"composer-input\"") > -1, "评价页应有与帖子详情页同款的评论面板");
+  assert.ok(WXML.indexOf("replyTo ? '回复 ' + replyToNick : '说点什么...'") > -1, "面板占位应体现回复态");
+  assert.ok(WXML.indexOf("class=\"bottom-bar\"") > -1 && WXML.indexOf("class=\"bar-field\"") > -1, "评价页应有与帖子详情页同款的常态灰胶囊入口");
+  const rtClose = functionBody(JS, "closeComposer");
+  assert.ok(rtClose.indexOf("composerOpen: false") > -1, "评价页 closeComposer 应收起面板");
+  assert.ok(rtClose.indexOf("replyTo: keepReply ? this.data.replyTo") > -1, "评价页收起面板时按有无草稿决定是否保留回复态");
+  assert.ok(SHARED.indexOf(".composer {") > -1 && SHARED.indexOf(".composer-send.on {") > -1, "共享层应提供评论面板与发送按钮两态");
+  assert.ok(SHARED.indexOf(".bar-field {") > -1 && SHARED.indexOf(".bar-placeholder {") > -1, "共享层应提供常态灰胶囊样式");
+}, "E：评论输入区两页完全一致（灰胶囊 + 评论面板，回复态走占位文案）");
 
 // ============================================================
 // F. 头像卡片 components/avatar-sheet：两页共用同一组件
@@ -544,9 +540,9 @@ check(() => {
 const AS_JS = fs.readFileSync(path.join(ROOT, "components", "avatar-sheet", "index.js"), "utf8");
 const AS_WXML = fs.readFileSync(path.join(ROOT, "components", "avatar-sheet", "index.wxml"), "utf8");
 const AS_JSON = JSON.parse(fs.readFileSync(path.join(ROOT, "components", "avatar-sheet", "index.json"), "utf8"));
-const PD_WXML_F = fs.readFileSync(path.join(ROOT, "pages", "post-detail", "index.wxml"), "utf8");
-const PD_JS_F = fs.readFileSync(path.join(ROOT, "pages", "post-detail", "index.js"), "utf8");
-const PD_JSON_F = JSON.parse(fs.readFileSync(path.join(ROOT, "pages", "post-detail", "index.json"), "utf8"));
+const PD_WXML_F = fs.readFileSync(path.join(ROOT, "pkg-post", "pages", "post-detail", "index.wxml"), "utf8");
+const PD_JS_F = fs.readFileSync(path.join(ROOT, "pkg-post", "pages", "post-detail", "index.js"), "utf8");
+const PD_JSON_F = JSON.parse(fs.readFileSync(path.join(ROOT, "pkg-post", "pages", "post-detail", "index.json"), "utf8"));
 const RT_JSON_F = JSON.parse(fs.readFileSync(path.join(ROOT, "pkg-feature", "pages", "review", "target.json"), "utf8"));
 
 check(() => {
@@ -692,7 +688,11 @@ check(() => {
   const certCount = (WXML.match(/class="comment-cert"/g) || []).length;
   assert.strictEqual(certCount, 2, "评论与回复的认证标签（certLabel）都应保留，实际 " + certCount + " 处");
   // 去掉前一个条件分支后，后一个不能变成孤儿
-  assert.ok(!/wx:elif/.test(WXML), "不得残留孤儿条件分支（wx:elif 缺前置条件）");
+  // 只允许分页三态（加载中 / 上滑加载更多 / 没有更多）使用 wx:elif，且必须紧随对应的 wx:if
+  const elifs = (WXML.match(/wx:elif/g) || []).length;
+  assert.strictEqual(elifs, 1, "只允许 load-more 的分页三态使用 wx:elif（当前 " + elifs + " 处）");
+  assert.ok(/wx:if="\{\{commentLoading\}\}"[\s\S]{0,80}wx:elif="\{\{commentHasMore\}\}"/.test(WXML),
+    "wx:elif 只能跟在 load-more 的 wx:if 之后，不能是孤儿分支");
   // 底部输入栏的「分身」开关必须还在
   assert.ok(/onToggleAnonymous/.test(WXML), "底部输入栏的「分身」开关不应被误删");
   assert.ok(/>分身</.test(WXML), "底部输入栏的「分身」文字应保留");

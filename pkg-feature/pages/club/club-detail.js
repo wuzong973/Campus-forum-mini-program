@@ -171,7 +171,7 @@ Page({
     if (!url) return
     const list = e.currentTarget.dataset.urls
     const urls = Array.isArray(list) && list.length ? list : [url]
-    wx.previewImage({ urls, current: url })
+    wx.previewImage({ urls, current: url, showmenu: true })
   },
 
   onCopyIntro() {

@@ -9,6 +9,7 @@ const {
   refreshFromJw,
   submitScheduleCaptcha,
   refreshCaptchaChallenge,
+  verifyAndSaveJwCredential,
   getJwBinding,
 } = require("../services/jwScheduleSyncService");
 
@@ -505,6 +506,22 @@ function buildSyncPayload(result) {
     warnings: result.warnings || [],
   };
 }
+
+// 学生认证（2026-11-27）：只验证教务账号并落凭证，不拉课表。
+// 与 /schedule/sync 的区别：sync 要抓 1-2 分钟课表，认证页只想要「即时通过」。
+// 认证口径 = jw_credential 有记录，errandController.accept 的接单门槛同此。
+exports.verifyJw = async (req, res) => {
+  const username = String(req.body.username || "").trim();
+  const password = String(req.body.password || "");
+  if (!username || !password) return fail(res, "学号和密码不能为空");
+  if (!/^\d{6,20}$/.test(username)) return fail(res, "请输入正确的教务账号");
+  try {
+    await verifyAndSaveJwCredential({ userId: req.userId, username, password });
+    success(res, { bound: true, username });
+  } catch (e) {
+    fail(res, e && e.message ? e.message : "教务验证失败", (e && e.status) || 400);
+  }
+};
 
 exports.sync = async (req, res) => {
   const username = String(req.body.username || "").trim();

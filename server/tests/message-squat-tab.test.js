@@ -261,7 +261,7 @@ async function main() {
 
   check(() => {
     page.onOpenSquatPost({ currentTarget: { dataset: { id: 201 } } })
-    assert.deepStrictEqual(navCalls, ['/pages/post-detail/index?id=201'], '点击帖子应进入详情页')
+    assert.deepStrictEqual(navCalls, ['/pkg-post/pages/post-detail/index?id=201'], '点击帖子应进入详情页')
   }, '点击进详情')
 
   // ===== 4) 「消息通知」入口索引 =====

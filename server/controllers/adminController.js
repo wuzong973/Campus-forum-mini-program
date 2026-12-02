@@ -6,9 +6,15 @@ const { createNotification } = require('../services/notificationService')
 const subscribeService = require('../services/subscribeService')
 const paymentController = require('./paymentController')
 const { linkRejectReason } = require('../utils/link')
+const { TITLES } = require('../utils/levelConfig')
+// 自定义头衔展示缓存（生成/列表要拿到两段名称拼好的完整名）
+const customTitleCache = require('../utils/customTitleCache')
+const crypto = require('crypto')
 
 const ADMIN_ROLES = ['super_admin', 'content_admin', 'user_admin', 'operator']
-const CONTENT_TYPES = ['category', 'tag', 'notice', 'banner', 'publish_banner', 'message_banner', 'post_banner', 'service_page_campus_card']
+// 发布横幅拆分为两个独立类型（2026-11-24）：publish_banner_post = 发布帖子页，
+// publish_banner_errand = 发布跑腿页；hall_banner = 接单大厅页；旧 publish_banner 仅保留作历史数据。
+const CONTENT_TYPES = ['category', 'tag', 'notice', 'banner', 'publish_banner', 'publish_banner_post', 'publish_banner_errand', 'hall_banner', 'message_banner', 'post_banner', 'service_page_campus_card', 'app_version_notes']
 const POST_STATUS = [0, 1, 2, 3]
 
 function pageParams(query) {
@@ -74,16 +80,18 @@ const num = (v) => Number(v || 0)
 // 各业务一张小 COUNT，合并一次返回；入口页轮询这个接口即可实时反映数量变化。
 exports.pendingCount = async (req, res) => {
   try {
-    const [reports, posts, activities, chatApplies, clubApplies, withdrawals, riders] = await Promise.all([
+    // 认证审核（student_verify_request）挂在「审核」页，待审数同样折进角标；
+    // 旧 rider_verification 已下线，不再统计
+    const [reports, posts, activities, chatApplies, clubApplies, withdrawals, studentVerifies] = await Promise.all([
       pool.query("SELECT COUNT(*) n FROM content_report WHERE status = 'pending'").then(([r]) => num(r[0].n)),
       pool.query('SELECT COUNT(*) n FROM forum_post WHERE status = 2').then(([r]) => num(r[0].n)),
       pool.query("SELECT COUNT(*) n FROM campus_activity WHERE deleted = 0 AND audit_status = 'pending'").then(([r]) => num(r[0].n)),
       pool.query("SELECT COUNT(*) n FROM group_chat_apply WHERE status = 'pending'").then(([r]) => num(r[0].n)),
       pool.query("SELECT COUNT(*) n FROM club_apply WHERE status = 'pending'").then(([r]) => num(r[0].n)),
       pool.query("SELECT COUNT(*) n FROM wallet_withdrawal WHERE status = 'PENDING'").then(([r]) => num(r[0].n)),
-      pool.query("SELECT COUNT(*) n FROM rider_verification WHERE status = 'pending'").then(([r]) => num(r[0].n))
+      pool.query('SELECT COUNT(*) n FROM student_verify_request WHERE status = 0').then(([r]) => num(r[0].n))
     ])
-    const breakdown = { reports, posts, activities, chatApplies, clubApplies, withdrawals, riders }
+    const breakdown = { reports, posts, activities, chatApplies, clubApplies, withdrawals, studentVerify: studentVerifies }
     const total = Object.keys(breakdown).reduce((sum, k) => sum + breakdown[k], 0)
     success(res, { total, breakdown })
   } catch (e) { fail(res, safeMessage(e), 500) }
@@ -583,7 +591,237 @@ exports.updateItem = async (req, res) => {
 
 exports.listUsers = async (req, res) => {
   const { page, pageSize, offset } = pageParams(req.query); const keyword = String(req.query.keyword || '').trim().slice(0, 64)
-  try { const where = keyword ? 'WHERE nick_name LIKE ? OR phone LIKE ? OR student_id LIKE ?' : ''; const params = keyword ? ['%' + keyword + '%', '%' + keyword + '%', '%' + keyword + '%'] : []; const [[count], [list]] = await Promise.all([pool.query(`SELECT COUNT(*) total FROM sys_user ${where}`, params), pool.query(`SELECT id, nick_name nickName, avatar_url avatarUrl, campus, phone, student_id studentId, is_verified isVerified, cert_label certLabel, role, status, created_at createdAt FROM sys_user ${where} ORDER BY id DESC LIMIT ? OFFSET ?`, params.concat([pageSize, offset]))]); success(res, { list, total: Number(count[0].total), page, hasMore: offset + list.length < Number(count[0].total) }) } catch (e) { fail(res, safeMessage(e), 500) }
+  try {
+    // 学生认证 = jw_credential 有记录（与 errandController.accept 的接单门槛同口径）。
+    // 管理端需要看到「谁认证了、绑的哪个学号」并支持解除，所以这里 LEFT JOIN 带出来；
+    // 关键词也支持按学号搜（jc.username），与「按学号找认证用户」的排查路径一致。
+    const where = keyword
+      ? 'WHERE u.nick_name LIKE ? OR u.phone LIKE ? OR u.student_id LIKE ? OR jc.username LIKE ?'
+      : ''
+    const base = keyword ? ['%' + keyword + '%', '%' + keyword + '%', '%' + keyword + '%', '%' + keyword + '%'] : []
+    const [[count], [list]] = await Promise.all([
+      pool.query(`SELECT COUNT(*) total FROM sys_user u LEFT JOIN jw_credential jc ON jc.user_id = u.id ${where}`, base),
+      pool.query(
+        `SELECT u.id, u.nick_name nickName, u.avatar_url avatarUrl, u.campus, u.phone, u.student_id studentId,
+                u.is_verified isVerified, u.cert_label certLabel, u.role, u.status, u.created_at createdAt,
+                jc.username jwUsername, jc.updated_at jwUpdatedAt, (jc.user_id IS NOT NULL) jwBound
+         FROM sys_user u LEFT JOIN jw_credential jc ON jc.user_id = u.id
+         ${where} ORDER BY u.id DESC LIMIT ? OFFSET ?`,
+        base.concat([pageSize, offset]),
+      ),
+    ])
+    success(res, { list, total: Number(count[0].total), page, hasMore: offset + list.length < Number(count[0].total) })
+  } catch (e) { fail(res, safeMessage(e), 500) }
+}
+
+// 解除学生认证（2026-11-27）：删除教务绑定。认证只影响接单，解除后该用户需要重新认证才能接单。
+// 这是一个提权动作（能让已认证用户失去接单能力），按 user.manage 鉴权并写审计日志。
+exports.revokeStudentVerify = async (req, res) => {
+  const userId = parseInt(req.params.id, 10)
+  if (!userId) return fail(res, '用户不存在', 400)
+  try {
+    const [rows] = await pool.query('SELECT id, nick_name FROM sys_user WHERE id = ? LIMIT 1', [userId])
+    if (!rows.length) return fail(res, '用户不存在', 404)
+    const [result] = await pool.query('DELETE FROM jw_credential WHERE user_id = ?', [userId])
+    if (!result.affectedRows) return fail(res, '该用户尚未完成学生认证', 400)
+    await audit(req, 'student_verify.revoke', 'user', userId, { nickName: rows[0].nick_name })
+    success(res, null, '已解除学生认证')
+  } catch (e) { fail(res, safeMessage(e), 500) }
+}
+
+// ===== 学生认证 - 证件人工审核（2026-11-27）=====
+// 用户提交「证件图 + 备注」→ 管理员在此查看并 通过/驳回。通过后与教务绑定同权（可接单）。
+// 列表默认看待审（status=0），传 status=1/2 看历史。
+function parseVerifyImages(raw) {
+  try {
+    const value = typeof raw === 'string' ? JSON.parse(raw) : raw
+    return Array.isArray(value) ? value.filter((item) => typeof item === 'string') : []
+  } catch (e) {
+    return []
+  }
+}
+
+exports.listStudentVerifyRequests = async (req, res) => {
+  const { page, pageSize, offset } = pageParams(req.query)
+  const statusRaw = req.query.status
+  const status = statusRaw === undefined || statusRaw === '' ? 0 : parseInt(statusRaw, 10)
+  const where = [0, 1, 2].includes(status) ? 'WHERE r.status = ?' : ''
+  const params = where ? [status] : []
+  try {
+    const [[count], [list]] = await Promise.all([
+      pool.query(`SELECT COUNT(*) total FROM student_verify_request r ${where}`, params),
+      pool.query(
+        `SELECT r.id, r.user_id userId, r.source, r.images, r.remark, r.status, r.review_note reviewNote,
+                r.reviewer_id reviewerId, r.created_at createdAt, r.reviewed_at reviewedAt,
+                u.nick_name nickName, u.phone, u.campus
+         FROM student_verify_request r LEFT JOIN sys_user u ON u.id = r.user_id
+         ${where} ORDER BY r.id DESC LIMIT ? OFFSET ?`,
+        params.concat([pageSize, offset]),
+      ),
+    ])
+    const total = Number(count[0].total)
+    success(res, {
+      list: list.map((row) => Object.assign({}, row, { images: parseVerifyImages(row.images) })),
+      total,
+      page,
+      hasMore: offset + list.length < total,
+    })
+  } catch (e) { fail(res, safeMessage(e), 500) }
+}
+
+// 审核：approve 通过 / reject 驳回（驳回必须写理由，用户端会看到）
+exports.reviewStudentVerifyRequest = async (req, res) => {
+  const id = parseInt(req.params.id, 10)
+  const action = String(req.body.action || '')
+  const note = String(req.body.note || '').trim().slice(0, 200)
+  if (!id || ['approve', 'reject'].indexOf(action) < 0) return fail(res, '参数不正确')
+  if (action === 'reject' && !note) return fail(res, '请填写驳回理由')
+  try {
+    const [rows] = await pool.query(
+      'SELECT id, user_id, status FROM student_verify_request WHERE id = ? LIMIT 1',
+      [id],
+    )
+    if (!rows.length) return fail(res, '申请不存在', 404)
+    if (Number(rows[0].status) !== 0) return fail(res, '该申请已处理')
+    const nextStatus = action === 'approve' ? 1 : 2
+    const [result] = await pool.query(
+      `UPDATE student_verify_request SET status = ?, review_note = ?, reviewer_id = ?, reviewed_at = NOW()
+       WHERE id = ? AND status = 0`,
+      [nextStatus, note, req.userId, id],
+    )
+    if (!result.affectedRows) return fail(res, '该申请已处理')
+    await audit(
+      req,
+      action === 'approve' ? 'student_verify.approve' : 'student_verify.reject',
+      'student_verify',
+      id,
+      { userId: rows[0].user_id, note },
+    )
+    success(res, null, action === 'approve' ? '已通过认证' : '已驳回')
+  } catch (e) { fail(res, safeMessage(e), 500) }
+}
+
+// ===== 头衔兑换码（2026-11-25）=====
+// 随机码**只能**在这里生成：路由挂 requireAdmin('item.manage')（adminRoutes.js），
+// 用户侧只有 /user/title-redeem（输入核销），不存在任何用户可调的生成接口。
+const TITLE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // 去掉易混的 I / O / 0 / 1
+
+function randomTitleCode() {
+  let out = ''
+  for (let i = 0; i < 8; i += 1) out += TITLE_CODE_ALPHABET[crypto.randomInt(TITLE_CODE_ALPHABET.length)]
+  return 'PYT-' + out.slice(0, 4) + '-' + out.slice(4)
+}
+
+exports.createTitleRedeemCodes = async (req, res) => {
+  const body = req.body || {}
+  // 发放对象二选一（2026-11-25c）：customTitleId 非空 = 发自定义头衔（title_level 记 0），
+  // 否则按 titleLevel 发内置等级头衔。自定义头衔必须是「已发布」状态 —— 草稿/下架的不许发。
+  const customTitleId = parseInt(body.customTitleId, 10) || 0
+  let picked = null
+  let customView = null
+  if (customTitleId) {
+    customView = customTitleCache.get(customTitleId)
+    if (!customView) return fail(res, '该头衔不存在或已下架', 400)
+  } else {
+    const level = parseInt(body.titleLevel, 10)
+    picked = TITLES.find((item) => item.level === level)
+    if (!picked) return fail(res, '请选择要发放的头衔', 400)
+  }
+  // 2026-11-25b 语义变更：入参是「可兑换次数」而不是「生成个数」——
+  // 一次只生成 1 个码，这个码可以被 maxUses 个不同用户各兑换一次。
+  // 旧字段 count 按次数兼容（旧客户端传 10 也只会生成 1 个 10 次的码，不会变成 10 个码）。
+  const rawUses = body.uses !== undefined ? body.uses : body.count
+  const maxUses = Math.min(Math.max(parseInt(rawUses, 10) || 1, 1), 100)
+  const remark = String(body.remark || '').trim().slice(0, 100)
+  const batchNo = 'B' + Date.now()
+  const conn = await pool.getConnection()
+  try {
+    await conn.beginTransaction()
+    let code = null
+    // 撞唯一键就重随（8 位随机空间足够大，实际几乎不会发生）；
+    // MySQL 的重复键错误只回滚该语句，不会中断整个事务，所以可以原地重试
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const candidate = randomTitleCode()
+      try {
+        await conn.query(
+          'INSERT INTO title_redeem_code (code, title_level, custom_title_id, max_uses, used_count, batch_no, remark, created_by) VALUES (?, ?, ?, ?, 0, ?, ?, ?)',
+          [candidate, picked ? picked.level : 0, customTitleId || null, maxUses, batchNo, remark, req.userId],
+        )
+        code = candidate
+        break
+      } catch (e) {
+        if (e && e.code === 'ER_DUP_ENTRY') continue
+        throw e
+      }
+    }
+    if (!code) throw new Error('生成兑换码失败，请重试')
+    await conn.commit()
+    const titleName = customView ? customView.name : picked.title
+    await audit(req, 'titleCode.create', 'title_redeem_code', null, { titleLevel: picked ? picked.level : 0, customTitleId: customTitleId || null, maxUses, code, batchNo, remark })
+    // codes 数组保留给旧版管理端（它读 d.codes 渲染结果清单）：现在恒为 1 个元素
+    success(res, {
+      code,
+      codes: [code],
+      maxUses,
+      titleLevel: picked ? picked.level : 0,
+      customTitleId: customTitleId || null,
+      title: titleName,
+      batchNo,
+    })
+  } catch (e) {
+    try { await conn.rollback(); } catch (rollbackError) {}
+    fail(res, safeMessage(e), 500)
+  } finally {
+    conn.release()
+  }
+}
+
+exports.listTitleRedeemCodes = async (req, res) => {
+  const { page, pageSize, offset } = pageParams(req.query)
+  const status = req.query.status === undefined || req.query.status === '' ? null : parseInt(req.query.status, 10)
+  try {
+    const where = []
+    const values = []
+    if (status === 0 || status === 1 || status === 2) {
+      where.push('c.status = ?'); values.push(status)
+    } else {
+      // 默认不展示已作废（2026-11-25 用户要求「作废的自动删除」）：作废的码没有使用价值，
+      // 留在列表里只会把有效码挤到下面。数据本身保留 —— 审计日志与「用户说码无效」的排查
+      // 都要能查到它曾经存在；显式传 status=2 仍可翻出来。
+      where.push('c.status <> 2')
+    }
+    const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : ''
+    // 注意解构层级：pool.query 返回 [rows, fields]，这里两次 await 是两个独立查询，
+    // 不能套用 listUsers 里 Promise.all 的 [[count], [list]] 写法 —— 那样 countRow 已经是
+    // 行对象，再取 countRow[0].total 就是 undefined（2026-11-25 线上 500 的根因）
+    const [countRows] = await pool.query(`SELECT COUNT(*) total FROM title_redeem_code c ${whereSql}`, values)
+    const total = Number((countRows[0] || {}).total || 0)
+    const [list] = await pool.query(
+      `SELECT c.id, c.code, c.title_level titleLevel, c.custom_title_id customTitleId, c.max_uses maxUses, c.used_count usedCount,
+              GREATEST(c.max_uses - c.used_count, 0) remaining,
+              c.batch_no batchNo, c.remark, c.status, c.used_at usedAt, c.created_at createdAt,
+              ct.main_name customMain, ct.sub_name customSub,
+              (SELECT COUNT(*) FROM title_redeem_usage ur WHERE ur.code_id = c.id) userCount
+       FROM title_redeem_code c
+       LEFT JOIN custom_title ct ON ct.id = c.custom_title_id
+       ${whereSql} ORDER BY c.id DESC LIMIT ? OFFSET ?`,
+      values.concat([pageSize, offset]),
+    )
+    success(res, { list, total, page, hasMore: offset + list.length < total })
+  } catch (e) { fail(res, safeMessage(e), 500) }
+}
+
+// 作废：可用（还有次数）与已用完的码都能作废，便于清理列表；
+// 已核销过的码不作物理删除 —— 使用明细（title_redeem_usage）是用户的既得权益凭据
+exports.disableTitleRedeemCode = async (req, res) => {
+  const id = intId(req.params.id)
+  if (!id) return fail(res, 'Invalid title redeem code id')
+  try {
+    const [result] = await pool.query('UPDATE title_redeem_code SET status = 2 WHERE id = ? AND status <> 2', [id])
+    if (!result.affectedRows) return fail(res, '兑换码不存在或已作废', 400)
+    await audit(req, 'titleCode.disable', 'title_redeem_code', id, {})
+    success(res, null)
+  } catch (e) { fail(res, safeMessage(e), 500) }
 }
 
 exports.updateUserStatus = async (req, res) => {
@@ -599,6 +837,42 @@ exports.updateUserStatus = async (req, res) => {
     await audit(req, status ? 'user.enable' : 'user.disable', 'user', id, {})
     success(res, null)
   } catch (e) { fail(res, safeMessage(e), 500) }
+}
+
+// 删帖并封禁发帖账号（2026-11-06）：帖子卡片「删除」二次弹窗勾选「删除并封禁该账号」后触发。
+// 事务内一次完成软删帖 + 停用账号，任一步失败整体回滚 —— 拆成两个接口先后调用的话，
+// 中间失败会出现「号封了帖还在」或「帖删了号没封」的半完成态。
+// 封号沿 updateUserStatus 同款护栏：不能封自己，超级管理员至少保留一个启用。
+exports.removePostAndBan = async (req, res) => {
+  const postId = intId(req.params.id)
+  if (!postId) return fail(res, '帖子不存在', 404)
+  const conn = await pool.getConnection()
+  try {
+    await conn.beginTransaction()
+    const [[post]] = await conn.query('SELECT id, user_id FROM forum_post WHERE id = ? FOR UPDATE', [postId])
+    if (!post) { await conn.rollback(); return fail(res, '帖子不存在', 404) }
+    const authorId = Number(post.user_id) || 0
+    if (!authorId || authorId === Number(req.userId)) { await conn.rollback(); return fail(res, '不能封禁自己的账号', 400) }
+    const [[author]] = await conn.query('SELECT id, role FROM sys_user WHERE id = ? FOR UPDATE', [authorId])
+    if (!author) { await conn.rollback(); return fail(res, '发帖用户不存在', 404) }
+    if (author.role === 'super_admin') {
+      const [[count]] = await conn.query("SELECT COUNT(*) total FROM sys_user WHERE role = 'super_admin' AND status = 1")
+      if (Number(count.total) <= 1) { await conn.rollback(); return fail(res, '至少保留一个启用的超级管理员') }
+    }
+    // 软删帖：与 postController.remove 同口径（保留记录供作者回看，公开流按 status=1 过滤）
+    const [del] = await conn.query('UPDATE forum_post SET status = 0, pinned = 0 WHERE id = ? AND status <> 0', [postId])
+    if (!del.affectedRows) throw new Error('帖子删除失败')
+    await conn.query('UPDATE sys_user SET status = 0 WHERE id = ?', [authorId])
+    await conn.commit()
+    await audit(req, 'post.delete', 'post', postId, { userId: authorId, withBan: 1 })
+    await audit(req, 'user.disable', 'user', authorId, { postId })
+    success(res, null, '已删除并封禁该账号')
+  } catch (e) {
+    await conn.rollback().catch(() => {})
+    fail(res, safeMessage(e), 500)
+  } finally {
+    conn.release()
+  }
 }
 
 exports.updateUserRole = async (req, res) => {
@@ -619,81 +893,8 @@ exports.updateUserCertLabel = async (req, res) => {
   } catch (e) { fail(res, safeMessage(e), 500) }
 }
 
-exports.listRiderVerifications = async (req, res) => {
-  const { page, pageSize, offset } = pageParams(req.query)
-  const status = String(req.query.status || '').trim()
-  const allowed = ['', 'pending', 'approved', 'rejected']
-  if (!allowed.includes(status)) return fail(res, 'Invalid verification status')
-  try {
-    const where = status ? 'WHERE r.status = ?' : ''
-    const params = status ? [status] : []
-    const [[count], [list]] = await Promise.all([
-      pool.query(`SELECT COUNT(*) total FROM rider_verification r ${where}`, params),
-      pool.query(
-        `SELECT r.id, r.user_id userId, r.campus_name campusName, r.student_id studentId,
-          r.campus_credential campusCredential, r.real_name realName,
-          r.identity_number identityNumber, r.identity_credential identityCredential,
-          r.phone, r.status, r.review_note reviewNote, r.reviewed_at reviewedAt,
-          r.created_at createdAt, u.nick_name nickName, u.avatar_url avatarUrl
-         FROM rider_verification r LEFT JOIN sys_user u ON u.id = r.user_id
-         ${where} ORDER BY r.created_at DESC LIMIT ? OFFSET ?`,
-        params.concat([pageSize, offset])
-      )
-    ])
-    success(res, { list, total: Number(count[0].total || 0), page, hasMore: offset + list.length < Number(count[0].total || 0) })
-  } catch (e) { fail(res, safeMessage(e), 500) }
-}
-
-// 骑手认证审核结果 → 微信订阅消息（通过→pushAuditPass；驳回→pushAuditCert）。
-// 所有 data 字段落非空值：微信对空值字段直接返回 47003。
-function notifyRiderVerification(userId, action, { campusName, studentId, note }) {
-  if (!userId) return
-  const nowText = new Date().toISOString()
-  try {
-    if (action === 'approve') {
-      subscribeService.pushAuditPass(userId, {
-        activityTitle: '骑手认证',
-        communityName: String(campusName || '').trim() || '校园骑手',
-        timeText: nowText,
-        activityTime: nowText
-      }).catch(() => {})
-    } else {
-      subscribeService.pushAuditCert(userId, {
-        studentNo: String(studentId || '').replace(/\D/g, '') || 0,
-        certText: '骑手身份认证',
-        auditResult: '未通过',
-        note: String(note || '').trim() || '请检查资料后重新提交',
-        timeText: nowText
-      }).catch(() => {})
-    }
-  } catch (e) { console.error('[RiderVerifySubscribe]', safeMessage(e)) }
-}
-
-exports.reviewRiderVerification = async (req, res) => {
-  const id = intId(req.params.id)
-  const body = req.body || {}
-  const action = String(body.action || '').trim()
-  const note = optionalText(body.note || '', 255)
-  if (!id || !['approve', 'reject'].includes(action) || note === null) return fail(res, 'Invalid review action')
-  try {
-    const [[row]] = await pool.query('SELECT id, user_id, campus_name, student_id, status FROM rider_verification WHERE id = ?', [id])
-    if (!row) return fail(res, 'Verification not found', 404)
-    if (row.status !== 'pending') return fail(res, '该认证已审核，请勿重复操作', 400)
-    const newStatus = action === 'approve' ? 'approved' : 'rejected'
-    await pool.query(
-      'UPDATE rider_verification SET status = ?, review_note = ?, reviewed_by = ?, reviewed_at = NOW() WHERE id = ?',
-      [newStatus, note || '', req.userId, id]
-    )
-    if (action === 'approve') {
-      await pool.query('UPDATE sys_user SET is_verified = 1 WHERE id = ?', [row.user_id])
-    }
-    // 审核结果订阅提醒：通过走「审核通过提醒」，驳回走「认证审核通知」（用户在骑手认证页授权）。
-    // 不 await：走微信外部接口，不拖慢管理端响应；data 字段必须全部非空，空值会被微信 47003 拒收。
-    notifyRiderVerification(row.user_id, action, { campusName: row.campus_name, studentId: row.student_id, note })
-    await audit(req, 'rider_verification.' + action, 'rider_verification', id, { userId: row.user_id, note: note || '' })
-    success(res, null, action === 'approve' ? '已通过认证' : '已驳回认证')
-  } catch (e) { fail(res, safeMessage(e), 500) }
-}
+// 骑手认证审核接口已随「仅学生认证作为接单门槛」改造下线（2026-11）：
+// 学生认证 = 绑定教务系统（jw_credential），历史 rider_verification 数据保留在库中仅供追溯
 
 // ===== 管理员账号管理（仅 super_admin：admin.manage 权限只有 '*' 角色命中） =====
 

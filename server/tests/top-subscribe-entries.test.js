@@ -18,7 +18,7 @@
  *   D. 只允许部分 → 入口保留（提示补齐）
  *   E. 设置页关闭渠道（偏好键置 false）→ 入口重新出现
  *   F. 未知触发点 / 模板 ID 缺失时不炸、不误调原生 API
-  *   G. 八页接线护栏（聊天详情页入口已移除，见 G2）
+  *   G. 七页接线护栏（聊天详情页入口已移除，见 G2；骑手认证页 2026-11-05 下线）
  */
 const assert = require('assert')
 const path = require('path')
@@ -70,10 +70,9 @@ const PAGE_WIRING = [
   { page: '校园活动页', file: 'pkg-feature/pages/activity/index', trigger: 'activityIndex', visibleKey: 'showActivityIndexSubscribeEntry', checkedKey: 'activityIndexSubscribeChecked', tap: 'onActivityIndexSubscribeTap', refresh: 'refreshActivityIndexSubscribeEntry', title: '订阅活动消息提醒', legacy: "subscribe.requestTriggerByTap('activityIndex')", legacyCount: 2 },
   { page: '发布活动页', file: 'pkg-feature/pages/activity/publish', trigger: 'activityPublish', visibleKey: 'showActivityPublishSubscribeEntry', checkedKey: 'activityPublishSubscribeChecked', tap: 'onActivityPublishSubscribeTap', refresh: 'refreshActivityPublishSubscribeEntry', title: '订阅活动审核提醒', legacy: "subscribe.requestTriggerByTap('activityPublish')", legacyCount: 1 },
   { page: '活动详情页', file: 'pkg-feature/pages/activity/detail', trigger: 'activitySignup', visibleKey: 'showActivitySignupSubscribeEntry', checkedKey: 'activitySignupSubscribeChecked', tap: 'onActivitySignupSubscribeTap', refresh: 'refreshActivitySignupSubscribeEntry', title: '订阅活动结果提醒', legacy: "subscribe.requestTriggerByTap('activitySignup')", legacyCount: 1 },
-  { page: '骑手认证页', file: 'pkg-feature/pages/rider-verify/index', trigger: 'riderVerify', visibleKey: 'showRiderVerifySubscribeEntry', checkedKey: 'riderVerifySubscribeChecked', tap: 'onRiderVerifySubscribeTap', refresh: 'refreshRiderVerifySubscribeEntry', title: '订阅审核结果提醒', legacy: "subscribe.requestTriggerByTap('riderVerify')", legacyCount: 2 },
   { page: '发布跑腿页', file: 'pages/errand-publish/index', trigger: 'errandPublish', visibleKey: 'showErrandPublishSubscribeEntry', checkedKey: 'errandPublishSubscribeChecked', tap: 'onErrandPublishSubscribeTap', refresh: 'refreshErrandPublishSubscribeEntry', title: '订阅跑腿订单提醒', legacy: "subscribe.requestTriggerByTap('errandPublish')", legacyCount: 1 },
   { page: '消息列表页', file: 'pages/my-messages/index', trigger: 'message', visibleKey: 'showMessageSubscribeEntry', checkedKey: 'messageSubscribeChecked', tap: 'onMessageSubscribeTap', refresh: 'refreshMessageSubscribeEntry', title: '订阅私信消息提醒', keepJs: ['loadConversations()', 'loadInteractMessages(', 'messageStore.syncUnreadCount()', 'TAB_INDEX_SQUAT'], keepWxml: ['bindtap="onTab"', 'bindtap="onOpenChat"', 'class="conv-list"'] },
-  { page: '发布帖子页', file: 'pages/post-publish/index', trigger: 'postPublish', visibleKey: 'showCommentSubscribeEntry', checkedKey: 'commentSubscribeChecked', tap: 'onTapCommentSubscribe', refresh: 'refreshCommentSubscribeEntry', title: '订阅评论消息提醒', legacy: "subscribe.requestTriggerByTap('postPublish')", legacyCount: 1 }
+  { page: '发布帖子页', file: 'pkg-post/pages/post-publish/index', trigger: 'postPublish', visibleKey: 'showCommentSubscribeEntry', checkedKey: 'commentSubscribeChecked', tap: 'onTapCommentSubscribe', refresh: 'refreshCommentSubscribeEntry', title: '订阅评论消息提醒', legacy: "subscribe.requestTriggerByTap('postPublish')", legacyCount: 1 }
 ]
 
 function buildWxStub(state) {
@@ -339,9 +338,9 @@ async function run() {
     )
   }, 'F4. 补齐时弹窗只包含未勾选的那一项；额度耗尽场景回退为整组')
 
-  // G. 八页接线护栏
+  // G. 七页接线护栏
   check(() => {
-    assert.strictEqual(PAGE_WIRING.length, 8, '八个页面入口必须齐备（聊天详情页已按要求移除，改用消息列表页）')
+    assert.strictEqual(PAGE_WIRING.length, 7, '七个页面入口必须齐备（聊天详情页已按要求移除，改用消息列表页；骑手认证页随认证流程下线）')
     PAGE_WIRING.forEach((cfg) => {
       const wxml = fs.readFileSync(path.join(ROOT, cfg.file + '.wxml'), 'utf8')
       const js = fs.readFileSync(path.join(ROOT, cfg.file + '.js'), 'utf8')
@@ -381,7 +380,7 @@ async function run() {
         assert.ok(wxml.indexOf(marker) > -1, label + '：既有 WXML 接线不得删除 → ' + marker)
       })
     })
-  }, 'G. 八页接线护栏（入口结构在位 + 既有逻辑一个未删）')
+  }, 'G. 七页接线护栏（入口结构在位 + 既有逻辑一个未删）')
 
   // G2. 聊天详情页的顶部入口已按要求移除，但原有「发送」时的授权触发必须保留
   check(() => {
@@ -392,14 +391,15 @@ async function run() {
     assert.strictEqual(js.indexOf('showMessageSubscribeEntry'), -1, '入口的 data 字段应与入口一并移除，不留死代码')
     assert.strictEqual(js.indexOf('onMessageSubscribeTap'), -1, '入口的点击处理函数应与入口一并移除，不留死代码')
     assert.strictEqual(wxss.indexOf('sub-notice-card'), -1, '该页为入口写的样式覆盖也应清掉')
-    // 关键：原有 onSend 里的授权触发属于既有逻辑，绝不能被顺手删掉
+    // 关键：原有 onSend 里的授权触发属于既有逻辑，绝不能被顺手删掉；
+    // 2026-11-24 语音消息上线后，切语音模式的入口也申请同一组授权，因此全页共 2 处。
     assert.strictEqual(
-      countOf(js, "subscribe.requestTriggerByTap('message')"), 1,
-      '原有「发送」时的 requestTriggerByTap(\'message\') 必须保留'
+      countOf(js, "subscribe.requestTriggerByTap('message')"), 2,
+      '发送与语音模式入口都必须调用 requestTriggerByTap(\'message\')'
     )
     assert.strictEqual(
-      countOf(js, "subscribe.guideReopen(['message']"), 1,
-      '原有发送被拒时的引导逻辑（带节流键）必须保留'
+      countOf(js, "subscribe.guideReopen(['message']"), 2,
+      '两处被拒时的引导逻辑（带节流键）都必须保留'
     )
   }, 'G2. 聊天详情页入口已移除且无死代码；原有 onSend 授权触发与引导逻辑保留')
 

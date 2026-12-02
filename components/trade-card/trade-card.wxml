@@ -1,0 +1,23 @@
+<!-- 校园交易瀑布流卡片：封面（首图 / 无图时文字色块）+ 类型角标 + 地点标签 + 标题 + 卖家与价格。
+     仅本人与管理员能看到左上角「···」，普通访客视角与参考图一致，卡片上不挂多余控件。 -->
+<view class="trade-card" bindtap="onTap">
+  <view class="tc-cover" style="background:{{coverStyle}};">
+    <image wx:if="{{coverImage}}" class="tc-cover-img" src="{{coverImage}}" mode="aspectFill" lazy-load binderror="onCoverError"></image>
+    <view wx:else class="tc-cover-text"><text class="tc-cover-text-line">{{coverText}}</text></view>
+    <text class="tc-badge {{isBuy ? 'is-buy' : 'is-sell'}}">{{typeLabel}}</text>
+    <text wx:if="{{place}}" class="tc-place">{{place}}</text>
+    <view wx:if="{{canManage}}" class="tc-more" catchtap="onMenu">···</view>
+    <view wx:if="{{post.tradeSold}}" class="tc-sold-stamp">已售出</view>
+  </view>
+
+  <view class="tc-body">
+    <text class="tc-title">{{title}}</text>
+    <view class="tc-foot">
+      <view class="tc-seller">
+        <image class="tc-avatar" src="{{avatar}}" mode="aspectFill"></image>
+        <text class="tc-nick">{{nick}}</text>
+      </view>
+      <text class="tc-price {{hasPrice ? '' : 'is-negotiable'}}">{{priceText}}</text>
+    </view>
+  </view>
+</view>

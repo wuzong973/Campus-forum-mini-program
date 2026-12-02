@@ -17,14 +17,50 @@ function normalizeHex(v) {
   return ''
 }
 
+// 发布页 / 接单大厅横幅（2026-11-24 起按位置拆成互不共享的配置）：
+//   publish_banner_post   → 「发布帖子」页顶部轮播
+//   publish_banner_errand → 「发布跑腿」页顶部轮播
+//   hall_banner           → 「接单大厅」页顶部轮播（原硬编码警示条，可在后台配文案/图片/链接）
+// 旧 publish_banner 是发布页共用的一份池子，迁移时各复制一份后置为停用，仅留作历史备份。
+// 这里只在「新类型一条记录都没有」时回退旧池，避免升级瞬间两页横幅突然消失；
+// 旧池状态已被迁置 0，正常不会命中回退分支（运营把某页删空时也不会串到另一页）。
+function mapPublishBanners(rows, type) {
+  return rows
+    .filter((row) => row.type === type)
+    .map((row) => {
+      const meta = parseBodyMeta(row.body)
+      return {
+        id: row.id,
+        text: row.title || '',
+        style: String(meta.style || 'red'),
+        icon: String(meta.icon || ''),
+        // 横幅右侧配图（接单大厅横幅使用；发布页横幅不渲染，但保留字段便于后续复用）
+        image: String(meta.image || ''),
+        bgColor: normalizeHex(meta.bgColor),
+        textColor: normalizeHex(meta.textColor),
+        // 点击横幅跳转：link 支持 /pages/... 或 https；detailTitle/detailContent 为公告详情页内容
+        link: String(meta.link || ''),
+        linkText: String(meta.linkText || ''),
+        detailTitle: String(meta.detailTitle || ''),
+        detailContent: String(meta.detailContent || '')
+      }
+    })
+    .filter((item) => item.text)
+}
+
+function pickPublishBanners(rows, type) {
+  const own = mapPublishBanners(rows, type)
+  return own.length ? own : mapPublishBanners(rows, 'publish_banner')
+}
+
 // 首页展示配置（公开）：管理后台「配置」里维护的轮播图与公告。
 // banner 行：title=主标题，body=JSON {image, subtitle, tag, link}；status=1 启用，sort_order 决定轮播顺序。
 // notice 行：title=公告文字，body=JSON {tailText, tailImage, linkText, linkUrl, bgColor, textColor}（尾部链接与右侧跳转链接等）；取排序最前的一条。
-// publish_banner 行：发布页（发布帖子/发布跑腿）顶部自动轮播横幅，title=横幅文字，body=JSON {style, icon}。
+// publish_banner_post / publish_banner_errand 行：发布页顶部自动轮播横幅，title=横幅文字，body=JSON {style, icon, ...}。
 exports.home = async (req, res) => {
   try {
     const [rows] = await pool.query(
-      "SELECT id, type, title, body, sort_order sortOrder FROM system_content WHERE type IN ('banner', 'notice', 'publish_banner') AND status = 1 ORDER BY sort_order, id"
+      "SELECT id, type, title, body, sort_order sortOrder FROM system_content WHERE type IN ('banner', 'notice', 'publish_banner', 'publish_banner_post', 'publish_banner_errand', 'hall_banner') AND status = 1 ORDER BY sort_order, id"
     )
     const banners = rows
       .filter((row) => row.type === 'banner')
@@ -57,37 +93,109 @@ exports.home = async (req, res) => {
         textColor: normalizeHex(meta.textColor)
       }
     }
-    // 发布页轮播横幅（发布帖子/发布跑腿页顶部，自动左右轮播）
-    const publishBanners = rows
-      .filter((row) => row.type === 'publish_banner')
-      .map((row) => {
-        const meta = parseBodyMeta(row.body)
-        return {
-          id: row.id,
-          text: row.title || '',
-          style: String(meta.style || 'red'),
-          icon: String(meta.icon || ''),
-          bgColor: normalizeHex(meta.bgColor),
-          textColor: normalizeHex(meta.textColor),
-          // 点击横幅跳转：link 支持 /pages/... 或 https；detailTitle/detailContent 为公告详情页内容
-          link: String(meta.link || ''),
-          linkText: String(meta.linkText || ''),
-          detailTitle: String(meta.detailTitle || ''),
-          detailContent: String(meta.detailContent || '')
-        }
-      })
-      .filter((item) => item.text)
-    success(res, { banners, notice, publishBanners })
+    // 发布页 / 接单大厅轮播横幅：各自独立配置，互不影响
+    const publishBanners = pickPublishBanners(rows, 'publish_banner_post')
+    const errandPublishBanners = pickPublishBanners(rows, 'publish_banner_errand')
+    // 接单大厅横幅没有历史池可回退：未配置时由小程序端回退内置警示条
+    const hallBanners = mapPublishBanners(rows, 'hall_banner')
+    success(res, { banners, notice, publishBanners, errandPublishBanners, hallBanners })
   } catch (e) {
     fail(res, safeMessage(e), 500)
   }
 }
 
-// 小程序线上版本号（公开）。发布新版时同步更新服务器 APP_VERSION，
-// 前端用它和 wx.getAccountInfoSync().miniProgram.version 比较。
-exports.appVersion = (req, res) => {
+// 后台「版本更新说明」单行 → 结构化条目。
+// title = 版本号；body = JSON { releasedAt, notes: string[] | string }（运营手填可能是整段文本）。
+// updatedAt 单独返回，由调用方决定它在哪一层兜底：弹窗要保住 .env 的 APP_RELEASE_DATE，
+// 公告列表没有 env 兜底，才用更新时间。
+// updated_at 可能是 mysql2 返回的 Date 对象：`String(date).slice(0,10)` 会得到
+// "Tue Nov 24" 这种英文星期，直接展示在弹窗版本号下面（2026-11-24 用户截图反馈）。
+// 统一格式化成 YYYY-MM-DD。
+function formatDateOnly(value) {
+  if (!value) return ''
+  const d = value instanceof Date ? value : new Date(String(value).replace(' ', 'T'))
+  if (isNaN(d.getTime())) return String(value).slice(0, 10)
+  const pad = (n) => (n < 10 ? '0' : '') + n
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+}
+
+// 更新公告的配图：后台「公告图片」上传后存 body.images（绝对 https 地址）。
+// 只认 https（相对路径在 web-view/预览里会失效），最多 3 张。
+function parseNoteImages(meta) {
+  const list = Array.isArray(meta && meta.images) ? meta.images : []
+  return list
+    .map((u) => String(u || '').trim())
+    .filter((u) => /^https:\/\//i.test(u))
+    .slice(0, 3)
+}
+
+function versionNoteFromRow(row) {
+  const meta = parseBodyMeta(row.body)
+  let notes = []
+  if (Array.isArray(meta.notes)) notes = meta.notes.map((line) => String(line).trim()).filter(Boolean)
+  else if (typeof meta.notes === 'string') notes = meta.notes.split('\n').map((line) => line.trim()).filter(Boolean)
+  return {
+    id: Number(row.id) || 0,
+    version: String(row.title || '').trim(),
+    releasedAt: String(meta.releasedAt || '').trim(),
+    updatedAt: formatDateOnly(row.updated_at),
+    sortOrder: Number(row.sort_order) || 0,
+    images: parseNoteImages(meta),
+    notes,
+  }
+}
+
+// 小程序线上版本号与更新说明（公开）。
+// 版本号仍取部署写入 .env 的 APP_VERSION（deploy.py 负责同步）；
+// 更新说明由管理后台「版本更新说明」维护：system_content type='app_version_notes'，
+// title=对应版本号，body=JSON { releasedAt, notes: ['1.xxx', '2.xxx'] }。
+// 没配置时退回环境变量 APP_RELEASE_DATE / APP_RELEASE_NOTES（按行拆分），
+// 再没有就返回空列表 —— 端上据此决定弹窗里列不列条目，不会渲染出空白序号。
+exports.appVersion = async (req, res) => {
   const version = String(process.env.APP_VERSION || '').trim()
-  success(res, { version })
+  let releasedAt = String(process.env.APP_RELEASE_DATE || '').trim()
+  let notes = String(process.env.APP_RELEASE_NOTES || '')
+    .split('\n').map((line) => line.trim()).filter(Boolean)
+  let images = []
+  try {
+    const [rows] = await pool.query(
+      "SELECT id, title, body, sort_order, updated_at FROM system_content WHERE type = 'app_version_notes' AND status = 1 ORDER BY sort_order, id DESC LIMIT 1"
+    )
+    if (rows.length) {
+      const meta = versionNoteFromRow(rows[0])
+      if (meta.releasedAt) releasedAt = meta.releasedAt
+      if (meta.notes.length) notes = meta.notes
+      if (!releasedAt && meta.updatedAt) releasedAt = meta.updatedAt
+      if (meta.images.length) images = meta.images
+    }
+  } catch (e) {
+    // 更新说明缺失不该拖垮版本号下发：端上仍要能提示有新版本
+  }
+  success(res, { version, releasedAt, notes, images })
+}
+
+// 更新公告页（公开）：启用中的版本条目全量，最新在前 —— 弹窗只取一条，公告页要的是「历史全保留」。
+// 带上 id / sortOrder：管理员在公告页右上角「···」里要按这两项做排序与删除。
+exports.appVersionList = async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      "SELECT id, title, body, sort_order, updated_at FROM system_content WHERE type = 'app_version_notes' AND status = 1 ORDER BY sort_order, id DESC LIMIT 50"
+    )
+    const list = rows.map((row) => {
+      const meta = versionNoteFromRow(row)
+      return {
+        id: meta.id,
+        version: meta.version,
+        releasedAt: meta.releasedAt || meta.updatedAt,
+        sortOrder: meta.sortOrder,
+        images: meta.images,
+        notes: meta.notes,
+      }
+    }).filter((item) => item.version || item.notes.length || item.images.length)
+    success(res, { list })
+  } catch (e) {
+    fail(res, safeMessage(e), 500)
+  }
 }
 
 // ===== 页面横幅（两个独立横幅，机制一致、内容互不影响） =====

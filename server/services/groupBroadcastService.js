@@ -32,8 +32,10 @@ const FIRST_LOOKBACK_MINUTES = Number(process.env.BROADCAST_FIRST_LOOKBACK_MINUT
 // 定时扫描间隔（分钟），BROADCAST_INTERVAL_MINUTES 未配置或为 0 = 不开定时
 const INTERVAL_MINUTES = Number(process.env.BROADCAST_INTERVAL_MINUTES || 30)
 
-// 帖子详情页路径（与 subscribeService 分享路径保持一致）
-const POST_PAGE = 'pages/post-detail/index'
+// 帖子详情页路径：默认用 pkg-post 分包路径；线上小程序尚未发布该分包时，
+// 用 BROADCAST_POST_PAGE=pages/post-detail/index 临时降级（genwxashortlink 对
+// 当前线上版本不存在的路径会返回 40066，一整轮播报直接生成不出来）。
+const POST_PAGE = String(process.env.BROADCAST_POST_PAGE || 'pkg-post/pages/post-detail/index').trim()
 // 播报末尾「最新投稿论坛入口」指向的页面
 const ENTRY_PAGE = process.env.BROADCAST_ENTRY_PAGE || 'pages/index/index'
 

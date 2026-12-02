@@ -1,4 +1,6 @@
 .chat-container {
+  /* 高度恒为整屏；键盘弹出时靠内联 padding-bottom 让出键盘高度（见 wxml），
+     不能用 100vh 直接缩，否则键盘动画期间会先露白再回弹 */
   height: 100vh;
   display: flex;
   flex-direction: column;
@@ -110,6 +112,9 @@ contact-admin.inline-contact {
 /* 消息列表 */
 .message-list {
   flex: 1;
+  /* 键盘占位后父容器变矮，flex 子项默认 min-height:auto 会拒绝收缩，
+     导致输入栏被顶到键盘下面 —— 必须显式归零 */
+  min-height: 0;
   padding: 24rpx 0 12rpx;
   overflow-y: auto;
 }
@@ -197,6 +202,11 @@ contact-admin.inline-contact {
   font-size: 56rpx;
   line-height: 1.2;
 }
+/* 语音消息：胶囊里一个播放键 + 秒数，宽度随内容 */
+.message-bubble.voice-bubble { min-width: 170rpx; }
+.voice-msg { display: flex; align-items: center; gap: 14rpx; }
+.voice-play { font-size: 24rpx; line-height: 1; }
+.voice-duration { font-size: 24rpx; font-weight: 700; }
 
 .time {
   font-size: 22rpx;
@@ -216,6 +226,10 @@ contact-admin.inline-contact {
   background: #f7f7f7;
   border-top: 1rpx solid #e5e5e5;
   padding-bottom: env(safe-area-inset-bottom);
+}
+/* 键盘已盖住底部安全区，再留 env() 会在输入栏与键盘之间多出一条空白 */
+.input-area.is-keyboard {
+  padding-bottom: 0;
 }
 .anonymous-chat-tip,
 .send-limit-tip {
@@ -370,6 +384,9 @@ contact-admin.inline-contact {
   font-size: 28rpx;
   font-weight: 500;
 }
+
+/* 录音中：底色转绿 + 加粗，和「按住 说话」区分 */
+.voice-input.is-recording { background: #d9f0dc; color: #2f7d3a; font-weight: 700; }
 
 .voice-hover { background: #ececec;  transform: scale(0.96); box-shadow: inset 0 2rpx 6rpx rgba(16, 32, 64, 0.16), inset 0 -1rpx 2rpx rgba(255, 255, 255, 0.08); }
 

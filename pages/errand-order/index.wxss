@@ -230,7 +230,7 @@
   margin-left: 16rpx;
 }
 
-/* 昵称行：昵称 + 校区标签 + 性别限制标签 */
+/* 昵称行：昵称 + 校区标签 */
 .card-name-row {
   display: flex;
   align-items: center;
@@ -268,11 +268,6 @@
   background: #ffffff;
   color: #4388ff;
 }
-
-/* 性别限制标签：浅色填充，按限制值区分颜色 */
-.tag-gender-male { background: #e8f1ff; color: #3478f6; }
-.tag-gender-female { background: #ffeef4; color: #f0479c; }
-.tag-gender-any { background: #f1f3f6; color: #8a94a6; }
 
 .card-time {
   font-size: 22rpx;

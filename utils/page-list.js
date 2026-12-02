@@ -37,20 +37,19 @@ const PAGE_GROUPS = [
       ['学车指南', '/pkg-feature/pages/driving-school/guide'],
       ['校园圈学车', '/pkg-feature/pages/driving-school/landing'],
       ['校园市场', '/pkg-feature/pages/market/index'],
-      ['广轻义修', '/pkg-feature/pages/repair/index'],
-      ['骑手认证', '/pkg-feature/pages/rider-verify/index']
+      ['广轻义修', '/pkg-feature/pages/repair/index']
     ]
   },
   {
     label: '社区',
     pages: [
-      ['每日热榜', '/pages/hot-rank/index'],
-      ['发布帖子', '/pages/post-publish/index'],
+      ['每日热榜', '/pkg-post/pages/hot-rank/index'],
+      ['发布帖子', '/pkg-post/pages/post-publish/index'],
       ['搜索', '/pages/search/index'],
       ['我的帖子', '/pages/my-posts/index'],
       ['我的互动', '/pages/my-interactions/index'],
       ['我的消息', '/pages/my-messages/index'],
-      ['消息详情', '/pages/message-detail/index'],
+      ['消息详情', '/pkg-user/pages/message-detail/index'],
       ['私信', '/pages/chat/index'],
       ['信息推送群', '/pages/push-groups/index']
     ]
@@ -70,7 +69,9 @@ const PAGE_GROUPS = [
       ['一周CP 历史匹配', '/pkg-feature/pages/couple/history'],
       ['校园评价', '/pkg-feature/pages/review/index'],
       ['评价列表', '/pkg-feature/pages/review/list'],
-      ['发布评价', '/pkg-feature/pages/review/publish']
+      ['发布评价', '/pkg-feature/pages/review/publish'],
+      ['校园交易', '/pkg-feature/pages/trade/index'],
+      ['发布交易', '/pkg-feature/pages/trade/publish/index']
     ]
   },
   {
@@ -93,6 +94,7 @@ const PAGE_GROUPS = [
       ['设置', '/pkg-user/pages/settings/index'],
       ['编辑资料', '/pkg-user/pages/profile-edit/index'],
       ['黑名单', '/pkg-user/pages/blacklist/index'],
+      ['经验等级', '/pkg-user/pages/exp-level/index'],
       ['钱包', '/pkg-feature/pages/wallet/index'],
       ['登录', '/pages/login/index']
     ]
@@ -119,12 +121,12 @@ const EXCLUDED = {
   '/pages/errand-complete/index': '完成订单，必须带订单 id',
   '/pages/errand-cancel/index': '取消订单，必须带订单 id',
   '/pages/campus-service/index': '校园服务详情，必须带服务 id',
-  '/pages/post-detail/index': '帖子详情，必须带帖子 id',
+  '/pkg-post/pages/post-detail/index': '帖子详情，必须带帖子 id',
   '/pages/profile/index': '用户主页，必须带用户 id',
-  '/pages/share/index': '分享落地页，必须带 postId',
   '/pages/webview/index': '网页容器，必须带 url',
   '/pkg-admin/admin/index': '管理后台，不给运营配跳转',
   '/pkg-admin/admin/edit/index': '管理编辑页，不给运营配跳转',
+  '/pkg-admin/admin/title-edit/index': '自定义头衔编辑页，不给运营配跳转',
   '/pkg-feature/pages/driving-school/detail': '驾校详情，必须带 id',
   '/pkg-feature/pages/club/club-detail': '社团详情，必须带 id',
   '/pkg-feature/pages/group-chat/detail': '群聊详情，必须带 id',
@@ -133,7 +135,13 @@ const EXCLUDED = {
   '/pkg-feature/pages/couple/chat': '一周CP聊天，必须带 matchId',
   '/pkg-feature/pages/review/target': '评价详情，必须带 id',
   '/pkg-feature/pages/poster/index': '海报生成，必须带 postId',
-  '/pkg-feature/pages/banner-detail/index': '内容编辑页，不给运营配跳转'
+  '/pkg-feature/pages/banner-detail/index': '内容编辑页，不给运营配跳转',
+  // 主包里的旧路径转发壳（帖子详情/发帖/热榜已迁到 pkg-post）：只接历史分享卡片与旧短链，
+  // 本身没有可展示内容，不能作为后台跳转目标
+  '/pages/post-detail/index': '旧路径转发壳，实际页面在 pkg-post 分包',
+  '/pages/post-publish/index': '旧路径转发壳，实际页面在 pkg-post 分包',
+  '/pages/hot-rank/index': '旧路径转发壳，实际页面在 pkg-post 分包',
+  '/pkg-user/pages/student-verify/index': '学生认证页，只对当前登录用户生效，不做运营跳转目标'
 }
 
 // 平铺：[{ group, name, path }]
@@ -169,7 +177,7 @@ function nameOf(path) {
 // 判据（宽进严出，避免误伤）：
 //   - 不在站内（外链等）→ 不归这里管
 //   - 在清单里 → 通过
-//   - 不在清单但带 query → 视为详情页（如 /pages/post-detail/index?id=3），通过
+//   - 不在清单但带 query → 视为详情页（如 /pkg-post/pages/post-detail/index?id=3），通过
 //   - 其余 → 大概率是拼错了，拦下来
 function pageExistenceReason(path) {
   const v = String(path === undefined || path === null ? '' : path).trim()
@@ -185,7 +193,7 @@ function pageExistenceReason(path) {
 function postDetailPath(id) {
   const n = Number(id)
   if (!Number.isInteger(n) || n <= 0) return ''
-  return '/pages/post-detail/index?id=' + n
+  return '/pkg-post/pages/post-detail/index?id=' + n
 }
 
 // 按关键词过滤页面（后台搜索框用）。空关键词返回全部。

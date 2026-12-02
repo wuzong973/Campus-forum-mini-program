@@ -1,0 +1,103 @@
+/* 兑换头衔弹窗（2026-11-25 按参考图二复刻）：居中白卡 + 灰底输入框 + 浅灰提示条 + 双按钮 */
+.redeem-mask {
+  position: fixed;
+  z-index: 2100;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 56rpx;
+  box-sizing: border-box;
+  background: rgba(15, 23, 42, 0.45);
+  animation: redeemMaskFade 0.18s ease both;
+}
+
+@keyframes redeemMaskFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.redeem-dialog {
+  width: 100%;
+  padding-top: 44rpx;
+  overflow: hidden;
+  border-radius: 22rpx;
+  background: #ffffff;
+  animation: redeemDialogIn 0.2s ease both;
+}
+
+@keyframes redeemDialogIn {
+  from { transform: scale(0.94); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.redeem-title {
+  display: block;
+  color: #1f2937;
+  font-size: 34rpx;
+  font-weight: 700;
+  text-align: center;
+}
+
+.redeem-input {
+  height: 92rpx;
+  margin: 34rpx 32rpx 0;
+  padding: 0 24rpx;
+  border-radius: 10rpx;
+  background: #f5f6f8;
+  color: #1f2937;
+  font-size: 28rpx;
+}
+
+.redeem-input-ph { color: #b3bac4; }
+
+.redeem-hint {
+  display: flex;
+  align-items: flex-start;
+  margin: 20rpx 32rpx 34rpx;
+  padding: 20rpx;
+  border-radius: 10rpx;
+  background: #f7f8fa;
+}
+
+/* 提示插画：戴尖帽的小礼物盒（图二左侧那枚小图标，纯 SVG 不引外部资源） */
+.redeem-hint-icon {
+  flex: 0 0 auto;
+  width: 64rpx;
+  height: 64rpx;
+  margin-right: 14rpx;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 64rpx 64rpx;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9.4 5.2l2.6-2.6 2.6 2.6z' fill='%23ffd166'/%3E%3Cpath d='M12 2.6l-2.6 2.6h5.2z' fill='%23ffb703'/%3E%3Crect x='4.4' y='9.2' width='15.2' height='11.4' rx='1.8' fill='%23eef2f8' stroke='%2393a3b8' stroke-width='1.2'/%3E%3Crect x='4.4' y='12.4' width='15.2' height='2.4' fill='%23ffd166'/%3E%3Crect x='10.6' y='9.2' width='2.8' height='11.4' fill='%23ffb703'/%3E%3Ccircle cx='12' cy='8' r='1.2' fill='%23f77f6d'/%3E%3C/svg%3E");
+}
+
+.redeem-hint-text {
+  flex: 1;
+  min-width: 0;
+  color: #8a94a6;
+  font-size: 22rpx;
+  line-height: 1.55;
+}
+
+.redeem-actions {
+  display: flex;
+  align-items: stretch;
+  border-top: 1rpx solid #eef0f4;
+}
+
+.redeem-btn {
+  flex: 1;
+  height: 100rpx;
+  color: #4b5563;
+  font-size: 31rpx;
+  line-height: 100rpx;
+  text-align: center;
+}
+
+.redeem-btn.cancel { border-right: 1rpx solid #eef0f4; }
+.redeem-btn.confirm { color: #1f2937; font-weight: 700; }
+.redeem-btn.disabled { color: #b3bac4; }

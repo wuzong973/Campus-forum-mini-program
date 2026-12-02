@@ -69,7 +69,11 @@ const wxStub = new Proxy(
 );
 
 // ===== 桩：api / request =====
-const apiStub = { getErrandList: () => Promise.resolve({ list: [] }) };
+const apiStub = {
+  getErrandList: () => Promise.resolve({ list: [] }),
+  // 接单大厅横幅：本用例只关注订单角标，横幅按「未配置」返回，页面走内置警示条分支
+  getHomeConfig: () => Promise.resolve({ hallBanners: [] })
+};
 const requestStub = {
   get: () => Promise.resolve({ list: [] }),
   post: () => Promise.resolve({}),

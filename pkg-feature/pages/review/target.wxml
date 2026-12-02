@@ -20,72 +20,34 @@
       <view wx:if="{{target.rateable !== false}}" class="rate-card">
         <view class="rate-head">
           <text class="rate-title">我的评分</text>
-          <text class="rate-tip">{{dimsSupported ? '四项都选好后提交，综合分按权重计算' : '再次点击可以重新评分'}}</text>
+          <text class="rate-tip">再次点击可以重新评分</text>
         </view>
 
-        <!-- 多维度（食堂 / 商圈）：每维一行，权重标在右侧 -->
-        <block wx:if="{{dimsSupported}}">
-          <view class="dim-row" wx:for="{{dimRows}}" wx:for-item="dim" wx:for-index="di" wx:key="key">
-            <text class="dim-label">{{dim.label}}</text>
-            <view class="dim-stars">
-              <view
-                wx:for="{{stars}}"
-                wx:for-item="s"
-                wx:for-index="si"
-                wx:key="*this"
-                class="star {{dim.my >= s ? 'star--on' : ''}}"
-                data-dim="{{dim.key}}"
-                data-score="{{s}}"
-                bindtap="onDimStarTap"
-              >★</view>
-            </view>
-            <text class="dim-weight">{{dim.weight}}%</text>
-          </view>
-          <view class="dim-submit {{dimsReady && !dimSubmitting ? 'dim-submit--on' : ''}}" bindtap="onSubmitDims">
-            {{dimSubmitting ? '提交中…' : '提交评分'}}
-          </view>
-          <!-- 各维度均分（暂无带维度明细的评分时整块隐藏） -->
-          <view class="dim-avg" wx:if="{{dimAverages}}">
-            <text class="dim-avg-title">各维度均分</text>
-            <view class="dim-avg-grid">
-              <view class="dim-avg-item" wx:for="{{dimRows}}" wx:for-item="dim" wx:for-index="di" wx:key="key">
-                <text class="dim-avg-label">{{dim.label}}</text>
-                <text class="dim-avg-value">{{dim.avg === null ? '—' : dim.avg}}</text>
-              </view>
-            </view>
-          </view>
-        </block>
-
-        <!-- 单一星级（课程评分）：保持原交互不变 -->
-        <block wx:else>
-          <view class="star-row">
-            <view
-              wx:for="{{stars}}"
-              wx:key="*this"
-              class="star {{myRating >= item ? 'star--on' : ''}}"
-              data-score="{{item}}"
-              bindtap="onStarTap"
-            >★</view>
-          </view>
-          <view class="star-labels">
-            <text>{{starLabels[0]}}</text>
-            <text>{{starLabels[2]}}</text>
-            <text>{{starLabels[4]}}</text>
-          </view>
-        </block>
+        <!-- 单一星级：一行 5 颗星，点星即评（2026-11-23 由四维评分改回） -->
+        <view class="star-row">
+          <view
+            wx:for="{{stars}}"
+            wx:key="*this"
+            class="star {{myRating >= item ? 'star--on' : ''}}"
+            data-score="{{item}}"
+            bindtap="onStarTap"
+          >★</view>
+        </view>
+        <view class="star-labels">
+          <text>{{starLabels[0]}}</text>
+          <text>{{starLabels[2]}}</text>
+          <text>{{starLabels[4]}}</text>
+        </view>
       </view>
 
-    <!-- 评价列表 -->
+    <!-- 评价列表：顶部栏与帖子详情页完全同款（胶囊标签 + 灰底分段排序） -->
     <view class="comments-header">
-      <view class="comment-tag">
-        <text class="comment-tag-text">评论区</text>
-        <text class="comment-tag-count" wx:if="{{commentCount > 0}}">{{commentCount}}</text>
-      </view>
+      <view class="comments-tag"><text class="comments-tag-text">评论区</text><text class="comments-tag-count" wx:if="{{commentCount > 0}}">{{commentCount}}</text></view>
       <view class="comment-sort">
         <view
           wx:for="{{commentSorts}}"
           wx:key="key"
-          class="comment-sort-chip {{commentSort === item.key ? 'comment-sort-chip--active' : ''}}"
+          class="sort-option {{commentSort === item.key ? 'active' : ''}}"
           data-sort="{{item.key}}"
           bindtap="onCommentSortTap"
         >{{item.label}}</view>
@@ -96,7 +58,8 @@
       <view
         wx:for="{{comments}}"
         wx:key="id"
-        class="comment-item anim-stagger {{index < 6 ? '' : ''}}"
+        id="comment-{{item.id}}"
+        class="comment-item anim-stagger {{commentHighlightId === 'comment-' + item.id ? 'anchored' : ''}}"
         style="--i: {{index < 6 ? index : 0}};"
       >
         <image
@@ -118,9 +81,10 @@
           <view class="comment-head">
             <view class="comment-meta">
               <text class="comment-nick">{{item.nickName || '校园用户'}}</text>
-              <!-- 匿名（分身）不再显示「分身」徽标：分身身份已由昵称 + 头像体现，徽标属冗余。
-                   注意：原条件分支的第二个分支依赖前一个条件，去掉前一个后必须提升为独立条件。 -->
+              <!-- 身份标识在前、头衔在后（2026-11-23 统一口径）：认证标签（如「官方」）先出，头衔芯片排其后。
+                   注意：认证标签用独立 wx:if —— 它原本与「分身」徽标构成条件链，去掉前者后必须独立判断 -->
               <text wx:if="{{item.certLabel}}" class="comment-cert">{{item.certLabel}}</text>
+              <title-chip extra-class="level-chip" level="{{item.authorLevel}}" wx:if="{{item.authorLevel && !item.isAnonymous && item.authorLevel.worn}}" />
               <text class="comment-time">{{item.timeText}}</text>
             </view>
             <view class="comment-more" catchtap="onCommentMore" data-id="{{item.id}}" data-userid="{{item.userId}}" data-nick="{{item.nickName}}">
@@ -132,8 +96,8 @@
               <text class="comment-text" user-select>{{item.content}}</text>
             </view>
             <view class="comment-like {{item.liked ? 'active-like' : ''}} spring-btn" hover-class="like-hover press-spring" hover-stay-time="80" catchtap="onCommentLikeTap" data-id="{{item.id}}">
-              <view class="pa-icon pa-heart {{item.liked ? 'on' : ''}}"></view>
-              <text class="like-count" wx:if="{{item.likeCount > 0}}">{{item.likeCount}}</text>
+              <view class="pa-icon pa-thumb {{item.liked ? 'on' : ''}}"></view>
+              <text class="like-count">{{item.likeCount || 0}}</text>
             </view>
           </view>
           <view class="comment-image-list" wx:if="{{item.images.length}}">
@@ -160,7 +124,8 @@
           <!-- 回复列表（两级：回复的回复挂到顶层评价下，超出 2 条折叠） -->
           <view class="reply-list" wx:if="{{item.replies.length}}">
             <view
-              class="reply-item"
+              class="reply-item {{commentHighlightId === 'reply-' + reply.id ? 'anchored' : ''}}"
+              id="reply-{{reply.id}}"
               wx:for="{{item.expandedReplies ? item.replies : item.visibleReplies}}"
               wx:for-item="reply"
               wx:for-index="replyIndex"
@@ -188,8 +153,9 @@
                 <view class="comment-head">
                   <view class="comment-meta">
                     <text class="comment-nick">{{reply.nickName || '校园用户'}}</text>
-                    <!-- 同上：回复也不再显示「分身」徽标 -->
+                    <!-- 同顶层：身份标识（认证标签）在前、头衔在后 -->
                     <text wx:if="{{reply.certLabel}}" class="comment-cert">{{reply.certLabel}}</text>
+                    <title-chip extra-class="level-chip" level="{{reply.authorLevel}}" wx:if="{{reply.authorLevel && !reply.isAnonymous && reply.authorLevel.worn}}" />
                     <text class="comment-time">{{reply.timeText}}</text>
                   </view>
                   <view class="comment-more" catchtap="onCommentMore" data-id="{{reply.id}}" data-userid="{{reply.userId}}" data-nick="{{reply.nickName}}">
@@ -202,8 +168,8 @@
                     <text class="comment-text" user-select>{{reply.content}}</text>
                   </view>
                   <view class="comment-like {{reply.liked ? 'active-like' : ''}} spring-btn" hover-class="like-hover press-spring" hover-stay-time="80" catchtap="onCommentLikeTap" data-id="{{reply.id}}">
-                    <view class="pa-icon pa-heart {{reply.liked ? 'on' : ''}}"></view>
-                    <text class="like-count" wx:if="{{reply.likeCount > 0}}">{{reply.likeCount}}</text>
+                    <view class="pa-icon pa-thumb {{reply.liked ? 'on' : ''}}"></view>
+                    <text class="like-count">{{reply.likeCount || 0}}</text>
                   </view>
                 </view>
                 <view class="comment-image-list" wx:if="{{reply.images.length}}">
@@ -238,18 +204,21 @@
         </view>
       </view>
 
-      <view wx:if="{{!comments.length && !commentLoading}}" class="empty-tip">还没有评价，来写第一条吧</view>
-      <view wx:if="{{commentLoading}}" class="loading-tip">加载中...</view>
+      <view class="empty-comments" wx:if="{{!comments.length && !commentLoading}}">
+        <image class="empty-comments-art" src="/assets/illustrations/comments-empty.png" mode="aspectFit" lazy-load></image>
+        <text class="empty-comments-text">还没有评论，来说两句吧</text>
+      </view>
+      <view class="empty-comments" wx:if="{{commentLoading}}">
+        <text class="empty-comments-text">加载中…</text>
+      </view>
+      <view class="load-more" wx:if="{{commentCount > 0 && comments.length}}">
+        <text wx:if="{{commentLoading}}">加载中…</text>
+        <text wx:elif="{{commentHasMore}}">上滑加载更多</text>
+        <text wx:else>没有更多评论了</text>
+      </view>
     </view>
   </view>
 
-  <!-- 待发送图片预览（随底栏一起固定） -->
-  <view class="pending-images" wx:if="{{commentImages.length}}">
-    <view class="pending-image-item" wx:for="{{commentImages}}" wx:key="*this">
-      <image class="pending-image" src="{{item}}" mode="aspectFill"></image>
-      <view class="pending-image-remove" data-index="{{index}}" bindtap="onRemoveCommentImage">×</view>
-    </view>
-  </view>
 
   <!-- 加载失败 / 不存在 -->
   <view wx:if="{{loadFailed}}" class="fail-tip">
@@ -257,32 +226,39 @@
   </view>
 </view>
 
-<!-- 底部输入栏（fixed 放在带动画容器外） -->
-<view class="bottom-bar">
-  <view class="bar-action bar-anon {{commentAnonymous ? 'bar-anon--on' : ''}}" bindtap="onToggleAnonymous"><view class="anon-dot"></view>分身</view>
-  <view class="input-wrap">
-    <view class="reply-hint" wx:if="{{replyTo}}">
-      <text class="reply-hint-text">回复 {{replyToNick}}</text>
-      <text class="reply-hint-cancel" catchtap="onCancelReply">✕</text>
+<!-- 底部评论入口：与帖子详情页完全同款（常态灰胶囊 → 点开评论面板） -->
+<view class="bottom-bar" wx:if="{{!composerOpen}}">
+  <view class="comment-bar">
+    <view class="bar-field" catchtap="openComposer">
+      <view class="bar-pencil"></view>
+      <view class="bar-placeholder {{inputText || commentImages.length ? 'has-draft' : ''}}">{{inputText || (replyTo ? '回复 ' + replyToNick : '说点什么...')}}</view>
+      <view class="bar-draft-tag" wx:if="{{commentImages.length}}">{{commentImages.length}} 个附件</view>
     </view>
-    <input
-      class="bottom-input"
-      placeholder="{{replyTo ? '回复 ' + replyToNick + '...' : '说点什么...'}}"
-      placeholder-class="bottom-placeholder"
-      value="{{inputText}}"
-      focus="{{inputFocus}}"
-      cursor-spacing="18"
-      confirm-type="send"
-      bindinput="onInput"
-      bindconfirm="onSend"
-    />
-    <view class="send-btn {{(inputText || commentImages.length) ? 'send-btn--on' : ''}}" bindtap="onSend">发送</view>
   </view>
-  <view class="bar-action" bindtap="onPickCommentImage"><text>＋</text></view>
-  <view class="bar-action" catchtap="toggleEmojiPanel"><text>☺</text></view>
-  <!-- 表情面板（与帖子详情页同款表情组） -->
-  <view class="emoji-panel" wx:if="{{showEmojiPanel}}">
-    <view class="emoji-item" wx:for="{{emojis}}" wx:key="*this" data-emoji="{{item}}" catchtap="onEmojiTap">{{item}}</view>
+</view>
+
+<view class="composer-mask" wx:if="{{composerOpen}}" catchtap="closeComposer"></view>
+<view class="composer" wx:if="{{composerOpen}}" catchtap="noop" style="bottom: {{composerKeyboardHeight}}px;">
+  <!-- 顶部把手：面板永久可点的收起出口 -->
+  <view class="composer-grip" catchtap="closeComposer"><view class="composer-grip-bar"></view></view>
+  <!-- 已选图片置顶（参考版式：选图回来后缩略图在面板最上方、表情行之上） -->
+  <view class="comment-preview-images" wx:if="{{commentImages.length}}">
+    <view class="comment-preview-item" wx:for="{{commentImages}}" wx:key="*this">
+      <image class="comment-preview-img" src="{{item}}" mode="aspectFill" data-url="{{item}}" data-urls="{{commentImages}}" catchtap="onPreviewCommentImage"></image>
+      <view class="comment-preview-remove" data-index="{{index}}" catchtap="onRemoveCommentImage">×</view>
+    </view>
+  </view>
+  <scroll-view class="composer-emojis" scroll-x enhanced show-scrollbar="{{false}}" wx:if="{{composerEmojiOpen}}">
+    <view class="composer-emoji" wx:for="{{emojis}}" wx:key="*this" data-emoji="{{item}}" catchtap="onEmojiTap">{{item}}</view>
+  </scroll-view>
+  <textarea class="composer-input" value="{{inputText}}" placeholder="{{replyTo ? '回复 ' + replyToNick : '说点什么...'}}" placeholder-class="composer-hint" maxlength="500" focus="{{inputFocus}}" hold-keyboard="{{true}}" adjust-position="{{false}}" cursor-spacing="16" bindinput="onInput" bindfocus="onComposerFocus" bindblur="onComposerBlur" bindkeyboardheightchange="onComposerKeyboard"></textarea>
+  <view class="composer-tools">
+    <view class="composer-chip composer-chip--album" catchtap="onPickCommentImage"><view class="composer-chip-badge" wx:if="{{commentImages.length}}">{{commentImages.length}}</view></view>
+    <view class="composer-chip composer-chip--camera" catchtap="onPickCommentImage"></view>
+    <view class="composer-chip composer-chip--emoji {{composerEmojiOpen ? 'on' : ''}}" catchtap="toggleEmojiPanel">☺</view>
+    <view class="composer-anon {{commentAnonymous ? 'on' : ''}}" catchtap="onToggleAnonymous"><view class="composer-anon-dot"></view><text>分身</text></view>
+    <text class="composer-count">{{inputText.length}}/500</text>
+    <view class="composer-send {{(inputText || commentImages.length) && !sending ? 'on' : ''}}" bindtap="onSend">发送</view>
   </view>
 </view>
 
@@ -293,3 +269,5 @@
 <!-- 点击头像弹出的功能菜单：与帖子详情页共用同一组件（components/avatar-sheet）。
      打开方式：this.selectComponent('#avatarSheet').open({...})（见 target.js 的 onCommentAvatarTap） -->
 <avatar-sheet id="avatarSheet" />
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

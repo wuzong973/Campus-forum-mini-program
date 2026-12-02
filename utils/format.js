@@ -68,4 +68,25 @@ function postTitle(row, max) {
   return truncate(body, limit)
 }
 
-module.exports = { formatTime, formatDateTime, formatRelativeTime, formatPrice, truncate, stripMediaPlaceholder, postTitle }
+// 交易帖「第一行默认为标题」展示拆分（2026-11-28 用户确认的规则）：
+// 标题行 = 描述的第一行（整行展示，不按存储的 30 字截断），描述 = 首行之后的剩余内容；
+// 首行就是全部描述时剩余为空，正文区块不渲染（避免标题正文重复两遍）。
+// 交易发布没有标题输入框，title 字段是首行截 30 字的合成值，这里一律按 content 拆分，
+// 与 trade-card（双列商品卡）取 content 首行的规则一致。
+// 非交易帖 title 是独立字段，不拆分：content 返回 null，调用方沿用原有正文渲染。
+function splitTradeTitle(row) {
+  const r = row || {}
+  const isTrade = !!r.tradeType || (r.price !== null && r.price !== undefined)
+  if (!isTrade) return { title: String(r.title || ''), content: null }
+  const content = String(r.content || '')
+  const lines = content.split(/\r?\n/)
+  let start = 0
+  while (start < lines.length && !lines[start].trim()) start++
+  if (start >= lines.length) return { title: String(r.title || ''), content: '' }
+  return {
+    title: lines[start].trim(),
+    content: lines.slice(start + 1).join('\n').replace(/^\s+/, '').trim(),
+  }
+}
+
+module.exports = { formatTime, formatDateTime, formatRelativeTime, formatPrice, truncate, stripMediaPlaceholder, postTitle, splitTradeTitle }

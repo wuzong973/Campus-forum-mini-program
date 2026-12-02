@@ -194,7 +194,7 @@
     <scroll-view class="category-scroll" scroll-x enable-flex>
       <view class="category-list liquid-tab-track">
         <view
-          class="category-item pressable {{activeCategory === index ? 'active' : ''}}"
+          class="category-item pressable {{item === '校园交易' ? 'is-trade' : ''}} {{activeCategory === index ? 'active' : ''}}"
           wx:for="{{categories}}"
           wx:key="*this"
           data-index="{{index}}"
@@ -204,16 +204,15 @@
       </view>
     </scroll-view>
 
-    <!-- 分类说明：仅「二手闲置」分类显示 —— 该分类的帖子不进「最新」列表，避免用户以为帖子丢了 -->
-    <view class="category-note" wx:if="{{categories[activeCategory] === '二手闲置'}}">二手闲置帖子不显示在「最新」页面</view>
-
     <!-- 最热榜单（用户关闭每日热榜偏好时显示关闭提示） -->
     <view id="hot-rank-detail" class="hot-rank" wx:if="{{isHotCategory && !dailyHotVisible}}">
       <view class="hot-rank-empty">每日热榜已在设置中关闭</view>
     </view>
     <view id="hot-rank-detail" class="hot-rank" wx:elif="{{isHotCategory}}">
       <view class="hot-rank-heading">
-        <image class="hot-rank-banner" src="/assets/banners/hot-rank-banner.jpg" mode="widthFix"></image>
+        <image class="hot-rank-banner" src="/assets/banners/hot-rank-poster.jpg" mode="widthFix"></image>
+        <view class="hot-poster-copy"><text class="hot-poster-title">今日热榜</text><text class="hot-poster-sub">校园新鲜事 · 每日更新</text></view>
+        <text class="hot-poster-top">TOP 10</text>
       </view>
       <view class="hot-rank-list" wx:if="{{hotPosts.length}}">
         <view class="hot-rank-card anim-stagger" style="--i: {{index < 6 ? index : 0}};" wx:for="{{hotPosts}}" wx:key="id" data-id="{{item.id}}" bindtap="onHotPostTap">
@@ -222,7 +221,8 @@
             <view class="hot-rank-author">
               <view class="hot-rank-nick-row">
                 <text class="hot-rank-nick">{{item.nickName}}</text>
-                <view class="hot-rank-post-label"><text class="post-label-main">作者</text><text class="post-label-an" wx:if="{{item.isAnonymous}}">AN</text></view>
+                <view class="hot-rank-post-label is-official" wx:if="{{item.certLabel === '官方' && !item.isAnonymous}}"><text class="post-label-main">官方</text></view>
+                <view class="hot-rank-post-label" wx:elif="{{item.certLabel !== '官方' || item.isAnonymous}}"><text class="post-label-main">作者</text><text class="post-label-an" wx:if="{{item.isAnonymous}}">AN</text></view>
               </view>
               <view class="hot-rank-meta">
                 <text class="hot-meta-category">{{item.category || '日常话题'}}</text>
@@ -239,7 +239,7 @@
             <image wx:for="{{item.hotImages}}" wx:for-item="img" wx:key="*this" class="hot-media" src="{{img}}" mode="aspectFill" lazy-load></image>
             <view wx:if="{{item.hasVideo}}" class="hot-media hot-media-video"><text class="hot-video-play">▶</text></view>
           </view>
-          <view class="hot-rank-footer"><view class="hot-rank-campus">{{item.campus || '未设置校区'}}</view><view class="hot-rank-stats"><view><image src="/assets/icons/heart-outline.png" mode="aspectFit"></image><text>{{item.likeCount || '点赞'}}</text></view><view><image src="/assets/icons/comment.png" mode="aspectFit"></image><text>{{item.commentCount || 0}}</text></view></view></view>
+          <view class="hot-rank-footer"><view class="hot-rank-campus">{{item.campus || '未设置校区'}}</view><view class="hot-rank-stats"><view><view class="stat-thumb"></view><text>{{item.likeCount || 0}}</text></view><view><view class="stat-comment"></view><text>{{item.commentCount || 0}}</text></view></view></view>
         </view>
       </view>
       <view class="hot-rank-empty" wx:elif="{{!hotLoading}}">近两天暂无上榜帖子</view>
@@ -261,21 +261,34 @@
       </view>
     </block>
 
-    <!-- 帖子列表 -->
+    <!-- 帖子列表：「校园交易」分类用双列商品卡（与独立交易页同款），其余分类仍是帖子卡 -->
     <block wx:elif="{{!isHotCategory}}">
-      <view wx:for="{{posts}}" wx:key="id" style="--i: {{index < 6 ? index : 0}};" class="post-feed anim-stagger">
-        <post-card
-          post="{{item}}"
-          commentMode="sheet"
-          avatarToDetail="{{true}}"
-          bind:like="onPostLike"
-          bind:favorite="onPostFavorite"
-          bind:comment="onPostComment"
-          bind:close="onPostClose"
-          bind:remove="onPostRemove"
-          bind:reviewnote="onPostReviewNote"
-        />
+      <view wx:if="{{isTradeCategory}}" class="trade-grid">
+        <view wx:for="{{posts}}" wx:key="id" class="trade-cell anim-stagger" style="--i: {{index < 6 ? index : 0}};">
+          <trade-card
+            post="{{item}}"
+            bind:close="onPostClose"
+            bind:remove="onPostRemove"
+          />
+        </view>
       </view>
+      <!-- wx:if 与 wx:for 同节点时优先级易读错，其余分类单独包一层 block -->
+      <block wx:else>
+        <view wx:for="{{posts}}" wx:key="id" style="--i: {{index < 6 ? index : 0}};" class="post-feed anim-stagger">
+          <post-card
+            post="{{item}}"
+            commentMode="sheet"
+            avatarToDetail="{{true}}"
+            bind:like="onPostLike"
+            bind:favorite="onPostFavorite"
+            bind:follow="onPostFollow"
+            bind:comment="onPostComment"
+            bind:close="onPostClose"
+            bind:remove="onPostRemove"
+            bind:reviewnote="onPostReviewNote"
+          />
+        </view>
+      </block>
       <empty-state wx:if="{{posts.length === 0}}" text="暂无帖子" />
       <load-more loading="{{loading}}" hasMore="{{hasMore}}" />
     </block>
@@ -295,11 +308,12 @@
         <image class="comment-avatar" src="{{item.avatarUrl || '/assets/icons/avatar.png'}}" mode="aspectFill" lazy-load data-userid="{{item.userId}}" catchtap="onCommentAvatarTap"></image>
         <view class="comment-content-wrap">
           <view class="comment-head">
-            <view class="comment-meta"><text class="comment-nick">{{item.nickName}}</text><view class="author-comment-label" wx:if="{{item.isAuthor}}">作者</view><text class="comment-time">{{item.timeText}}</text></view>
+            <!-- 头衔芯片与帖子头部同口径：仅佩戴（worn）时显示；作者标签只看 isAuthor，自评同显 -->
+            <view class="comment-meta"><text class="comment-nick">{{item.nickName}}</text><view class="author-comment-label is-official" wx:if="{{item.certLabel === '官方' && !item.isAnonymous}}"><text class="author-comment-main">官方</text></view><view class="author-comment-label" wx:elif="{{item.isAuthor}}"><text class="author-comment-main">作者</text><text class="author-comment-tag" wx:if="{{item.isAnonymous}}">AN</text></view><title-chip extra-class="level-chip" level="{{item.authorLevel}}" wx:if="{{item.authorLevel && !item.isAnonymous && item.authorLevel.worn}}" /><text class="comment-time">{{item.timeText}}</text></view>
           </view>
           <view class="comment-body">
             <view class="comment-text-wrap"><text class="comment-reply-to" wx:if="{{item.replyToNick}}">回复 {{item.replyToNick}}：</text><text class="comment-text" user-select>{{item.content}}</text></view>
-            <view class="comment-like spring-btn" hover-class="like-hover press-spring" hover-stay-time="80" catchtap="onSheetLikeComment" data-id="{{item.id}}"><view class="pa-icon pa-heart {{item.isLiked ? 'on' : ''}}"></view><text class="like-count" wx:if="{{item.likeCount > 0}}">{{item.likeCount}}</text></view>
+            <view class="comment-like spring-btn" hover-class="like-hover press-spring" hover-stay-time="80" catchtap="onSheetLikeComment" data-id="{{item.id}}"><view class="pa-icon pa-thumb {{item.isLiked ? 'on' : ''}}"></view><text class="like-count">{{item.likeCount || 0}}</text></view>
           </view>
           <view class="comment-image-list" wx:if="{{item.images.length || item.videos.length}}">
             <image class="comment-image" wx:for="{{item.images}}" wx:for-item="img" wx:key="*this" src="{{img}}" mode="aspectFill" lazy-load></image>
@@ -310,11 +324,11 @@
               <image class="reply-avatar" src="{{reply.avatarUrl || '/assets/icons/avatar.png'}}" mode="aspectFill" lazy-load data-userid="{{reply.userId}}" catchtap="onCommentAvatarTap"></image>
               <view class="reply-content">
                 <view class="comment-head">
-                  <view class="comment-meta"><text class="comment-nick">{{reply.nickName}}</text><view class="author-comment-label" wx:if="{{reply.isAuthor}}">作者</view><text class="comment-time">{{reply.timeText}}</text></view>
+                  <view class="comment-meta"><text class="comment-nick">{{reply.nickName}}</text><view class="author-comment-label is-official" wx:if="{{reply.certLabel === '官方' && !reply.isAnonymous}}"><text class="author-comment-main">官方</text></view><view class="author-comment-label" wx:elif="{{reply.isAuthor}}"><text class="author-comment-main">作者</text><text class="author-comment-tag" wx:if="{{reply.isAnonymous}}">AN</text></view><title-chip extra-class="level-chip" level="{{reply.authorLevel}}" wx:if="{{reply.authorLevel && !reply.isAnonymous && reply.authorLevel.worn}}" /><text class="comment-time">{{reply.timeText}}</text></view>
                 </view>
                 <view class="comment-body">
                   <view class="comment-text-wrap"><text class="comment-reply-to" wx:if="{{reply.replyToNick}}">回复 {{reply.replyToNick}}：</text><text class="comment-text" user-select>{{reply.content}}</text></view>
-                  <view class="comment-like spring-btn" hover-class="like-hover press-spring" hover-stay-time="80" catchtap="onSheetLikeComment" data-id="{{reply.id}}"><view class="pa-icon pa-heart {{reply.isLiked ? 'on' : ''}}"></view><text class="like-count" wx:if="{{reply.likeCount > 0}}">{{reply.likeCount}}</text></view>
+                  <view class="comment-like spring-btn" hover-class="like-hover press-spring" hover-stay-time="80" catchtap="onSheetLikeComment" data-id="{{reply.id}}"><view class="pa-icon pa-thumb {{reply.isLiked ? 'on' : ''}}"></view><text class="like-count">{{reply.likeCount || 0}}</text></view>
                 </view>
                 <view class="comment-image-list" wx:if="{{reply.images.length || reply.videos.length}}">
                   <image class="comment-image" wx:for="{{reply.images}}" wx:for-item="image" wx:key="*this" src="{{image}}" mode="aspectFill" lazy-load></image>
@@ -336,7 +350,7 @@
 
     <view class="sheet-preview-images" wx:if="{{commentSheetImages.length}}">
       <view class="sheet-preview-item" wx:for="{{commentSheetImages}}" wx:key="*this">
-        <image class="sheet-preview-img" src="{{item}}" mode="aspectFill"></image>
+        <image class="sheet-preview-img" src="{{item}}" mode="aspectFill" data-url="{{item}}" catchtap="onSheetPreviewImage"></image>
         <view class="sheet-preview-remove" data-index="{{index}}" catchtap="onSheetRemoveImage">×</view>
       </view>
     </view>
@@ -385,6 +399,11 @@
   latest-version="{{updateLatestVersion}}"
   local-version="{{updateLocalVersion}}"
   updating="{{updateDialogUpdating}}"
+  released-at="{{updateReleasedAt}}"
+  notes="{{updateNotes}}"
+  images="{{updateImages}}"
+  mode="{{updateMode}}"
   bindconfirm="onVersionUpdateConfirm"
   bindcancel="onVersionUpdateCancel"
 ></update-dialog>
+<level-up-modal />

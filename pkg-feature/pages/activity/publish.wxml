@@ -4,12 +4,12 @@
   </view>
 
   <view class="content">
-    <view class="page-title">发起活动</view>
-    <view class="page-sub">填写活动信息，审核通过后全校可见</view>
+    <view class="page-title">{{editMode ? '编辑活动' : '发起活动'}}</view>
+    <view class="page-sub">{{editMode ? '修改活动信息，保存后立即生效' : '填写活动信息，审核通过后全校可见'}}</view>
 
     <!-- 顶部订阅入口：点击直接拉起「活动审核通知」原生订阅授权弹窗（与原「发布活动」触发一致）；
-         订阅生效后整行隐藏，在设置页关闭该渠道后重新出现 -->
-    <view class="sub-notice-card" wx:if="{{showActivityPublishSubscribeEntry}}">
+         订阅生效后整行隐藏，在设置页关闭该渠道后重新出现；编辑模式下隐藏（改的是已发布活动） -->
+    <view class="sub-notice-card" wx:if="{{!editMode && showActivityPublishSubscribeEntry}}">
       <view class="sub-notice-main" bindtap="onActivityPublishSubscribeTap">
         <text class="sub-notice-title">订阅活动审核提醒</text>
         <text class="sub-notice-desc">活动审核结果第一时间通知你</text>
@@ -146,10 +146,12 @@
     </view>
 
     <view class="submit-btn spring-btn" hover-class="submit-btn--hover press-spring" hover-stay-time="100" bindtap="onSubmit">
-      {{submitting ? '发布中...' : '发布活动'}}
+      {{submitting ? (editMode ? '保存中...' : '发布中...') : (editMode ? '保存修改' : '发布活动')}}
     </view>
   </view>
 </view>
 
 <!-- 校区选择弹层（fixed 元素放在带动画容器外） -->
 <campus-picker visible="{{showCampusPanel}}" value="{{campus}}" bind:change="onCampusChange" bind:close="onCloseCampus" />
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

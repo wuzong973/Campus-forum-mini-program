@@ -105,6 +105,7 @@ function makeFinishingOrder() {
     remark: '放门口就行，门禁密码 1234#', reward: '10.00',
     pickup_addr: '一号门', delivery_addr: '31 栋', campus: '南海北区',
     private_info: '取件码 T3-26-5729', private_images: ['https://x/code.jpg'],
+    wechat_id: 'wx_helper_001',
     images: ['https://x/public.jpg'],
     receiver_name: '张三', receiver_phone: '13800138000',
     delivery_building: '31 栋', delivery_room: '201',
@@ -121,7 +122,7 @@ function makeFinishingOrder() {
 
 const PRIVATE_FIELDS = [
   'description',
-  'private_info', 'private_images',
+  'private_info', 'private_images', 'wechat_id',
   'receiver_name', 'receiver_phone', 'delivery_building', 'delivery_room',
   'finish_description', 'finish_images', 'finish_submitted_at',
   'dispute_reason', 'dispute_note', 'dispute_result', 'disputed_at', 'dispute_handled_at',
@@ -178,6 +179,7 @@ async function main() {
   check(() => {
     assert.strictEqual(acceptor.order.role, 'acceptor', '接单人必须被判定为 acceptor')
     assert.strictEqual(acceptor.order.finish_description, '已送达，放在门口', '接单人能看到自己提交的说明')
+    assert.strictEqual(acceptor.order.wechat_id, 'wx_helper_001', '接单人需要发单人的微信号（联系方式弹窗的微信联系）')
   }, 'acceptor 详情：私密字段完整保留')
 
   // ---------- 隐私图片：与公开图分开，绝不进大厅 ----------
@@ -196,13 +198,25 @@ async function main() {
   check(() => {
     // 服务端创建接口必须落库 private_images 列（否则端上传了也是白传）
     const controller = fs.readFileSync(path.join(ROOT, 'server', 'controllers', 'errandController.js'), 'utf8')
-    assert.ok(/private_info, private_images, images/.test(controller),
-      'create 的 INSERT 列清单必须含 private_images')
+    assert.ok(/private_info, private_images, wechat_id, images/.test(controller),
+      'create 的 INSERT 列清单必须含 private_images 与 wechat_id（微信号不入库，端上填了也白填）')
     assert.ok(/JSON\.stringify\(privateImages\)/.test(controller),
       'create 必须把 privateImages 序列化落库')
     assert.ok(/const privateImages = Array\.isArray\(body\.privateImages\)/.test(controller),
       'create 必须从 body.privateImages 取值（字段名对齐端上 payload）')
   }, 'create：private_images 落库链路在位')
+
+  check(() => {
+    // 微信号这一列必须「建列 + 回填」都在启动迁移里：
+    // 只建列不回填，历史订单的 receiver_phone 里那份微信号永远捞不出来，详情页就没有微信联系可点
+    const migrations = fs.readFileSync(path.join(ROOT, 'server', 'utils', 'migrations.js'), 'utf8')
+    assert.ok(/ensureColumn\('errand_order', 'wechat_id'/.test(migrations),
+      'migrations 必须为 errand_order 建 wechat_id 列')
+    assert.ok(/await backfillErrandWechatId\(\)/.test(migrations),
+      'runMigrations 必须调用微信号回填，否则老订单的联系方式仍是断的')
+    assert.ok(/receiver_phone NOT REGEXP '\^1\[3-9\]\[0-9\]\{9\}\$'/.test(migrations),
+      '回填必须只挪「不是合法 11 位手机号」的 receiver_phone，真手机号不能被当成微信号搬走')
+  }, 'migrations：wechat_id 建列与历史回填在位')
 
   // ---------- B. list：active 必须带当事人过滤 ----------
   QUERIES.length = 0

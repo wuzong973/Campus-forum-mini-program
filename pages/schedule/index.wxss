@@ -191,38 +191,6 @@
   font-weight: 400;
 }
 
-/* ============ 随机换色按钮 ============ */
-.random-color-btn-wrap {
-  padding: 0 24rpx;
-  margin-top: 16rpx;
-}
-
-.random-color-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10rpx;
-  padding: 20rpx 32rpx;
-  background: linear-gradient(135deg, #fff0f6 0%, #fbf0ff 100%);
-  border-radius: 16rpx;
-  transition: all 0.25s ease;
-}
-
-.random-color-btn:active {
-  transform: scale(0.98);
-  background: linear-gradient(135deg, #ffe0ec 0%, #f5e0ff 100%);
-}
-
-.random-color-btn-icon {
-  font-size: 32rpx;
-}
-
-.random-color-btn-text {
-  font-size: 28rpx;
-  font-weight: 600;
-  color: #eb2f96;
-}
-
 /* ============ 学期课表按钮 ============ */
 .semester-btn-wrap {
   padding: 0 24rpx;
@@ -759,27 +727,6 @@
   width: 100%;
   color: #22304d;
   white-space: normal;
-}
-
-.course-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4rpx;
-  margin-bottom: 4rpx;
-}
-
-.course-tag {
-  padding: 2rpx 6rpx;
-  border-radius: 999rpx;
-  background: rgba(255, 255, 255, 0.48);
-  color: #42526e;
-  font-size: 16rpx;
-  font-weight: 600;
-}
-
-.week-tag {
-  background: rgba(255, 255, 255, 0.72);
-  color: var(--primary);
 }
 
 .course-content .course-teacher,

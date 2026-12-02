@@ -41,27 +41,34 @@
       <button hover-class="press-spring" class="contact spring-btn" bindtap="onContact" hover-stay-time="120" wx:if="{{canContact}}"><text class="contact-icon">✆</text>{{order.role === 'publisher' ? '联系接单方' : '联系需求方'}}</button>
     </view>
 
-    <!-- 隐私信息：接单后仅订单双方可见（接单方看收件信息，发单人看接单人联系方式）。
-         字段由服务端按角色下发，第三方浏览者拿不到这些字段，卡片也不渲染 -->
-    <view class="card privacy-card" wx:if="{{privacyVisible}}">
+    <!-- 隐私信息（暖黄卡 + 锁标题）：接单后仅订单双方可见，接单方看收件信息，发单人看接单人联系方式。
+         字段由服务端按角色下发；未接单显示「接单后可见」占位，
+         已接单的第三方浏览者显示「仅订单双方可见」占位（不再整卡隐藏） -->
+    <view class="card privacy-card" wx:if="{{order}}">
       <view class="privacy-head">
-        <text class="section-title">{{order.role === 'acceptor' ? '收件信息' : '接单联系信息'}}</text>
-        <text class="privacy-tag">仅双方可见</text>
+        <view class="privacy-title-wrap"><view class="privacy-lock"></view><text class="section-title">隐私信息</text></view>
+        <text class="privacy-tag" wx:if="{{privacyVisible}}">仅双方可见</text>
       </view>
-      <block wx:if="{{order.role === 'acceptor'}}">
-        <view class="row" wx:if="{{order.receiverName}}"><text class="row-label">收件人</text><view class="row-value-wrap"><text class="row-value">{{order.receiverName}}</text><text class="copy-btn" bindtap="copyPrivacy" data-text="{{order.receiverName}}">复制</text></view></view>
-        <view class="row" wx:if="{{order.deliveryBuilding}}"><text class="row-label">楼栋</text><view class="row-value-wrap"><text class="row-value">{{order.deliveryBuilding}}</text><text class="copy-btn" bindtap="copyPrivacy" data-text="{{order.deliveryBuilding}}">复制</text></view></view>
-        <view class="row" wx:if="{{order.deliveryRoom}}"><text class="row-label">房间号</text><view class="row-value-wrap"><text class="row-value">{{order.deliveryRoom}}</text><text class="copy-btn" bindtap="copyPrivacy" data-text="{{order.deliveryRoom}}">复制</text></view></view>
-        <view class="row" wx:if="{{order.deliveryAddr}}"><text class="row-label">送达地址</text><view class="row-value-wrap"><text class="row-value">{{order.deliveryAddr}}</text><text class="copy-btn" bindtap="copyPrivacy" data-text="{{order.deliveryAddr}}">复制</text></view></view>
-        <view class="row" wx:if="{{order.privateInfo}}"><text class="row-label">隐私信息</text><view class="row-value-wrap"><text class="row-value">{{order.privateInfo}}</text><text class="copy-btn" bindtap="copyPrivacy" data-text="{{order.privateInfo}}">复制</text></view></view>
-        <view class="private-images" wx:if="{{order.privateImages.length}}"><image wx:for="{{order.privateImages}}" wx:key="*this" src="{{item}}" mode="aspectFill" data-src="{{item}}" data-urls="{{order.privateImages}}" bindtap="previewPrivateImage" bindlongpress="onImageQrScan"/></view>
+      <block wx:if="{{privacyVisible}}">
+        <block wx:if="{{privacyHasContent}}">
+          <block wx:if="{{order.role === 'acceptor'}}">
+            <!-- 发单人写了啥就展示啥：直接展示原文（可长按选取复制），不再拆收件人/取件信息等结构化行 -->
+            <view class="privacy-raw" wx:if="{{order.privateInfo}}"><text class="privacy-raw-text" user-select>{{order.privateInfo}}</text></view>
+            <view class="private-images" wx:if="{{order.privateImages.length}}"><image wx:for="{{order.privateImages}}" wx:key="*this" src="{{item}}" mode="aspectFill" data-src="{{item}}" data-urls="{{order.privateImages}}" bindtap="previewPrivateImage" bindlongpress="onImageQrScan"/></view>
+          </block>
+          <block wx:else>
+            <view class="row" wx:if="{{order.acceptorName}}"><text class="row-label">接单人</text><text class="row-value">{{order.acceptorName}}</text></view>
+            <view class="row" wx:if="{{order.contactPhone}}"><text class="row-label">联系电话</text><view class="row-value-wrap"><text class="row-value">{{order.contactPhone}}</text><text class="copy-btn" bindtap="copyPrivacy" data-text="{{order.contactPhone}}">复制</text><text class="copy-btn dial-btn" bindtap="onDialPrivacy" data-phone="{{order.contactPhone}}">拨打</text></view></view>
+            <view class="row" wx:if="{{order.acceptedText}}"><text class="row-label">接单时间</text><text class="row-value">{{order.acceptedText}}</text></view>
+          </block>
+          <text class="privacy-tip">交易请走平台支付并保留凭证，私下转账无法保障资金安全</text>
+        </block>
+        <view class="privacy-none" wx:else>暂无隐私信息</view>
       </block>
-      <block wx:else>
-        <view class="row" wx:if="{{order.acceptorName}}"><text class="row-label">接单人</text><text class="row-value">{{order.acceptorName}}</text></view>
-        <view class="row" wx:if="{{order.contactPhone}}"><text class="row-label">联系电话</text><view class="row-value-wrap"><text class="row-value">{{order.contactPhone}}</text><text class="copy-btn" bindtap="copyPrivacy" data-text="{{order.contactPhone}}">复制</text><text class="copy-btn dial-btn" bindtap="onDialPrivacy" data-phone="{{order.contactPhone}}">拨打</text></view></view>
-        <view class="row" wx:if="{{order.acceptedText}}"><text class="row-label">接单时间</text><text class="row-value">{{order.acceptedText}}</text></view>
-      </block>
-      <text class="privacy-tip">交易请走平台支付并保留凭证，私下转账无法保障资金安全</text>
+      <view class="privacy-empty" wx:else>
+        <view class="privacy-lock-lg"></view>
+        <text class="privacy-empty-text">{{order.status === 'pending' ? '接单后可见' : '仅订单双方可见'}}</text>
+      </view>
     </view>
 
     <!-- 接单人（发单人视角：待确认/有异议时展示，便于核对身份并联系） -->
@@ -155,7 +162,6 @@
     <!-- 右侧浮动导航 -->
     <view class="float-nav">
       <view class="float-item" bindtap="goPublish"><text class="float-icon">✚</text><text class="float-label">发布</text></view>
-      <view class="float-item" bindtap="goMessages"><text class="float-icon">✉</text><text class="float-label">消息</text></view>
       <view class="float-item" bindtap="goHallHome"><text class="float-icon">⌂</text><text class="float-label">首页</text></view>
     </view>
 
@@ -295,20 +301,20 @@
     </view>
   </view>
 
-  <!-- 联系方式选择弹窗：在线联系进聊天，电话联系拨打电话 -->
+  <!-- 联系方式选择弹窗：微信联系复制微信号，电话联系调起系统拨号 -->
   <view class="mask" wx:if="{{showContactSheet}}" bindtap="closeContactSheet">
     <view class="contact-popup" catchtap="noop">
       <text class="contact-popup-title">选择联系方式</text>
-      <view class="contact-option spring-btn" hover-class="contact-option-hover press-spring" hover-stay-time="80" bindtap="onOnlineContact">
-        <view class="contact-option-icon online">✉</view>
+      <view class="contact-option spring-btn" hover-class="contact-option-hover press-spring" hover-stay-time="80" bindtap="onWechatContact" wx:if="{{contactWechat}}">
+        <view class="contact-option-icon wechat"></view>
         <view class="contact-option-body">
-          <text class="contact-option-name">在线联系</text>
-          <text class="contact-option-desc">进入聊天页面与对方沟通</text>
+          <text class="contact-option-name">微信联系</text>
+          <text class="contact-option-desc">微信号 {{contactWechat}}，点击复制</text>
         </view>
         <text class="contact-arrow">›</text>
       </view>
-      <view class="contact-option spring-btn" hover-class="contact-option-hover press-spring" hover-stay-time="80" bindtap="onPhoneContact">
-        <view class="contact-option-icon phone">✆</view>
+      <view class="contact-option spring-btn" hover-class="contact-option-hover press-spring" hover-stay-time="80" bindtap="onPhoneContact" wx:if="{{contactPhoneText}}">
+        <view class="contact-option-icon phone"></view>
         <view class="contact-option-body">
           <text class="contact-option-name">电话联系</text>
           <text class="contact-option-desc">{{contactPhoneText}}</text>
@@ -322,3 +328,5 @@
   <!-- 联系客服：复用「联系管理员」能力（在线联系微信客服 / 添加管理员微信） -->
   <contact-admin id="serviceAdmin"></contact-admin>
 </view>
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

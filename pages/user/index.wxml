@@ -6,6 +6,8 @@
         <view class="user-detail">
           <view class="user-name-row">
             <text class="user-name">{{userInfo.nickName || '校园用户'}}</text>
+            <!-- 名字旁等级胶囊（头衔显示开关关闭时不展示） -->
+            <text class="name-level-chip" wx:if="{{isLogin && userInfo.levelTitle && userInfo.titleVisible !== 0}}">Lv.{{userInfo.level}}</text>
             <image class="gender-icon-img" wx:if="{{isLogin && userInfo.gender === 1}}" src="/assets/icons/gender-male.png" mode="aspectFit"></image>
             <image class="gender-icon-img" wx:if="{{isLogin && userInfo.gender === 2}}" src="/assets/icons/gender-female.png" mode="aspectFit"></image>
           </view>
@@ -16,7 +18,41 @@
     </view>
   </view>
 
-  <view class="shortcuts card">
+  <!-- 头衔经验卡（原快捷区位置）：Lv 进度 + 下级奖励 + 今日动作明细 -->
+  <view class="exp-card" wx:if="{{isLogin && expDetail}}">
+    <view class="exp-card-head" bindtap="goExpLevel">
+      <text class="exp-card-level">Lv.{{expDetail.level}}</text>
+      <text class="exp-card-count" wx:if="{{expDetail.nextLevelExp !== null}}">{{expDetail.exp - expDetail.currentLevelExp}}/{{expDetail.nextLevelExp - expDetail.currentLevelExp}}</text>
+      <text class="exp-card-count" wx:else>已满级</text>
+      <view class="exp-card-reward" wx:if="{{expDetail.nextLevelTitle}}">
+        <text class="exp-card-reward-label">下级奖励</text>
+        <text class="exp-card-reward-chip">{{expDetail.nextLevelTitle}}</text>
+      </view>
+    </view>
+    <view class="exp-card-title-row" bindtap="goExpLevel">
+      <text class="exp-card-title-label">当前头衔</text>
+      <title-chip wx:if="{{wornCustomLevel}}" level="{{wornCustomLevel}}" />
+      <view wx:elif="{{wornTitle}}" class="level-chip title-color-{{wornColorIdx}}">{{wornTitle}}</view>
+      <view class="level-chip level-chip-none" wx:else>未佩戴</view>
+      <text class="exp-card-title-action">头衔设置 ›</text>
+    </view>
+    <view class="exp-card-rules">
+      <view class="exp-card-rule" wx:for="{{expVisibleRules}}" wx:key="action" bindtap="toggleUserExpDetail">
+        <text class="exp-rule-label">{{item.label}} +{{item.exp}}</text>
+        <view class="exp-rule-track">
+          <view class="exp-rule-fill {{item.used >= item.cap ? 'done' : ''}}" style="width: {{item.percent + '%'}};"></view>
+        </view>
+        <text class="exp-rule-count">{{item.used}}/{{item.cap}}</text>
+      </view>
+      <view class="exp-card-toggle" wx:if="{{expDetail.rules.length > 1}}" bindtap="toggleUserExpDetail">
+        <text>{{userExpOpen ? '收起' : '展开'}}</text>
+        <view class="exp-card-arrow {{userExpOpen ? 'up' : ''}}"></view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 快捷区：入口已隐藏/移走，列表为空时整卡不渲染 -->
+  <view class="shortcuts card" wx:if="{{shortcuts.length}}">
     <view class="shortcut-item spring-btn" hover-class="fx-hover press-spring" hover-stay-time="120" wx:for="{{shortcuts}}" wx:key="name" wx:if="{{!item.adminOnly || isAdmin}}" data-route="{{item.route}}" data-admin-only="{{item.adminOnly}}" data-subscribe="{{item.subscribe}}" bindtap="onShortcutTap">
       <view class="shortcut-icon-wrap">
         <image class="shortcut-icon-img {{item.iconDark ? 'shortcut-icon-dark' : ''}}" src="{{item.icon}}" mode="aspectFit"></image>
@@ -57,6 +93,7 @@
               <text wx:elif="{{feature.fontIcon}}" class="iconfont2 {{feature.fontIcon}} feature-font-icon" style="color: {{feature.fontColor}};"></text>
               <image wx:else class="feature-icon" src="{{feature.icon}}" mode="aspectFit"></image>
               <view class="feature-badge" wx:if="{{feature.badge === 'unread' && unreadCount > 0}}">{{unreadCount > 99 ? '99+' : unreadCount}}</view>
+              <view class="feature-badge" wx:elif="{{feature.adminBadge && adminPending > 0}}">{{adminPending > 99 ? '99+' : adminPending}}</view>
             </view>
             <text class="feature-name">{{feature.name}}</text>
           </view>
@@ -69,7 +106,10 @@
           </view>
           <text class="feature-name">{{tag.name}}</text>
         </view>
-      </view>
+       </view>
     </view>
   </block>
 </view>
+<level-up-modal />
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

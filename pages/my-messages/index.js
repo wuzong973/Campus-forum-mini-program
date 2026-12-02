@@ -139,9 +139,13 @@ Page({
           else actionText = '与你产生了互动'
         }
         const displayTitle = nick ? nick + ' ' + actionText : item.title
+        // 评价模块的回复通知：relatedId 是评分对象 id 而非帖子 id，必须按场景分流，
+        // 不能和论坛回复一样把 relatedId 当帖子跳 post-detail（会 404 或进错帖）
+        const isReviewReply = item.type === 'reply' && item.scene === 'review'
         return {
           id: item.id,
           type: item.type,
+          scene: item.scene || '',
           title: displayTitle,
           // 消息卡片专用：有操作者时首行只显示昵称；系统等消息首行显示原标题
           primaryText: nick || item.title,
@@ -155,7 +159,9 @@ Page({
           postTitle: item.postTitle || '',
           commentImages: item.commentImages || [],
           sourceCommentId: item.sourceCommentId || 0,
-          postId: ['comment', 'like', 'follow', 'reply'].indexOf(item.type) > -1 ? item.relatedId : '',
+          reviewTargetId: isReviewReply ? item.relatedId : '',
+          postId: (['comment', 'like', 'follow'].indexOf(item.type) > -1 ||
+            (item.type === 'reply' && !isReviewReply)) ? item.relatedId : '',
           read: !!item.isRead,
           time: format.formatRelativeTime(item.createdAt)
         }
@@ -266,7 +272,7 @@ Page({
   onOpenSquatPost(e) {
     const id = e.currentTarget.dataset.id
     if (!id) return
-    wx.navigateTo({ url: '/pages/post-detail/index?id=' + id })
+    wx.navigateTo({ url: '/pkg-post/pages/post-detail/index?id=' + id })
   },
 
   // 会话头像加载失败兜底：历史脏路径会让私信列表头像长期空白并刷渲染层错误
@@ -371,13 +377,24 @@ Page({
       messageStore.syncUnreadCount()
     })
     if (!target) return
+    // 评价回复通知：relatedId 是评分对象 id，直接进评价详情页并定位到来源评论，
+    // 与论坛回复（下方 postId 分支）走完全不同的落地页
+    if (target.reviewTargetId) {
+      const commentId = Number(target.sourceCommentId) || 0
+      wx.navigateTo({
+        url: '/pkg-feature/pages/review/target?id=' + target.reviewTargetId +
+          (commentId ? '&commentId=' + commentId : ''),
+        fail: () => wx.showToast({ title: '打开评价详情失败，请稍后重试', icon: 'none' })
+      })
+      return
+    }
     // 互动通知（评论/点赞/蹲贴/回复）直接进原帖并定位到来源评论：
     // 点消息 = 立刻看到「就是这条」，不再经过消息详情中间页（多一跳才需要用户再点一次「查看原帖」）。
     // 来源评论 id 经 URL 传给 post-detail，由它的评论锚点逻辑滚动 + 高亮。
     if (target.postId) {
       const commentId = Number(target.sourceCommentId) || 0
       wx.navigateTo({
-        url: '/pages/post-detail/index?id=' + target.postId +
+        url: '/pkg-post/pages/post-detail/index?id=' + target.postId +
           (commentId ? '&commentId=' + commentId : ''),
         fail: () => wx.showToast({ title: '打开原帖失败，请稍后重试', icon: 'none' })
       })
@@ -393,9 +410,10 @@ Page({
       title: target.title || '',
       postTitle: target.postTitle || '',
       commentImages: target.commentImages || [],
-      sourceCommentId: target.sourceCommentId || 0
+      sourceCommentId: target.sourceCommentId || 0,
+      scene: target.scene || ''
     }
-    wx.navigateTo({ url: '/pages/message-detail/index?id=' + (target.postId || '') })
+    wx.navigateTo({ url: '/pkg-user/pages/message-detail/index?id=' + (target.postId || '') })
   },
 
   setInteractionMessages(messages) {

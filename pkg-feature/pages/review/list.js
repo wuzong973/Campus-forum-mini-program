@@ -187,7 +187,7 @@ Page({
     this.reload()
   },
 
-  // 学历层次切换：重建次导航（通识课恒在首位）
+  // 学历层次切换：重建次导航（选修课恒在首位）
   onLevelTap(e) {
     const level = e.currentTarget.dataset.level
     if (!level || level === this.data.level) return

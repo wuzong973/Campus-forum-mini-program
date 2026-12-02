@@ -14,12 +14,8 @@ function formatDeadlineText(value) {
   return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + p(d.getHours()) + ':' + p(d.getMinutes())
 }
 
-// 公开描述清理：去掉历史数据以快捷标签插入的「期望完成时间：」前缀，避免与卡片独立的
-// 期望时间字段重复；清理后为空则回退 fallback
-function cleanDescText(text, fallback) {
-  const cleaned = String(text || '').replace(/^\s*(期望完成时间|期望时间)[:：]\s*/i, '').trim()
-  return cleaned || fallback
-}
+// 公开描述清理函数已随「期望时间」独立行一起移除（2026-11-10）：期望完成时间改回
+// 描述快捷标签，正文里的「期望完成时间：」前缀就是它的唯一展示位，不再清理。
 
 // 状态文案（与接单大厅保持一致）
 const STATUS_TEXT = {
@@ -167,27 +163,19 @@ Page({
     const effectiveStatus = this.effectiveStatus(o, isPublished)
     const paymentStatus = String(o.paymentStatus || o.payment_status || 'SUCCESS').toUpperCase()
     const statusClass = o.status === 'cancelled' && paymentStatus === 'REFUNDING' ? 'refunding' : (effectiveStatus === 'finished' ? 'done' : effectiveStatus)
-    // 性别限制标签分类（与接单大厅一致）
-    const genderRaw = o.gender_requirement || o.genderRequirement || ''
-    const genderClass = genderRaw === '限男生' ? 'male' : (genderRaw === '限女生' ? 'female' : 'any')
-    // 期望时间：发单人填写，未填写显示「越快越好」；截止时间为另一个独立字段
-    const expectText = o.appointmentTime || o.appointment_time ||
-      (o.pickupTimeType === 'scheduled' && (o.pickupTime || o.pickup_time) ? (o.pickupTime || o.pickup_time) : '') || '越快越好'
+    // 期望时间行已删除（2026-11-10）：期望完成时间改回描述快捷标签；截止时间行保留
     const deadlineText = formatDeadlineText(o.acceptDeadline || o.accept_deadline)
-    const descFallback = (o.title || ((o.type || '快递') + '代拿')).trim()
     return {
       id: o.id,
-      // 与接单大厅相同的卡片版式：头像+昵称+校区/性别标签+状态胶囊 / 公开描述+红色金额 / 期望+截止时间
+      // 与接单大厅相同的卡片版式：头像+昵称+校区标签+状态胶囊 / 公开描述+红色金额 / 期望+截止时间
       statusText: STATUS_TEXT[statusClass] || '待接单',
       statusClass,
       price: o.reward || o.totalAmount,
-      descText: cleanDescText(o.remark || o.description || o.desc || o.title || ((o.type || '快递') + '代拿'), descFallback),
+      // 「期望完成时间：」前缀作为正文原样展示（不再清理）
+      descText: o.remark || o.description || o.desc || o.title || ((o.type || '快递') + '代拿'),
       campus: o.campus || '',
-      genderText: genderRaw,
-      genderClass,
       authorName: o.publisher_name || o.publisherName || '校园用户',
       avatarUrl: o.publisher_avatar || o.publisherAvatar || '/assets/icons/avatar.png',
-      expectText,
       deadlineText,
       publishTime: format.formatRelativeTime(o.createdAt || o.created_at) || '刚刚',
       role: o.role || (isPublished ? 'publisher' : 'accepter'),
@@ -245,6 +233,8 @@ Page({
     const order = e.currentTarget.dataset.order || {}
     if (!order.id || order.statusClass !== 'unpaid') return
     request.post('/errand/' + order.id + '/pay', {}, true, { idempotencyKey: 'errand_repay_' + order.id }).then((payment) => {
+      // alreadyPaid = 已扣款且已补结算：无需再拉起支付
+      if (payment && payment.alreadyPaid) return null
       return new Promise((resolve, reject) => wx.requestPayment({ ...payment, success: resolve, fail: reject }))
     }).then(() => {
       wx.showToast({ title: '支付成功，正在确认', icon: 'success' })
@@ -296,11 +286,6 @@ Page({
   },
 
   // ===== 右下角浮动导航 =====
-  goMessages() {
-    if (!auth.requireLogin('查看跑腿消息需要先登录')) return
-    wx.navigateTo({ url: '/pages/errand-message/index' })
-  },
-
   goHallHome() {
     wx.switchTab({ url: '/pages/errand/index' })
   },

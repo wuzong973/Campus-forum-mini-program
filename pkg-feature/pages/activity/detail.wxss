@@ -254,3 +254,9 @@
 .sub-btn-skip, .sub-btn-confirm { display: flex; align-items: center; justify-content: center; height: 88rpx; border-radius: 44rpx; font-size: 30rpx; }
 .sub-btn-skip { flex: 1; margin-right: 20rpx; background: #f6f7f9; color: #5a6572; }
 .sub-btn-confirm { flex: 1.6; background: #3478f6; color: #ffffff; font-weight: 600; }
+
+/* 发起人编辑入口：报名按钮上方的浅色胶囊 */
+.edit-entry { display: flex; align-items: center; justify-content: center; gap: 10rpx; height: 84rpx; margin-bottom: 20rpx; border: 1rpx solid #c9d8ee; border-radius: 42rpx; background: rgba(255, 255, 255, 0.72); }
+.edit-entry--hover { background: #eef4fd; transform: scale(0.96); }
+.edit-entry-icon { color: #3478f6; font-size: 28rpx; }
+.edit-entry-text { color: #3478f6; font-size: 28rpx; font-weight: 600; }

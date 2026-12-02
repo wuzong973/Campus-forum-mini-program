@@ -27,9 +27,17 @@ const DEFAULT_NICK_NAMES = [
 // 历史默认昵称：这些值代表"用户从未设置过昵称"
 const DEFAULT_NAME_VALUES = ['校园用户', '微信用户', '用户']
 
+// 2026-11-20：新用户默认昵称 = 轻友 + 随机字母，长度对齐参考 App（泡泡GjNPXDluBu = 2+10）。
+// 旧诗意名单（DEFAULT_NICK_NAMES）保留给历史数据修复路径，不再下发给新注册。
+const DEFAULT_NICK_PREFIX = '轻友'
+const DEFAULT_NICK_LETTER_COUNT = 10
+const RANDOM_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+
 function isDefaultName(value) {
   const name = String(value || '').trim()
-  return !name || DEFAULT_NAME_VALUES.includes(name)
+  if (!name || DEFAULT_NAME_VALUES.includes(name)) return true
+  // 自动生成的默认名（轻友+随机字母）同样不算用户设置过的昵称
+  return new RegExp('^' + DEFAULT_NICK_PREFIX + '[A-Za-z]{' + DEFAULT_NICK_LETTER_COUNT + '}$').test(name)
 }
 
 function pickRandom(list) {
@@ -42,7 +50,11 @@ function getRandomAvatar() {
 }
 
 function getRandomName() {
-  return pickRandom(DEFAULT_NICK_NAMES)
+  let suffix = ''
+  for (let i = 0; i < DEFAULT_NICK_LETTER_COUNT; i += 1) {
+    suffix += RANDOM_LETTERS[Math.floor(Math.random() * RANDOM_LETTERS.length)]
+  }
+  return DEFAULT_NICK_PREFIX + suffix
 }
 
 // 生成一套默认资料，用于新用户注册或历史脏数据修复

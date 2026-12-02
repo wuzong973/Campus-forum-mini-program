@@ -27,6 +27,7 @@ Page({
     loadErrorText: '',
     // 头像加载失败标记：避免兜底路径再失败时反复替换
     avatarFailed: false,
+    // 头衔经验明细面板已移除（2026-11-08）：明细收敛到「我的」页经验卡
   },
 
   onLoad(options) {
@@ -123,6 +124,7 @@ Page({
           visitorHidden: !currentUserProfile && !!profile.hideProfilePosts,
           loadErrorText: "",
         });
+        // 头衔经验明细面板已移除（2026-11-08）：明细收敛到「我的」页经验卡，主页不再拉取
       })
       .catch((err) => {
         // 目标用户已注销/被删除时资料接口返回 404，网络异常则是另一个错误对象。

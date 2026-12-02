@@ -125,10 +125,10 @@ async function testDuplicateRouteSuppressed() {
 
   // 第一次跳转（框架尚未回调 success/fail = 路由进行中）
   const firstSuccess = [];
-  wxStub.navigateTo({ url: "/pages/post-detail/index?id=1", success: () => firstSuccess.push(1) });
+  wxStub.navigateTo({ url: "/pkg-post/pages/post-detail/index?id=1", success: () => firstSuccess.push(1) });
   // 转场期间用户再次触发（快速双击/事件冒泡）
-  wxStub.navigateTo({ url: "/pages/post-detail/index?id=1" });
-  wxStub.navigateTo({ url: "/pages/post-detail/index?id=1" });
+  wxStub.navigateTo({ url: "/pkg-post/pages/post-detail/index?id=1" });
+  wxStub.navigateTo({ url: "/pkg-post/pages/post-detail/index?id=1" });
   check(() => {
     assert.strictEqual(navigateCalls.length, 1, "路由进行中的重复调用应被静默吞掉，只放行第一次");
   }, "场景1-进行中：重复路由被吞掉");
@@ -140,7 +140,7 @@ async function testDuplicateRouteSuppressed() {
   }, "场景1-success：原回调透传");
 
   await sleep(400);
-  wxStub.navigateTo({ url: "/pages/hot-rank/index" });
+  wxStub.navigateTo({ url: "/pkg-post/pages/hot-rank/index" });
   check(() => {
     assert.strictEqual(navigateCalls.length, 2, "冷却期结束后后续路由应正常放行");
   }, "场景1-冷却后：后续路由正常放行");

@@ -158,3 +158,5 @@
     <text class="foot-note">本页信息由平台整理，具体以学校各单位的公示与通知为准</text>
   </view>
 </view>
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

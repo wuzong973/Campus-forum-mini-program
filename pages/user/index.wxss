@@ -25,6 +25,8 @@
 .user-detail { min-width: 0; margin-left: 22rpx; }
 .user-name-row { display: flex; min-width: 0; align-items: center; }
 .user-name { max-width: 390rpx; overflow: hidden; color: #ffffff; font-size: 38rpx; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+/* 名字旁等级胶囊：参考图样式 —— 深色半透明小圆角、白字，只显示 Lv.X */
+.name-level-chip { flex: 0 0 auto; margin-left: 12rpx; padding: 2rpx 14rpx; border-radius: 999rpx; background: rgba(15, 23, 42, 0.32); color: #ffffff; font-size: 22rpx; font-weight: 700; line-height: 1.6; }
 .gender-icon-img { width: 30rpx; height: 30rpx; margin-left: 10rpx; flex-shrink: 0; }
 .user-school { display: block; margin-top: 8rpx; overflow: hidden; color: rgba(255,255,255,.84); font-size: 24rpx; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
 .settings-wrap { display: flex; width: 72rpx; height: 72rpx; margin-left: 16rpx; align-items: center; justify-content: center; flex-shrink: 0; border: 1rpx solid rgba(255,255,255,.32); border-radius: 50%; background: rgba(255,255,255,.2); }
@@ -97,3 +99,29 @@ contact-admin.feature-contact { display: block; width: 100%; min-width: 0; }
   45% { transform: scale(1.14) rotate(-4deg); }
   100% { transform: scale(1.06) rotate(0deg); }
 }
+
+/* ===== 头衔经验卡（原快捷区位置）：头行 = Lv + 本级进度 + 下级奖励chip；明细 = 动作/进度/今日上限，收起只显一行 ===== */
+.exp-card { margin-bottom: 16rpx; padding: 24rpx 26rpx 18rpx; border-radius: 16rpx; background: #ffffff; box-shadow: 0 6rpx 18rpx rgba(31, 52, 92, .06); }
+.exp-card-head { display: flex; align-items: center; gap: 12rpx; }
+.exp-card-level { flex: 0 0 auto; color: #1fa563; font-size: 34rpx; font-weight: 800; }
+.exp-card-count { flex: 0 0 auto; color: #8a97a8; font-size: 26rpx; font-weight: 600; }
+.exp-card-reward { display: flex; align-items: center; gap: 10rpx; margin-left: auto; min-width: 0; }
+.exp-card-reward-label { flex: 0 0 auto; color: #9aa6b4; font-size: 22rpx; }
+.exp-card-reward-chip { overflow: hidden; padding: 4rpx 14rpx; border: 1rpx solid #bfe6d2; border-radius: 8rpx; background: #eafaf1; color: #1fa563; font-size: 22rpx; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+.exp-card-rules { margin-top: 16rpx; }
+.exp-card-rule { display: flex; align-items: center; gap: 16rpx; height: 60rpx; }
+.exp-rule-label { flex: 0 0 auto; color: #37455a; font-size: 25rpx; }
+.exp-rule-track { flex: 1; min-width: 0; height: 12rpx; border-radius: 999rpx; background: #edf1f5; overflow: hidden; }
+.exp-rule-fill { height: 100%; border-radius: 999rpx; background: linear-gradient(90deg, #34c77b 0%, #1fa563 100%); transition: width .4s ease; }
+.exp-rule-fill.done { background: #b9e7cd; }
+.exp-rule-count { flex: 0 0 auto; color: #9aa6b4; font-size: 22rpx; }
+.exp-card-toggle { display: flex; align-items: center; justify-content: flex-end; gap: 8rpx; padding: 4rpx 0 2rpx; color: #1fa563; font-size: 23rpx; font-weight: 600; }
+.exp-card-arrow { width: 12rpx; height: 12rpx; border-right: 3rpx solid #1fa563; border-bottom: 3rpx solid #1fa563; transform: rotate(45deg) translate(-2rpx, -2rpx); transition: transform .2s ease; }
+.exp-card-arrow.up { transform: rotate(-135deg) translate(-2rpx, -2rpx); }
+
+/* ===== 头衔设置（2026-11-11）：经验卡内的当前头衔行（佩戴在经验等级页操作） ===== */
+.exp-card-title-row { display: flex; align-items: center; gap: 12rpx; margin-top: 14rpx; padding-top: 14rpx; border-top: 1rpx solid #eef4f0; }
+/* 未佩戴头衔：中性占位（不与已佩戴芯片同色，避免看起来像戴了头衔） */
+.level-chip-none { background: #eef2f5; color: #8a97a8; font-weight: 600; }
+.exp-card-title-label { flex: 0 0 auto; color: #8a97a8; font-size: 24rpx; font-weight: 600; }
+.exp-card-title-action { margin-left: auto; color: #1fa563; font-size: 23rpx; font-weight: 600; }

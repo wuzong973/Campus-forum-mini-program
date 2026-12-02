@@ -1,0 +1,72 @@
+<view class="page">
+  <!-- 图片 + 交易描述：合并为一张卡（对齐新版发布页版式：图片在上、描述在下，上下不分隔） -->
+  <view class="card section editor-card">
+    <view class="image-list">
+      <view class="image-item" wx:for="{{images}}" wx:key="*this">
+        <image class="image-thumb" src="{{item}}" mode="aspectFill" data-src="{{item}}" bindtap="onPreviewImage"></image>
+        <view class="image-remove" data-index="{{index}}" catchtap="onRemoveImage">×</view>
+      </view>
+      <view class="image-add spring-btn" hover-class="image-add-hover press-spring" hover-stay-time="80" bindtap="onChooseImage">＋</view>
+    </view>
+    <textarea
+      class="content-input"
+      value="{{content}}"
+      maxlength="500"
+      placeholder="商品描述...(第一行默认为标题)"
+      placeholder-class="content-placeholder"
+      bindinput="onContentInput"
+    ></textarea>
+    <view class="char-count">{{content.length || 0}}/500</view>
+  </view>
+
+  <!-- 交易类型（表单中部）：出售 / 求购 分段滑块 -->
+  <view class="card section section--mint">
+    <view class="section-title">交易类型<text class="req">*</text></view>
+    <view class="segment-track">
+      <view class="segment-pill {{tradeTypeIndex === 1 ? 'right' : ''}}"></view>
+      <view class="segment {{tradeTypeIndex === 0 ? 'on' : ''}}" data-index="0" bindtap="onTradeTypeTap">出售</view>
+      <view class="segment {{tradeTypeIndex === 1 ? 'on' : ''}}" data-index="1" bindtap="onTradeTypeTap">求购</view>
+    </view>
+    <view class="segment-hint">{{tradeTypeIndex === 0 ? '发布闲置出售信息，等买家来联系你' : '发布求购信息，等卖家来联系你'}}</view>
+  </view>
+
+  <!-- 价格（必填）：胶囊输入框 + 绿色「元」圆标 -->
+  <view class="card section">
+    <view class="section-title">价格<text class="req">*</text></view>
+    <view class="price-wrap">
+      <input class="price-input" type="digit" value="{{price}}" maxlength="8" placeholder="请输入价格" placeholder-class="price-placeholder" bindinput="onPriceInput"/>
+      <view class="price-unit">元</view>
+    </view>
+  </view>
+
+  <view class="card section">
+    <view class="section-title">联系方式<text class="optional">选填，微信或手机号任填一项</text></view>
+    <view class="contact-field">
+      <text class="contact-field-label">微信账号</text>
+      <input class="contact-field-input" value="{{contactWechat}}" maxlength="64" placeholder="请输入微信号" placeholder-class="contact-input-placeholder" bindinput="onWechatInput"/>
+    </view>
+    <view class="contact-field">
+      <text class="contact-field-label">手机号</text>
+      <input class="contact-field-input" type="number" value="{{contactPhone}}" maxlength="11" placeholder="请输入手机号" placeholder-class="contact-input-placeholder" bindinput="onPhoneInput"/>
+    </view>
+    <view class="contact-last">
+      <text class="contact-last-text">使用上次</text>
+      <switch class="contact-last-switch" checked="{{useLastContact}}" color="#1fa563" bindchange="onUseLastSwitchChange"/>
+    </view>
+  </view>
+
+  <!-- 交易安全提示 -->
+  <view class="card tips-card">
+    <view class="tips-title">🛡 交易小贴士</view>
+    <view class="tips-text">· 线下交易建议当面验收，谨防诈骗\n· 交易纠纷平台无法介入仲裁，请保留凭证\n· 禁止发布广告营销、违规物品</view>
+  </view>
+
+  <view class="footer-space"></view>
+
+  <!-- 发布按钮 -->
+  <view class="submit-wrap">
+    <button hover-class="press-spring" class="submit-btn spring-btn {{submitting ? 'is-disabled' : ''}}" loading="{{submitting}}" disabled="{{submitting}}" bindtap="onSubmit" hover-stay-time="120">确认发布</button>
+  </view>
+</view>
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

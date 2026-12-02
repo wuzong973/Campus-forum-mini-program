@@ -77,7 +77,7 @@ Page({
       wx.showToast({ title: '你已拉黑此帖子，请点击“恢复展示”以查看', icon: 'none', duration: 2500 })
       return
     }
-    wx.navigateTo({ url: '/pages/post-detail/index?id=' + item.id })
+    wx.navigateTo({ url: '/pkg-post/pages/post-detail/index?id=' + item.id })
   },
 
   // 恢复被拉黑的帖子：解除隐藏后保留在列表中，可点击进入详情
@@ -86,7 +86,7 @@ Page({
     const item = this.data.posts[index]
     if (!item) return
     if (item.restored) {
-      wx.navigateTo({ url: '/pages/post-detail/index?id=' + item.id })
+      wx.navigateTo({ url: '/pkg-post/pages/post-detail/index?id=' + item.id })
       return
     }
     wx.showModal({

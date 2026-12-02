@@ -5,6 +5,7 @@ const api = require("../../utils/api");
 const qr = require("../../utils/qr");
 const anonymousIdentity = require("../../utils/anonymousIdentity");
 const subscribe = require("../../utils/subscribe");
+const expToast = require("../../utils/exp-toast");
 
 Component({
   properties: {
@@ -21,6 +22,8 @@ Component({
     viewText: "0 浏览",
     authorName: "校园同学",
     certLabel: "",
+    // 展示标题：交易帖 = 描述第一行（「第一行默认为标题」），普通帖 = 独立标题字段
+    titleText: "",
     displayContent: "",
     isLongContent: false,
     previewImages: [],
@@ -36,15 +39,21 @@ Component({
     noteKeyboardHeight: 0,
     savingNote: false,
     showSharePopup: false,
+    // 管理员删除二次确认弹窗：带「删除并封禁该账号」勾选项（仅超级管理员可见勾选行）
+    showDeleteModal: false,
+    deleteBanChecked: false,
+    deleteBanAvailable: false,
     anonPopup: null,
     authorPopup: null,
-    // 点赞动效状态（纯视觉，不参与业务逻辑）
+    // 操作动效状态（纯视觉，不参与业务逻辑）
     likeAnim: "",
-    likeHeartFly: false,
+    followAnim: "",
+    likeFly: false,
   },
   observers: {
-    "post.createdAt, post.content, post.images, post.viewCount, post.nickName, post.certLabel, post.components": function (
+    "post.createdAt, post.title, post.content, post.images, post.viewCount, post.nickName, post.certLabel, post.components": function (
       createdAt,
+      title,
       content,
       images,
       viewCount,
@@ -52,39 +61,45 @@ Component({
       certLabel,
       components,
     ) {
+      // 交易帖「第一行默认为标题」：标题行取描述首行，正文只显示首行之后的剩余内容
+      const split = format.splitTradeTitle(this.data.post);
       this.setData({
         timeText: format.formatRelativeTime(createdAt) || "刚刚",
         viewText: this.formatCount(viewCount || 0) + " 浏览",
         authorName: nickName || "校园同学",
         certLabel: certLabel || "",
+        titleText: split.title,
         previewImages: this.toPreviewImages(images),
         imageUrls: this.toStringUrls(images),
         imageLayout: this.getImageLayout(images || []),
         // 投票摘要：仅当作者添加了投票组件时才有值（未添加不显示）
         pollSummary: this.buildPollSummary(components),
       });
-      this.processContent(content);
+      this.processContent(split.content === null ? content : split.content);
     },
   },
   lifetimes: {
     attached() {
       const post = this.data.post;
+      // 交易帖「第一行默认为标题」：标题行取描述首行，正文只显示首行之后的剩余内容
+      const split = format.splitTradeTitle(post);
       this.setData({
         timeText: format.formatRelativeTime(post && post.createdAt) || "刚刚",
         viewText: this.formatCount((post && post.viewCount) || 0) + " 浏览",
         authorName: (post && post.nickName) || "校园同学",
         certLabel: (post && post.certLabel) || "",
+        titleText: split.title,
         previewImages: this.toPreviewImages(post && post.images),
         imageUrls: this.toStringUrls(post && post.images),
         imageLayout: this.getImageLayout(((post && post.images) || [])),
         pollSummary: this.buildPollSummary(post && post.components),
         canManageNote: this.canManagePostContent(),
       });
-      this.processContent(post && post.content);
+      this.processContent(split.content === null ? (post && post.content) : split.content);
     },
     detached() {
       // 动效定时器清理，防止组件销毁后仍触发 setData
-      ["_likeAnimTimer", "_likeHeartTimer"].forEach((key) => {
+      ["_likeAnimTimer", "_followAnimTimer", "_likeFlyTimer"].forEach((key) => {
         if (this[key]) { clearTimeout(this[key]); this[key] = null; }
       });
     },
@@ -142,7 +157,7 @@ Component({
     onPreviewImage(e) {
       const current = e.currentTarget.dataset.url;
       const urls = ((this.data.post || {}).images || []).filter((url) => typeof url === "string" && url);
-      if (current && urls.length) wx.previewImage({ current, urls });
+      if (current && urls.length) wx.previewImage({ current, urls, showmenu: true });
     },
 
     onImageError(e) {
@@ -198,7 +213,7 @@ Component({
       // 必须写在 tap 同步调用链里 —— 微信要求 requestSubscribeMessage 由用户手势直接触发。
       if (typeof subscribe.requestTriggerByTap === "function") subscribe.requestTriggerByTap("postPublish");
       wx.navigateTo({
-        url: "/pages/post-detail/index?id=" + this.data.post.id,
+        url: "/pkg-post/pages/post-detail/index?id=" + this.data.post.id,
       });
     },
 
@@ -327,25 +342,30 @@ Component({
       });
     },
 
-    // ===== 点赞动效（纯视觉层，不改动业务状态与父组件数据流）=====
-    playLikeAnim(stateKey) {
-      this.setData({ likeAnim: stateKey });
-      if (this._likeAnimTimer) clearTimeout(this._likeAnimTimer);
-      this._likeAnimTimer = setTimeout(() => {
-        this.setData({ likeAnim: "" });
-        this._likeAnimTimer = null;
+    // ===== 操作动效（纯视觉层，不改动业务状态与父组件数据流）=====
+    playActionAnim(animKey, stateKey) {
+      const timerKey = "_" + animKey + "Timer";
+      const state = {};
+      state[animKey] = stateKey;
+      this.setData(state);
+      if (this[timerKey]) clearTimeout(this[timerKey]);
+      this[timerKey] = setTimeout(() => {
+        const reset = {};
+        reset[animKey] = "";
+        this.setData(reset);
+        this[timerKey] = null;
       }, stateKey === "anim-pop" ? 420 : 300);
     },
 
-    flyLikeHeart() {
-      if (this._likeHeartTimer) clearTimeout(this._likeHeartTimer);
-      this.setData({ likeHeartFly: false });
+    flyLikeIcon() {
+      if (this._likeFlyTimer) clearTimeout(this._likeFlyTimer);
+      this.setData({ likeFly: false });
       // 先卸载再在下一帧重建节点，保证连续点赞时上浮动画每次都能重新触发
       wx.nextTick(() => {
-        this.setData({ likeHeartFly: true });
-        this._likeHeartTimer = setTimeout(() => {
-          this.setData({ likeHeartFly: false });
-          this._likeHeartTimer = null;
+        this.setData({ likeFly: true });
+        this._likeFlyTimer = setTimeout(() => {
+          this.setData({ likeFly: false });
+          this._likeFlyTimer = null;
         }, 900);
       });
     },
@@ -360,9 +380,15 @@ Component({
       );
       this.setData({ post });
       this.triggerEvent("like", { post });
-      this.playLikeAnim(post.isLiked ? "anim-pop" : "anim-unpop");
-      if (post.isLiked) this.flyLikeHeart();
-      request.post("/post/" + post.id + "/like", {}, true, { silent: true }).catch(() => {
+      this.playActionAnim("likeAnim", post.isLiked ? "anim-pop" : "anim-unpop");
+      if (post.isLiked) this.flyLikeIcon();
+      request.post("/post/" + post.id + "/like", {}, true, { silent: true }).then((res) => {
+        // 点赞得经验：上限时 expAward=null 回落弹「点赞成功」（2026-11-10）
+        const data = (res && res.data) || res || {};
+        if (!expToast.showExpToast(data.expAward) && post.isLiked) {
+          wx.showToast({ title: '点赞成功', icon: 'success' });
+        }
+      }).catch(() => {
         const reverted = Object.assign({}, this.data.post);
         reverted.isLiked = !reverted.isLiked;
         reverted.likeCount = Math.max(
@@ -371,9 +397,61 @@ Component({
         );
         this.setData({ post: reverted });
         this.triggerEvent("like", { post: reverted });
-        this.playLikeAnim("anim-unpop");
+        this.playActionAnim("likeAnim", "anim-unpop");
         wx.showToast({ title: "操作失败，请重试", icon: "none" });
       });
+    },
+
+    onFollow() {
+      if (!auth.requireLogin("蹲贴需要先登录")) return;
+      const post = Object.assign({}, this.data.post);
+      post.isFollowed = !post.isFollowed;
+      post.followCount = Math.max(
+        0,
+        (Number(post.followCount) || 0) + (post.isFollowed ? 1 : -1),
+      );
+      this.setData({ post });
+      this.syncFollowCache(post.id, post.isFollowed);
+      this.triggerEvent("follow", { post });
+      this.playActionAnim("followAnim", post.isFollowed ? "anim-pop" : "anim-unpop");
+      api.followPost(post.id).then((data) => {
+        // 服务端返回真实落库结果与计数，以此为最终状态（并发下乐观值可能与库内不一致）
+        const res = data || {};
+        const settled = Object.assign({}, this.data.post);
+        settled.isFollowed = res.followed === undefined ? settled.isFollowed : !!res.followed;
+        settled.followCount = res.followCount === undefined
+          ? settled.followCount
+          : Math.max(0, Number(res.followCount) || 0);
+        this.setData({ post: settled });
+        this.syncFollowCache(post.id, settled.isFollowed);
+        this.triggerEvent("follow", { post: settled });
+        // 与详情页同一句反馈：列表里点蹲贴也要有「已蹲帖」的确认
+        wx.showToast({ title: settled.isFollowed ? "已蹲帖" : "已取消蹲帖", icon: "none" });
+      }).catch(() => {
+        const reverted = Object.assign({}, this.data.post);
+        reverted.isFollowed = !reverted.isFollowed;
+        reverted.followCount = Math.max(
+          0,
+          (Number(reverted.followCount) || 0) + (reverted.isFollowed ? 1 : -1),
+        );
+        this.setData({ post: reverted });
+        this.syncFollowCache(post.id, reverted.isFollowed);
+        this.triggerEvent("follow", { post: reverted });
+        this.playActionAnim("followAnim", "anim-unpop");
+        wx.showToast({ title: "操作失败，请重试", icon: "none" });
+      });
+    },
+
+    // 与帖子详情页共用同一份本地蹲贴缓存，避免列表页蹲过后详情页状态不一致
+    syncFollowCache(postId, followed) {
+      try {
+        const list = wx.getStorageSync("followed_post_ids") || [];
+        const id = Number(postId);
+        const index = list.findIndex((item) => Number(item) === id);
+        if (followed && index === -1) list.push(id);
+        if (!followed && index > -1) list.splice(index, 1);
+        wx.setStorageSync("followed_post_ids", list);
+      } catch (e) {}
     },
 
     onComment() {
@@ -385,7 +463,7 @@ Component({
         return;
       }
       wx.navigateTo({
-        url: "/pages/post-detail/index?id=" + this.data.post.id + "&comment=1",
+        url: "/pkg-post/pages/post-detail/index?id=" + this.data.post.id + "&comment=1",
       });
     },
 
@@ -435,7 +513,7 @@ Component({
       // 首页信息流：点击头像直接进入帖子详情页
       if (this.data.avatarToDetail) {
         wx.navigateTo({
-          url: "/pages/post-detail/index?id=" + this.data.post.id,
+          url: "/pkg-post/pages/post-detail/index?id=" + this.data.post.id,
         });
         return;
       }
@@ -485,12 +563,45 @@ Component({
 
     async deletePost() {
       const post = this.data.post || {};
+      // 管理员删除他人帖子：二次弹窗带「删除并封禁该账号」勾选项。
+      // 封号需要 user.manage 权限（服务端按它鉴权），前端只有超级管理员能看到勾选行；
+      // 作者删自己的帖 / 普通管理员仍走普通确认框。
+      const userInfo = ((getApp().globalData || {}).userInfo) || wx.getStorageSync('userInfo') || {};
+      const canBan = userInfo.role === 'super_admin' && Number(userInfo.id) !== Number(post.userId);
+      if (canBan) {
+        this.setData({ showDeleteModal: true, deleteBanChecked: false, deleteBanAvailable: true });
+        return;
+      }
       if (!await this.confirmAction('删除帖子', '删除后无法恢复，确认删除这条帖子吗？')) return;
       try {
         await api.deletePost(post.id);
         this.triggerEvent('remove', { postId: post.id });
         wx.showToast({ title: '帖子已删除', icon: 'success' });
       } catch (err) {
+        wx.showToast({ title: err.message || '删除失败', icon: 'none' });
+      }
+    },
+
+    // ===== 删除二次确认弹窗 =====
+    onDeleteBanToggle() {
+      this.setData({ deleteBanChecked: !this.data.deleteBanChecked });
+    },
+    onCancelDelete() {
+      this.setData({ showDeleteModal: false, deleteBanChecked: false });
+    },
+    async onConfirmDelete() {
+      if (this.data.deletingPost) return;
+      const post = this.data.post || {};
+      const withBan = this.data.deleteBanChecked && this.data.deleteBanAvailable;
+      this.setData({ deletingPost: true });
+      try {
+        if (withBan) await api.removePostAndBan(post.id);
+        else await api.deletePost(post.id);
+        this.setData({ showDeleteModal: false, deleteBanChecked: false, deletingPost: false });
+        this.triggerEvent('remove', { postId: post.id });
+        wx.showToast({ title: withBan ? '已删除并封禁该账号' : '帖子已删除', icon: 'success' });
+      } catch (err) {
+        this.setData({ deletingPost: false });
         wx.showToast({ title: err.message || '删除失败', icon: 'none' });
       }
     },
@@ -595,7 +706,7 @@ Component({
 
     onViewFull() {
       wx.navigateTo({
-        url: "/pages/post-detail/index?id=" + this.data.post.id,
+        url: "/pkg-post/pages/post-detail/index?id=" + this.data.post.id,
       });
     },
 

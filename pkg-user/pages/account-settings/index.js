@@ -1,6 +1,7 @@
 const auth = require('../../../utils/auth')
 const avatar = require('../../../utils/avatar')
 const wechat = require('../../../utils/wechat')
+const request = require('../../../utils/request')
 const { runPullDownRefresh } = require('../../../utils/refresh')
 
 const PROFILE_EXT_KEY = 'profile_ext'
@@ -10,7 +11,6 @@ const COMMON_ADDR_KEY = 'common_address'
 Page({
   data: {
     userInfo: null,
-    genderText: '未设置',
     commonAddress: '',
     showProfileModal: false,
     // 待完善字段高亮：从引导入口（requirePublishReady）带 focus 参数进来时标记
@@ -18,7 +18,6 @@ Page({
     showAvatarSource: false,
     editAvatar: '',
     editNickname: '',
-    editGender: 1,
     editCampusGroup: '',
     campusOptions: [],
     editCampus: '',
@@ -65,7 +64,6 @@ Page({
     if (avatar.isDefaultName(userInfo.nickName)) userInfo.nickName = defaults.nickName
     this.setData({
       userInfo: Object.assign({ school: '广东轻工职业技术大学' }, userInfo),
-      genderText: userInfo.gender === 1 ? '男' : userInfo.gender === 2 ? '女' : '未设置',
       commonAddress: wx.getStorageSync(COMMON_ADDR_KEY) || '',
       syncPref: wx.getStorageSync(SYNC_PREF_KEY) || null
     })
@@ -87,7 +85,6 @@ Page({
       missingMap,
       editAvatar: userInfo.avatarUrl || defaults.avatarUrl,
       editNickname: userInfo.nickName || '',
-      editGender: userInfo.gender === 2 ? 2 : 1,
       editCampusGroup,
       campusOptions: this.getCampusOptions(editCampusGroup),
       editCampus: userInfo.campus || '',
@@ -127,7 +124,6 @@ Page({
   },
 
   onSelectSubCampus(e) { this.setData({ editCampus: e.currentTarget.dataset.value }) },
-  onSelectGender(e) { this.setData({ editGender: Number(e.currentTarget.dataset.value) }) },
   onNicknameInput(e) { this.setData({ editNickname: e.detail.value }) },
 
   onModalAvatarTap() {
@@ -249,14 +245,15 @@ Page({
 
   onConfirmProfile() {
     if (this.data.savingProfile) return
-    const { editAvatar, editNickname, editGender, editCampus, editCampusGroup } = this.data
+    const { editAvatar, editNickname, editCampus, editCampusGroup } = this.data
     if (!editNickname.trim()) return wx.showToast({ title: '请填写昵称', icon: 'none' })
     if (editCampusGroup && !editCampus) return wx.showToast({ title: '请选择具体校区', icon: 'none' })
     this.setData({ savingProfile: true })
     const uploadAvatar = avatar.isTemporaryAvatar(editAvatar)
       ? wechat.uploadImages([editAvatar]).then((urls) => urls[0] || editAvatar)
       : Promise.resolve(editAvatar)
-    uploadAvatar.then((avatarUrl) => auth.syncProfile({ avatarUrl, nickName: editNickname.trim(), gender: editGender, campus: editCampus })
+    // 性别不再随资料弹窗提交（选择项已移除）；用户已设置的性别值保持原样不动
+    uploadAvatar.then((avatarUrl) => auth.syncProfile({ avatarUrl, nickName: editNickname.trim(), campus: editCampus })
       .then((result) => ({ result, avatarUrl })))
       .then(({ result, avatarUrl }) => {
         wx.setStorageSync(PROFILE_EXT_KEY, Object.assign({}, wx.getStorageSync(PROFILE_EXT_KEY) || {}, { avatarUrl, nickName: editNickname.trim(), campus: editCampus }))

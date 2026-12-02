@@ -434,7 +434,10 @@ button::after { border: none; }
   background: linear-gradient(to top, #f7f7f7 74%, rgba(247, 247, 247, 0.86));
 }
 .submit-btn {
+  display: flex;
   height: 88rpx;
+  align-items: center;
+  justify-content: center;
   line-height: 88rpx;
   border-radius: 999rpx;
   color: #ffffff;

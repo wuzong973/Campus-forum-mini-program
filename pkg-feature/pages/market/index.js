@@ -77,7 +77,7 @@ Page({
   onPreviewImage(e) {
     const page = this.data.page
     if (!page || !page.images.length) return
-    wx.previewImage({ urls: page.images, current: e.currentTarget.dataset.url })
+    wx.previewImage({ urls: page.images, current: e.currentTarget.dataset.url, showmenu: true })
   },
 
 

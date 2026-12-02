@@ -118,7 +118,49 @@ async function runMigrations() {
   await ensureColumn('sys_user', 'allow_anonymous_pm', 'TINYINT(1) DEFAULT 1 AFTER cert_label')
   // 隐藏主页帖子：开启后访客进入其个人主页不再返回帖子列表（仅作者本人可见）
   await ensureColumn('sys_user', 'hide_profile_posts', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER allow_anonymous_pm')
+  // 头衔显示开关（2026-11-08）：关闭后他人视角不下发等级头衔（帖子/评论/主页），本人视角不受影响
+  await ensureColumn('sys_user', 'title_visible', 'TINYINT(1) DEFAULT 1 AFTER hide_profile_posts')
+  // 头衔设置（2026-11-10）：在已解锁等级中佩戴展示头衔；NULL = 跟随当前等级
+  await ensureColumn('sys_user', 'display_title_level', 'TINYINT DEFAULT NULL AFTER title_visible')
+  // 头衔颜色（2026-11-11）：佩戴 TITLE_COLORS 中的渐变色（1..15 下标）；NULL = 按等级默认档
+  await ensureColumn('sys_user', 'display_title_color', 'TINYINT DEFAULT NULL AFTER display_title_level')
+  // 兑换解锁的头衔（2026-11-25）：逗号分隔的 TITLES 等级（如 "15,19"）。
+  // 兑换码解锁的头衔不受等级门槛限制，但展示链路（帖子/评论/主页芯片）都要带上这列
+  // 才能把它们算进「已解锁」，任何 SELECT author_display_title_level 的语句必须同步带上它
+  // （护栏 tests/preview-image-showmenu.test.js 同款的配对检查见 title-redeem.test.js）。
+  await ensureColumn('sys_user', 'extra_title_levels', "VARCHAR(64) DEFAULT '' AFTER display_title_level")
+  // 用户级微信号：原先只有订单级 wechat_id，接单前的「已填写联系方式（微信或电话）」校验无从判断
+  await ensureColumn('sys_user', 'wechat_id', "VARCHAR(64) DEFAULT '' AFTER phone")
+  // 头衔经验系统（2026-11-06）：exp 为总经验，等级/头衔由 levelConfig 派生（不落库，配置改了全端即时生效）
+  await ensureColumn('sys_user', 'exp', 'INT NOT NULL DEFAULT 0 AFTER cert_label')
+  // 每日经验计数：PRIMARY KEY(user_id, day, action) 天然防重复计满；once 类动作固定落 2000-01-01
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS exp_daily (
+      user_id INT UNSIGNED NOT NULL,
+      day DATE NOT NULL,
+      action VARCHAR(32) NOT NULL,
+      count INT NOT NULL DEFAULT 1,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, day, action)
+    ) ENGINE=InnoDB
+  `)
+  // 点赞经验去重（2026-11-08）：同一条帖子/评论只给首次点赞发经验，
+  // 取消再点不再重复发放（PRIMARY KEY 天然幂等，INSERT IGNORE 探重）
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS exp_like_grant (
+      user_id INT UNSIGNED NOT NULL,
+      action VARCHAR(32) NOT NULL,
+      target_id INT UNSIGNED NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, action, target_id)
+    ) ENGINE=InnoDB
+  `)
   await ensureColumn('forum_post', 'title', "VARCHAR(128) DEFAULT '' AFTER user_id")
+  // 校园交易（2026-11-06）：独立发布表单落库价格与交易类型；仅校园交易分类使用，其他分类为 NULL
+  await ensureColumn('forum_post', 'trade_type', "VARCHAR(8) DEFAULT NULL AFTER category")
+  await ensureColumn('forum_post', 'price', 'DECIMAL(10,2) DEFAULT NULL AFTER trade_type')
+  // 校园交易「已售出」标记（2026-11-10）：发单人在三个点菜单标记，展示层盖印章
+  await ensureColumn('forum_post', 'trade_sold', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER price')
   await ensureColumn('forum_post', 'contact', 'JSON DEFAULT NULL AFTER images')
   await ensureColumn('forum_post', 'anonymous_identity', 'JSON DEFAULT NULL AFTER contact')
   await ensureColumn('forum_post', 'components', 'JSON DEFAULT NULL AFTER anonymous_identity')
@@ -178,6 +220,24 @@ async function runMigrations() {
     WHERE t.rating_count <> (SELECT COUNT(*) FROM review_rating r WHERE r.target_id = t.id)
        OR t.rating_sum <> (SELECT COALESCE(SUM(r.score), 0) FROM review_rating r WHERE r.target_id = t.id)
   `).catch((e) => console.warn('[migrations] 重算评价对象评分计数失败：', e.message))
+  // 「通识课」统一更名「选修课」（2026-11-05）。
+  // review_target.grade 是**等值过滤的落库值**（列表按 grade=? 查、发布按白名单校验），
+  // 只改常量不改数据的话：老记录既不在新 tab 下显示，也无法通过服务端校验，等于凭空消失。
+  // 因此这条 UPDATE 必须与常量改动同批上线；条件写死旧值，重复执行无副作用。
+  await pool.query("UPDATE review_target SET grade = '选修课' WHERE grade = '通识课'")
+    .then((r) => { if (r && r.affectedRows) console.log(`[Migration] 评价课程分类更名：${r.affectedRows} 条 通识课 → 选修课`) })
+    .catch((e) => console.warn('[migrations] 评价课程分类更名失败：', e.message))
+  // 「二手闲置」分类统一更名「校园交易」（2026-11-06），并收拢为独立交易页。
+  // 与通识课同款逻辑：常量改名必须同批迁移数据，否则老帖子既进不了新分类也不在「最新」流里。
+  // post_hidden_preference 的「拉黑整个分类」按 category 字符串匹配，一并改名避免旧偏好失配；
+  // service_item 目录条目同步更名（首页宫格 / 全部服务页的入口名称）。
+  await pool.query("UPDATE forum_post SET category = '校园交易' WHERE category = '二手闲置'")
+    .then((r) => { if (r && r.affectedRows) console.log(`[Migration] 论坛分类更名：${r.affectedRows} 条 二手闲置 → 校园交易`) })
+    .catch((e) => console.warn('[migrations] 论坛分类更名失败：', e.message))
+  await pool.query("UPDATE post_hidden_preference SET category = '校园交易' WHERE category = '二手闲置'")
+    .catch((e) => console.warn('[migrations] 分类隐藏偏好更名失败：', e.message))
+  await pool.query("UPDATE service_item SET name = '校园交易' WHERE name = '二手闲置'")
+    .catch((e) => console.warn('[migrations] 服务目录条目更名失败：', e.message))
   await pool.query(`
     UPDATE review_target t SET
       t.comment_count = (SELECT COUNT(*) FROM review_comment c WHERE c.target_id = t.id AND c.deleted = 0 AND c.status = 1)
@@ -199,6 +259,9 @@ async function runMigrations() {
   await ensureColumn('errand_order', 'private_info', 'TEXT AFTER remark')
   // 发布页「隐私信息」区上传的图片（仅接单者可见）：与公开 images 分开存，避免隐私图进大厅
   await ensureColumn('errand_order', 'private_images', 'JSON DEFAULT NULL AFTER private_info')
+  // 发布页「微信号」：前端一直在收集，但服务端从未落库，导致详情页只能走站内聊天。
+  // 现在存下来，供订单双方在联系方式弹窗里直接加微信。
+  await ensureColumn('errand_order', 'wechat_id', "VARCHAR(64) DEFAULT '' AFTER private_images")
   await ensureColumn('errand_order', 'is_large_item', 'TINYINT(1) DEFAULT 0 AFTER remark')
   await ensureColumn('errand_order', 'is_urgent', 'TINYINT(1) DEFAULT 0 AFTER is_large_item')
   // Existing orders predate escrow payments, so retain their visibility.
@@ -229,6 +292,13 @@ async function runMigrations() {
   await pool.query("ALTER TABLE system_notification MODIFY COLUMN type ENUM('comment','like','system','errand','repair','follow','reply') NOT NULL")
   // 通知关联的来源评论 ID：reply 通知需要幂等补齐历史数据；普通评论/点赞可为 NULL
   await ensureColumn('system_notification', 'source_comment_id', 'INT UNSIGNED DEFAULT NULL AFTER related_id')
+  // 通知业务场景：'reply' 类型既用于论坛评论回复也用于评价评论回复，related_id 分别是
+  // 帖子 id 与评分对象 id —— 不区分场景，消息页会把评价回复当论坛帖跳转（404 或进错帖）。
+  // 'review' = 评价模块通知；空串 = 论坛等既有场景。历史行按标题回填（标题文案已定档，仅补档一次）。
+  await ensureColumn('system_notification', 'scene', "VARCHAR(16) NOT NULL DEFAULT '' AFTER type")
+  await pool.query(
+    "UPDATE system_notification SET scene = 'review' WHERE type = 'reply' AND title = '有人回复了你的评价' AND scene = ''"
+  )
   // P20：一条来源评论最多一条 reply 通知。先清历史重复，再建唯一键；
   // 唯一键建成后回收被它取代的普通索引，避免同一列上留两个索引。
   await pool.query(`
@@ -322,6 +392,8 @@ async function runMigrations() {
   await ensureColumn('user_feedback', 'reply_at', 'DATETIME DEFAULT NULL AFTER reply_user_id')
   // 意见状态枚举扩展：replied = 管理员已回复但未标记解决
   await pool.query("ALTER TABLE user_feedback MODIFY COLUMN status ENUM('pending','processing','replied','resolved','closed') NOT NULL DEFAULT 'pending'")
+  // 分身发布（2026-11-20 意见反馈发布页改版）：意见本体可匿名，身份走素材池，与评论分身同口径
+  await ensureColumn('user_feedback', 'anonymous_identity', 'TEXT NULL AFTER images')
   // 意见墙用户评论：reply_to 指向被回复的评论（0 = 直接评论意见），reply_to_nick 冗余存储被回复人昵称
   await pool.query(`
     CREATE TABLE IF NOT EXISTS feedback_comment (
@@ -335,6 +407,10 @@ async function runMigrations() {
       INDEX idx_feedback_comment (feedback_id, created_at)
     ) ENGINE=InnoDB
   `)
+  // 意见评论配图：与论坛 / 评价评论同款（JSON 数组，最多 3 张）
+  await ensureColumn('feedback_comment', 'images', 'JSON DEFAULT NULL AFTER content')
+  // 意见评论「分身」：存首次使用的分身昵称/头像快照，非空即表示匿名评论（与 review_comment 同口径）
+  await ensureColumn('feedback_comment', 'anonymous_identity', 'JSON DEFAULT NULL AFTER images')
   await pool.query(`
     CREATE TABLE IF NOT EXISTS account_deletion_request (
       id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -443,6 +519,11 @@ async function runMigrations() {
   `)
   // 管理员配置的正文/图标常含 emoji；线上老库默认 utf8mb3 时种子与保存都会 500
   await ensureSystemContentUtf8mb4()
+  // 发布横幅按页面拆分（2026-11-24）：旧 publish_banner 一份池子同时供发布帖子/发布跑腿，
+  // 改一页会串改另一页。这里把旧池各复制一份到两个新 type，随后停用旧池（数据保留可恢复）。
+  await migratePublishBannerScopes()
+  // 接单大厅横幅首次上线：把原硬编码警示条落成一条可配置记录（已有记录则跳过）
+  await migrateHallBannerSeed()
   await pool.query(`
     CREATE TABLE IF NOT EXISTS feature_config (
       id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -489,6 +570,147 @@ async function runMigrations() {
       INDEX idx_virtual_item_log (item_id, created_at)
     ) ENGINE=InnoDB
   `)
+  // 头衔兑换码（2026-11-25）：随机码只能由管理员生成（adminRoutes 挂 requireAdmin）。
+  // 2026-11-25b 语义变更：一个码 = 一个批次额度，可被「多个不同用户各兑换一次」，
+  // 共 max_uses 次；used_count 累加，用尽后 status 自动置 1。
+  // status：0=可用（还有次数） 1=已用完 2=已作废
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS title_redeem_code (
+      id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      code VARCHAR(32) NOT NULL,
+      title_level INT NOT NULL,
+      max_uses INT NOT NULL DEFAULT 1 COMMENT '可兑换总次数（一个码最多被多少个用户各兑一次）',
+      used_count INT NOT NULL DEFAULT 0 COMMENT '已兑换次数',
+      batch_no VARCHAR(32) DEFAULT NULL,
+      remark VARCHAR(100) DEFAULT '',
+      status TINYINT NOT NULL DEFAULT 0 COMMENT '0=可用 1=已用完 2=已作废',
+      used_by INT UNSIGNED DEFAULT NULL,
+      used_at DATETIME DEFAULT NULL,
+      created_by INT UNSIGNED DEFAULT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uk_title_redeem_code (code),
+      INDEX idx_title_redeem_code_status (status, id)
+    ) ENGINE=InnoDB
+  `)
+  // 存量表补列（旧库是「一次性码」：max_uses 默认 1，已使用的回填 used_count=1）
+  await ensureColumn('title_redeem_code', 'max_uses', 'INT NOT NULL DEFAULT 1 AFTER title_level')
+  await ensureColumn('title_redeem_code', 'used_count', 'INT NOT NULL DEFAULT 0 AFTER max_uses')
+  // 幂等回填：旧语义下 status=1 就是「已被用掉一次」，不补的话会显示成「剩余 1/1 次」
+  await pool.query('UPDATE title_redeem_code SET used_count = 1 WHERE status = 1 AND used_count = 0')
+  // 核销明细：同一用户对同一个码只能兑换一次（否则一个人能把 10 次额度全刷完，
+  // 而他的头衔第一次就已解锁，后面 9 次纯属浪费别人的名额）。
+  // UNIQUE(code_id, user_id) 让并发重复提交由数据库兜底，不依赖「先查后插」。
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS title_redeem_usage (
+      id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      code_id INT UNSIGNED NOT NULL,
+      user_id INT UNSIGNED NOT NULL,
+      title_level INT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uk_title_redeem_usage (code_id, user_id),
+      INDEX idx_title_redeem_usage_user (user_id)
+    ) ENGINE=InnoDB
+  `)
+  // ===== 自定义头衔（2026-11-25c）=====
+  // 运营可自行创建/发布的头衔，与「等级头衔」解耦：等级头衔挂在 1/3/…/29 级上由经验解锁，
+  // 自定义头衔只能通过兑换码获得，佩戴后优先于等级头衔。
+  // 两段名称：main_name（前置，如「校园」）+ sub_name（后缀，如「风云人物」）。
+  // 配色支持「预设渐变 g1..g15」与「自定义三色 + 角度」，text_style 决定芯片渲染方式。
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS custom_title (
+      id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      main_name VARCHAR(12) NOT NULL DEFAULT '',
+      sub_name VARCHAR(12) NOT NULL DEFAULT '',
+      gradient_key VARCHAR(24) NOT NULL DEFAULT 'g1',
+      color_from CHAR(7) DEFAULT NULL,
+      color_mid CHAR(7) DEFAULT NULL,
+      color_to CHAR(7) DEFAULT NULL,
+      color_angle SMALLINT NOT NULL DEFAULT 90,
+      text_style TINYINT NOT NULL DEFAULT 1 COMMENT '1=渐变文字 2=渐变底白字 3=主名色块+子名渐变',
+      status TINYINT NOT NULL DEFAULT 0 COMMENT '0=草稿 1=已发布 2=已下架',
+      sort INT NOT NULL DEFAULT 0,
+      remark VARCHAR(100) DEFAULT '',
+      created_by INT UNSIGNED DEFAULT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX idx_custom_title_status (status, sort, id)
+    ) ENGINE=InnoDB
+  `)
+  // 用户持有的自定义头衔（重复发放幂等；source 记录来源便于排查）
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS user_custom_title (
+      id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      user_id INT UNSIGNED NOT NULL,
+      custom_title_id INT UNSIGNED NOT NULL,
+      source VARCHAR(16) NOT NULL DEFAULT 'redeem',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uk_user_custom_title (user_id, custom_title_id),
+      INDEX idx_user_custom_title_title (custom_title_id)
+    ) ENGINE=InnoDB
+  `)
+  // 学生认证 - 证件人工审核（2026-11-27）：用户上传证件图 + 备注，管理员审核。
+  // 审核通过后与「绑定教务」同权（都能接单），所以 accept 的判定同时看 jw_credential 与本表 status=1。
+  // 保留历史记录（不覆盖）：驳回后重新提交会产生新行，管理端能看到完整的提交/驳回轨迹。
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS student_verify_request (
+      id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      user_id INT UNSIGNED NOT NULL,
+      images JSON DEFAULT NULL,
+      remark VARCHAR(255) NOT NULL DEFAULT '',
+      status TINYINT NOT NULL DEFAULT 0 COMMENT '0=待审核 1=通过 2=驳回',
+      review_note VARCHAR(255) NOT NULL DEFAULT '',
+      reviewer_id INT UNSIGNED DEFAULT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      reviewed_at DATETIME DEFAULT NULL,
+      INDEX idx_svr_user (user_id, id),
+      INDEX idx_svr_status (status, id)
+    ) ENGINE=InnoDB
+  `)
+  // 来源标记 + 旧表 id（2026-11-27 恢复历史审核记录）：
+  //   source = manual（用户新提交）/ rider（旧骑手认证迁移过来的历史记录）
+  //   legacy_id = rider_verification.id，唯一索引保证迁移幂等（重复启动不会插两份）
+  await ensureColumn('student_verify_request', 'source', "VARCHAR(16) NOT NULL DEFAULT 'manual' AFTER user_id")
+  await ensureColumn('student_verify_request', 'legacy_id', 'BIGINT UNSIGNED DEFAULT NULL AFTER source')
+  try {
+    await pool.query('ALTER TABLE student_verify_request ADD UNIQUE KEY uk_svr_legacy (legacy_id)')
+  } catch (e) {
+    // 索引已存在（重复启动）忽略：1061 Duplicate key name
+    if (e && e.code !== 'ER_DUP_KEYNAME') throw e
+  }
+  // 旧骑手认证的审核记录迁进新表：用户端/管理端都能在「认证审核」里查到历史。
+  // 状态按原样映射（approved→1 生效为已认证、rejected→2、pending→0）；
+  // 备注拼接旧表里的身份信息，证件图取校园凭证 + 身份证件两张（有哪张带哪张）。
+  try {
+    await pool.query(`
+      INSERT INTO student_verify_request
+        (user_id, source, legacy_id, images, remark, status, review_note, reviewer_id, created_at, reviewed_at)
+      SELECT rv.user_id, 'rider', rv.id,
+             JSON_ARRAY(rv.campus_credential, rv.identity_credential),
+             CONCAT_WS(' · ',
+               NULLIF(rv.campus_name, ''),
+               IF(rv.student_id IS NULL OR rv.student_id = '', NULL, CONCAT('学号 ', rv.student_id)),
+               NULLIF(rv.real_name, ''),
+               NULLIF(rv.phone, '')),
+             CASE rv.status WHEN 'approved' THEN 1 WHEN 'rejected' THEN 2 ELSE 0 END,
+             IFNULL(rv.review_note, ''),
+             rv.reviewed_by,
+             rv.created_at,
+             rv.reviewed_at
+      FROM rider_verification rv
+      LEFT JOIN student_verify_request sv ON sv.source = 'rider' AND sv.legacy_id = rv.id
+      WHERE sv.id IS NULL
+    `)
+  } catch (e) {
+    // 旧表可能已被清理（新部署环境）：没有历史可迁，不影响启动
+    if (e && e.code !== 'ER_NO_SUCH_TABLE') throw e
+  }
+  // 佩戴中的自定义头衔（非 NULL 时优先于等级头衔）与持有列表（逗号分隔的 custom_title.id）。
+  // 刻意与 extra_title_levels 分开：那一列存的是「等级数字」，混用会让 wornTitleLevelOf
+  // 把自定义头衔 id 当成等级去查 TITLES。
+  await ensureColumn('sys_user', 'display_custom_title_id', 'INT UNSIGNED DEFAULT NULL AFTER display_title_color')
+  await ensureColumn('sys_user', 'extra_custom_titles', "VARCHAR(255) DEFAULT '' AFTER extra_title_levels")
+  // 兑换码发放对象：非 NULL 时发自定义头衔（忽略 title_level）
+  await ensureColumn('title_redeem_code', 'custom_title_id', 'INT UNSIGNED DEFAULT NULL AFTER title_level')
   await pool.query(`
     CREATE TABLE IF NOT EXISTS private_message (
       id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -783,27 +1005,8 @@ async function runMigrations() {
   // 随机抽中），VARCHAR(16) 会 ER_DATA_TOO_LONG → /schedule/config 500，且 5xx 不清
   // 前端离线队列，之后提醒开关/隐藏周末等所有配置保存全部跟着 500。MODIFY 幂等。
   await pool.query("ALTER TABLE schedule_config MODIFY COLUMN bg_color VARCHAR(128) DEFAULT '#F5F7FA'")
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS rider_verification (
-      id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-      user_id INT UNSIGNED NOT NULL,
-      campus_name VARCHAR(64) DEFAULT '',
-      student_id VARCHAR(32) DEFAULT '',
-      campus_credential VARCHAR(512) DEFAULT '',
-      real_name VARCHAR(64) DEFAULT '',
-      identity_number VARCHAR(32) DEFAULT '',
-      identity_credential VARCHAR(512) DEFAULT '',
-      phone VARCHAR(20) DEFAULT '',
-      status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
-      review_note VARCHAR(255) DEFAULT '',
-      reviewed_by INT UNSIGNED DEFAULT NULL,
-      reviewed_at DATETIME DEFAULT NULL,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      UNIQUE KEY uk_rider_verification_user (user_id),
-      INDEX idx_rider_verification_status (status, created_at)
-    ) ENGINE=InnoDB
-  `)
+  // rider_verification 建表已随骑手认证下线（2026-11）移除：
+  // 学生认证 = 绑定教务系统（jw_credential）；存量库中的历史表保留不动，仅供数据追溯
   // 接单时间（30分钟取消规则以接单时间为准）与完成凭证
   await ensureColumn('errand_order', 'accepted_at', 'DATETIME DEFAULT NULL AFTER status')
   await ensureColumn('errand_order', 'finish_description', "VARCHAR(500) DEFAULT '' AFTER accepted_at")
@@ -1347,7 +1550,7 @@ async function runMigrations() {
       avatar VARCHAR(512) DEFAULT '' COMMENT '头像（可空，端上按首字渲染色块）',
       campus VARCHAR(32) DEFAULT '' COMMENT '广州校区/南海南/南海北（课程为空）',
       floor VARCHAR(16) DEFAULT '' COMMENT '1层/2层/3层（根级与课程为空）',
-      grade VARCHAR(32) DEFAULT '' COMMENT '课程分类：通识课/大一/.../本科二年级',
+      grade VARCHAR(32) DEFAULT '' COMMENT '课程分类：选修课/大一/.../本科二年级',
       levels VARCHAR(64) DEFAULT '' COMMENT '适用学历层次，逗号分隔：专科,本科,专升本',
       hot_comment VARCHAR(255) DEFAULT '' COMMENT '热门评价摘录',
       rating_sum INT DEFAULT 0,
@@ -1451,6 +1654,35 @@ async function runMigrations() {
   `)
   await repairAnonymousAvatarPaths()
   await repairUserAvatars()
+  await backfillErrandWechatId()
+}
+
+// 历史跑腿订单的微信号回填。
+//
+// 背景：发布页一直有「微信号」输入框，但 errand_order 此前没有这一列，提交上来的 wechatId
+// 被服务端整条丢弃。端上为了通过「联系方式必填」校验，还做了一件事 ——
+// 没填手机号时把微信号塞进 receiverPhone 提交（errand-publish/index.js 的 payload）。
+// 所以历史订单里凡是 receiver_phone 不是合法 11 位大陆手机号的那批，存的其实是微信号。
+// 新列 wechat_id 加好后，把它们挪回去，老订单的详情页才有「微信联系」可用。
+//
+// 只挪 wechat_id 为空、且 receiver_phone 不像手机号的行，重复执行无副作用（幂等）。
+// receiver_phone 原值保留不动：读路径已按「不是手机号就不给拨号」处理，删它没有收益只有风险。
+async function backfillErrandWechatId() {
+  try {
+    const [result] = await pool.query(
+      `UPDATE errand_order
+       SET wechat_id = receiver_phone
+       WHERE (wechat_id IS NULL OR wechat_id = '')
+         AND receiver_phone <> ''
+         AND receiver_phone NOT REGEXP '^1[3-9][0-9]{9}$'`
+    )
+    if (result && result.affectedRows) {
+      console.log(`[Migration] 跑腿订单微信号回填：${result.affectedRows} 条（原 receiver_phone 存的是微信号）`)
+    }
+  } catch (e) {
+    // 回填失败不影响建列与服务启动：新订单照常写 wechat_id，老订单退化成只有电话联系
+    console.error('[Migration] 跑腿订单微信号回填失败:', (e && e.code) || '', (e && e.message) || e)
+  }
 }
 
 // 匿名形象（/assets/avatar1/）旧文件名修复。
@@ -1704,6 +1936,54 @@ async function repairUserAvatars() {
       0, 1
     WHERE NOT EXISTS (SELECT 1 FROM couple_activity)
   `)
+}
+
+/**
+ * 发布横幅拆分迁移（幂等）。
+ *
+ * 背景：发布页横幅原本只有 type='publish_banner' 一份池子，发布帖子页与发布跑腿页
+ * 读同一份数据，后台改任意一条都会同时影响两个页面。
+ *
+ * 做法：两个新类型各复制一份旧池 → 再把旧池 status 置 0（不删除，方便回滚/追溯）。
+ * 已存在新类型记录时只补缺的那一套，不会覆盖运营后续的独立编辑。
+ */
+async function migratePublishBannerScopes() {
+  const scopes = ['publish_banner_post', 'publish_banner_errand']
+  const [existing] = await pool.query(
+    "SELECT type FROM system_content WHERE type IN ('publish_banner_post', 'publish_banner_errand') GROUP BY type"
+  )
+  const has = {}
+  existing.forEach((row) => { has[row.type] = true })
+  const [legacy] = await pool.query("SELECT COUNT(*) total FROM system_content WHERE type = 'publish_banner'")
+  if (!Number((legacy[0] || {}).total || 0)) return
+  for (const type of scopes) {
+    if (has[type]) continue
+    await pool.query(
+      `INSERT INTO system_content (type, title, body, status, sort_order)
+       SELECT ?, title, body, status, sort_order FROM system_content
+       WHERE type = 'publish_banner' ORDER BY sort_order, id`,
+      [type]
+    )
+  }
+  await pool.query("UPDATE system_content SET status = 0 WHERE type = 'publish_banner'")
+}
+
+/**
+ * 接单大厅横幅首次上线（幂等）：把原来硬编码在 pages/errand/index.wxml 的警示条
+ * 迁成一条可配置横幅，避免「后台还没配 → 页面看起来没变化」。
+ * 只在该类型完全没有记录时插入，不会覆盖运营后续编辑或删除。
+ */
+async function migrateHallBannerSeed() {
+  const [rows] = await pool.query("SELECT id FROM system_content WHERE type = 'hall_banner' LIMIT 1")
+  if (rows.length) return
+  await pool.query(
+    "INSERT INTO system_content (type, title, body, status, sort_order) VALUES (?, ?, ?, 1, 0)",
+    [
+      'hall_banner',
+      '取消订单后台有记录完成率过低将冻结账户禁止接单',
+      JSON.stringify({ style: 'blue', icon: '！警示' })
+    ]
+  )
 }
 
 module.exports = {

@@ -53,9 +53,11 @@ const TAB_ROUTES = {
 }
 
 // 映射到首页分类的入口（站内已有真实帖子内容）
+// 「校园交易」内容已同步进首页「最新」流（2026-11-10），入口改为切到首页「校园交易」分类 tab
 const CATEGORY_ROUTES = {
   '失物招领': '失物寻物',
-  '二手闲置': '二手闲置'
+  '校园交易': '校园交易',
+  '二手闲置': '校园交易'
 }
 
 // 校园市场：进入市场页（租赁服务 / 校园数码 / 校园家政 / DIY电脑）
@@ -164,12 +166,16 @@ Page({
       return
     }
 
-    // 失物招领 / 二手闲置：切回首页并定位到对应分类
+    // 失物招领/校园交易：切回首页定位分类（值为分类名时走 switchTab；兼容值为页面路径的旧配置直接跳转）
     const category = CATEGORY_ROUTES[item.name]
     if (category) {
       wx.vibrateShort({ type: 'light' })
-      wx.setStorageSync('home_pending_category', category)
-      wx.switchTab({ url: '/pages/index/index' })
+      if (category.indexOf('/') === 0) {
+        wx.navigateTo({ url: category })
+      } else {
+        wx.setStorageSync('home_pending_category', category)
+        wx.switchTab({ url: '/pages/index/index' })
+      }
       return
     }
 

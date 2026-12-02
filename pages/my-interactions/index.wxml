@@ -3,9 +3,11 @@
 
   <block>
     <view wx:for="{{list}}" wx:key="id" class="feed-item anim-stagger" style="--i: {{index < 6 ? index : 0}};">
-      <post-card post="{{item}}" />
+      <post-card post="{{item}}" avatarToDetail="{{true}}" />
     </view>
   </block>
 
   <empty-state wx:if="{{!loading && list.length === 0}}" text="{{emptyText}}" />
 </view>
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

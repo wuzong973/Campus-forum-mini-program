@@ -1,5 +1,6 @@
 @import "styles/iconfont.wxss";
 @import "styles/ui-icons.wxss";
+@import "styles/title-colors.wxss";
 
 page {
   /* 品牌色 */
@@ -75,7 +76,7 @@ image {
 .gradient-nav {
   background:
     radial-gradient(circle at 12% 18%, rgba(255, 255, 255, 0.62) 0, rgba(255, 255, 255, 0) 220rpx),
-    linear-gradient(135deg, #bfe6ff 0%, #d9f0ff 52%, #f7fbff 100%);
+    linear-gradient(135deg, #bfe6ff 0%, #d9f0ff 52%, #f7fbff);
   box-shadow: 0 8rpx 24rpx rgba(74, 137, 186, 0.12);
   transition: background 0.32s ease, box-shadow 0.32s ease;
 }
@@ -95,6 +96,9 @@ image {
 }
 
 .btn-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: var(--primary);
   color: #fff;
   border-radius: var(--radius-pill);
@@ -393,3 +397,19 @@ image {
 .sub-notice-title { display: block; color: #10213a; font-size: 31rpx; font-weight: 700; }
 .sub-notice-desc { display: block; margin-top: 8rpx; color: #98a4b2; font-size: 23rpx; line-height: 1.5; }
 .sub-notice-switch { flex: 0 0 auto; transform: scale(0.88); transform-origin: right center; }
+
+/* 头衔经验等级徽标：尺寸对齐「作者」标签（2026-11-10）
+   2026-11-11：颜色改「头衔颜色」体系 —— .title-color-1..15 与 server levelConfig.TITLE_COLORS
+   同表（佩戴色优先，未佩戴按等级默认档；authorLevel.color 下发 1..15） */
+.level-chip { display: inline-flex; align-items: center; height: 34rpx; flex: 0 0 auto; padding: 0 11rpx; border-radius: 9rpx; color: #fff; font-size: 22rpx; font-weight: 700; line-height: 1; }
+
+/* ===== 校园交易双列栅格（独立交易页 + 首页「校园交易」分类 tab 共用） =====
+   用 flex + space-between，不用 flex gap：旧安卓 webview 不生效会塌成一列 */
+.trade-grid { display: flex; flex-wrap: wrap; justify-content: space-between; }
+.trade-cell { width: 48.5%; margin-bottom: 20rpx; }
+
+/* ===== 热榜海报标题：首页与热帖页共用（图不含文字，标题叠在留白处） ===== */
+.hot-poster-copy { position: absolute; top: 36rpx; left: 30rpx; z-index: 2; display: flex; flex-direction: column; }
+.hot-poster-title { color: #ffffff; font-size: 44rpx; font-weight: 800; letter-spacing: 3rpx; line-height: 1.2; text-shadow: 0 2rpx 10rpx rgba(8, 24, 20, .45); }
+.hot-poster-sub { margin-top: 8rpx; color: rgba(255, 255, 255, .86); font-size: 22rpx; letter-spacing: 1rpx; text-shadow: 0 2rpx 8rpx rgba(8, 24, 20, .4); }
+.hot-poster-top { position: absolute; top: 16rpx; right: 24rpx; z-index: 2; color: rgba(255, 255, 255, .58); font-size: 84rpx; font-weight: 800; line-height: 1; letter-spacing: 2rpx; text-shadow: 0 4rpx 16rpx rgba(8, 28, 22, .35); }

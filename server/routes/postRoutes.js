@@ -21,6 +21,8 @@ router.delete('/:id', auth, postController.remove)
 router.post('/:id/not-interested', auth, postController.hideAsNotInterested)
 router.post('/:id/review-note', auth, requireAdmin('content.manage'), postController.updateReviewNote)
 router.post('/:id/like', auth, postController.like)
+// 校园交易「标记已售出」：仅帖主（或内容管理员），可重复调用切换
+router.post('/:id/trade-sold', auth, postController.markTradeSold)
 router.post('/:id/favorite', auth, postController.favorite)
 router.post('/:id/follow', auth, postController.follow)
 

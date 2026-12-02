@@ -76,6 +76,19 @@
 }
 
 /* ===== 警示横幅 ===== */
+/* ===== 接单大厅横幅（后台可配；未配置时回退下方内置警示条） ===== */
+.hall-swiper { height: 88rpx; margin: 20rpx 24rpx 0; }
+.hall-banner { display: flex; align-items: center; gap: 12rpx; height: 88rpx; padding: 0 20rpx; border-radius: 16rpx; font-size: 24rpx; font-weight: 600; box-sizing: border-box; }
+.hall-banner.style-red { background: #ffe2e2; color: #e34d4d; }
+.hall-banner.style-green { background: #e0f5e6; color: #3aa356; }
+.hall-banner.style-orange { background: #fff1de; color: #e8930c; }
+.hall-banner.style-blue { background: linear-gradient(90deg, #4a9ef5 0%, #2f7bf6 100%); color: #ffffff; }
+.hall-banner.style-purple { background: #f0e5ff; color: #8a4de0; }
+.hall-banner-chip { flex-shrink: 0; padding: 4rpx 12rpx; border-radius: 8rpx; background: #f5484d; color: #ffffff; font-size: 20rpx; font-weight: 600; }
+.hall-banner-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hall-banner-image { flex-shrink: 0; width: 56rpx; height: 56rpx; border-radius: 8rpx; }
+.hall-banner-close { flex-shrink: 0; padding: 4rpx 8rpx; opacity: .6; }
+
 .warn-banner {
   display: flex;
   align-items: center;
@@ -229,48 +242,6 @@
   background: var(--primary);
 }
 
-/* ===== 区域筛选（保留原有功能，仅全部订单下显示） ===== */
-.filter-section {
-  margin: 20rpx 24rpx 0;
-}
-
-.filter-label {
-  font-size: 22rpx;
-  color: #8a94a6;
-  margin-bottom: 12rpx;
-}
-
-.filter-row {
-  display: flex;
-  gap: 16rpx;
-  flex-wrap: wrap;
-}
-
-.campus-sub-filter {
-  margin-top: 16rpx;
-}
-
-.filter-btn {
-  padding: 10rpx 28rpx;
-  background: #ffffff;
-  border-radius: 999rpx;
-  font-size: 24rpx;
-  color: #5a6472;
-  border: 2rpx solid #e7ebf2;
-  transition: var(--transition-fast);
-}
-
-.filter-btn:active {
-  transform: scale(0.96);
-}
-
-.filter-btn.active {
-  background: #ffffff;
-  border-color: var(--primary);
-  color: var(--primary);
-  font-weight: 500;
-}
-
 /* ===== 状态筛选标签栏（我接的单/我发布的）：图一胶囊规范 + 图四右上角数字角标 ===== */
 .status-chips {
   margin: 12rpx 24rpx 0;
@@ -376,7 +347,7 @@
   margin-left: 16rpx;
 }
 
-/* 昵称行：昵称 + 校区标签 + 性别限制标签（图四圈注位置） */
+/* 昵称行：昵称 + 校区标签（图四圈注位置） */
 .card-name-row {
   display: flex;
   align-items: center;
@@ -413,20 +384,6 @@
   border: 2rpx solid #4388ff;
   background: #ffffff;
   color: #4388ff;
-}
-
-/* 性别限制标签：浅色填充，按限制值区分颜色 */
-.tag-gender-male {
-  background: #e8f1ff;
-  color: #3478f6;
-}
-.tag-gender-female {
-  background: #ffeef4;
-  color: #f0479c;
-}
-.tag-gender-any {
-  background: #f1f3f6;
-  color: #8a94a6;
 }
 
 .card-time {

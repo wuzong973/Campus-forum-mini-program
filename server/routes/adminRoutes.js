@@ -10,6 +10,7 @@ const repairController = require('../controllers/repairController')
 const drivingSchoolController = require('../controllers/drivingSchoolController')
 const reviewController = require('../controllers/reviewController')
 const broadcastController = require('../controllers/broadcastController')
+const customTitleController = require('../controllers/customTitleController')
 const { auth, requireAdmin } = require('../middleware/auth')
 
 router.use(auth)
@@ -32,6 +33,19 @@ router.put('/features', requireAdmin('config.manage'), controller.saveFeature)
 router.get('/items', requireAdmin('item.manage'), controller.listItems)
 router.post('/items', requireAdmin('item.manage'), controller.createItem)
 router.put('/items/:id', requireAdmin('item.manage'), controller.updateItem)
+// 自定义头衔（2026-11-25c）：运营自建头衔（两段名称 + 渐变配色 + 芯片样式），
+// 发布后可在兑换码里选择发放；用户端只能通过兑换码获得
+router.get('/custom-titles', requireAdmin('item.manage'), customTitleController.listCustomTitles)
+router.get('/custom-titles/published', requireAdmin('item.manage'), customTitleController.listPublishedCustomTitles)
+router.post('/custom-titles', requireAdmin('item.manage'), customTitleController.createCustomTitle)
+router.put('/custom-titles/:id', requireAdmin('item.manage'), customTitleController.updateCustomTitle)
+router.post('/custom-titles/:id/status', requireAdmin('item.manage'), customTitleController.setCustomTitleStatus)
+router.delete('/custom-titles/:id', requireAdmin('item.manage'), customTitleController.deleteCustomTitle)
+// 头衔兑换码（2026-11-25）：随机码**只能**由管理员生成 —— 这是全站唯一的生成入口，
+// 用户侧只有 /user/title-redeem（输入核销），不存在任何用户可调的生成接口。
+router.get('/title-codes', requireAdmin('item.manage'), controller.listTitleRedeemCodes)
+router.post('/title-codes', requireAdmin('item.manage'), controller.createTitleRedeemCodes)
+router.post('/title-codes/:id/disable', requireAdmin('item.manage'), controller.disableTitleRedeemCode)
 // 服务宫格项管理（外部小程序/图标/链接可配置）
 router.get('/services', requireAdmin('config.manage'), controller.listServices)
 router.post('/services', requireAdmin('config.manage'), controller.createService)
@@ -47,13 +61,19 @@ router.get('/review-targets', requireAdmin('config.manage'), reviewController.ad
 router.delete('/review-targets/:id', requireAdmin('config.manage'), reviewController.adminDeleteTarget)
 router.post('/review-targets/:id/restore', requireAdmin('config.manage'), reviewController.adminRestoreTarget)
 router.get('/users', requireAdmin('user.manage'), controller.listUsers)
+// 删帖并封禁发帖账号（帖子卡片「删除」二次弹窗勾选后触发；封号是提权动作，按 user.manage 鉴权）
+router.post('/posts/:id/remove-and-ban', requireAdmin('user.manage'), controller.removePostAndBan)
 router.put('/users/:id/status', requireAdmin('user.manage'), controller.updateUserStatus)
 router.put('/users/:id/role', requireAdmin('role.assign'), controller.updateUserRole)
 router.put('/users/:id/cert-label', requireAdmin('user.manage'), controller.updateUserCertLabel)
+// 解除学生认证（删除教务绑定）：认证只影响接单，解除后该用户需重新认证才能接单
+router.delete('/users/:id/student-verify', requireAdmin('user.manage'), controller.revokeStudentVerify)
+// 学生认证 - 证件审核（2026-11-27 恢复）：列表 + 通过/驳回
+router.get('/student-verify', requireAdmin('user.manage'), controller.listStudentVerifyRequests)
+router.put('/student-verify/:id', requireAdmin('user.manage'), controller.reviewStudentVerifyRequest)
 router.get('/withdrawals', requireAdmin('payment.manage'), walletController.listWithdrawals)
 router.post('/withdrawals/:id/review', requireAdmin('payment.manage'), walletController.reviewWithdrawal)
-router.get('/rider-verifications', requireAdmin('user.manage'), controller.listRiderVerifications)
-router.post('/rider-verifications/:id/review', requireAdmin('user.manage'), controller.reviewRiderVerification)
+// 骑手认证审核接口已下线（2026-11）：学生认证 = 绑定教务系统，见 errandController.accept
 
 // 管理员账号管理 / 操作日志（admin.manage 权限仅超级管理员持有）
 router.get('/admins', requireAdmin('admin.manage'), controller.listAdmins)

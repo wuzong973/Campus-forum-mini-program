@@ -1,0 +1,27 @@
+<view class="page">
+  <!-- 顶部说明：本页由原「二手闲置」合并而来；2026-11-10 起交易内容同步进「最新」流，本页仅作分类浏览留存 -->
+  <view class="trade-hint">
+    <text class="trade-hint-mark">i</text>
+    <text class="trade-hint-text">买卖闲置都在这里发，内容同步显示在「最新」列表</text>
+  </view>
+
+  <view class="trade-grid">
+    <view class="trade-cell anim-stagger" style="--i: {{index < 6 ? index : 0}};" wx:for="{{posts}}" wx:key="id">
+      <trade-card
+        post="{{item}}"
+        bind:close="onPostClose"
+        bind:remove="onPostRemove"
+      />
+    </view>
+  </view>
+  <empty-state wx:if="{{!loading && posts.length === 0}}" text="还没有人发布交易，快来发第一条" />
+  <load-more loading="{{loading}}" hasMore="{{hasMore}}" />
+
+  <!-- 发布入口：进发布页并预选「校园交易」分类 -->
+  <view class="trade-publish spring-btn" hover-class="trade-publish-hover press-spring" hover-stay-time="120" bindtap="goPublish">
+    <text class="trade-publish-plus">＋</text>
+    <text class="trade-publish-text">发布交易</text>
+  </view>
+</view>
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

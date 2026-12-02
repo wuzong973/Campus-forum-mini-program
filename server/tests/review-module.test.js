@@ -3,7 +3,7 @@
  *
  * 覆盖需求规则：
  *   一、导航层级：专科=大一/大二/大三；本科=大一/大二/大三/大四；专升本=本科一年级/本科二年级
- *       通识课为选修课，三类学历层次通用（恒在次导航首位）
+ *       选修课为选修课，三类学历层次通用（恒在次导航首位）
  *   二、评价规则：课程评价不区分校区（查询参数不得带 campus）；
  *       食堂/商圈按校区区分（广州校区/南海南/南海北）；楼层次导航 1层/2层/3层；
  *       添加分类方式与食堂评价一致（发布评分对象）
@@ -38,19 +38,19 @@ const { getDefaultCampus } = require('../../utils/campus')
 // A. 导航层级与规则常量
 // =====================================================================
 check(() => {
-  assert.deepStrictEqual(review.getCourseTabs('专科'), ['通识课', '大一', '大二', '大三'], '专本次导航')
-  assert.deepStrictEqual(review.getCourseTabs('本科'), ['通识课', '大一', '大二', '大三', '大四'], '本科次导航')
-  assert.deepStrictEqual(review.getCourseTabs('专升本'), ['通识课', '本科一年级', '本科二年级'], '专升本次导航')
+  assert.deepStrictEqual(review.getCourseTabs('专科'), ['选修课', '大一', '大二', '大三'], '专本次导航')
+  assert.deepStrictEqual(review.getCourseTabs('本科'), ['选修课', '大一', '大二', '大三', '大四'], '本科次导航')
+  assert.deepStrictEqual(review.getCourseTabs('专升本'), ['选修课', '本科一年级', '本科二年级'], '专升本次导航')
 }, '三类学历层次次导航')
 
 check(() => {
-  // 规则一：通识课为选修课，同时适用于专科、本科、专升本三类 → 恒在首位且对三类可见
+  // 规则一：选修课为选修课，同时适用于专科、本科、专升本三类 → 恒在首位且对三类可见
   ;['专科', '本科', '专升本'].forEach((level) => {
     const tabs = review.getCourseTabs(level)
-    assert.strictEqual(tabs[0], '通识课', level + ' 的次导航首位必须是通识课')
+    assert.strictEqual(tabs[0], '选修课', level + ' 的次导航首位必须是选修课')
   })
-  assert.deepStrictEqual(review.levelsForGrade('通识课'), ['专科', '本科', '专升本'], '通识课适用三类')
-}, '通识课三类通用')
+  assert.deepStrictEqual(review.levelsForGrade('选修课'), ['专科', '本科', '专升本'], '选修课适用三类')
+}, '选修课三类通用')
 
 check(() => {
   // 年级 → 适用层次推导：大一大二大三为专科+本科，大四仅本科，专升本年级仅专升本
@@ -182,32 +182,32 @@ const listApiStub = {
 const listPageDef = loadPage('pkg-feature/pages/review/list.js', { api: listApiStub })
 
 async function listPageTests() {
-  // 课程模式：次导航 = 通识课 + 本科年级；查询带 grade+level、绝不带 campus（规则二）
+  // 课程模式：次导航 = 选修课 + 本科年级；查询带 grade+level、绝不带 campus（规则二）
   {
     listApiCalls.length = 0
-    const page = createPage(listPageDef, { category: 'course', level: '本科', grade: '通识课' })
+    const page = createPage(listPageDef, { category: 'course', level: '本科', grade: '选修课' })
     await new Promise((resolve) => setTimeout(resolve, 0))
     check(() => {
-      assert.deepStrictEqual(page.data.tabs, ['通识课', '大一', '大二', '大三', '大四'], '课程次导航应按本科展开')
-      assert.strictEqual(page.data.activeTab, '通识课')
+      assert.deepStrictEqual(page.data.tabs, ['选修课', '大一', '大二', '大三', '大四'], '课程次导航应按本科展开')
+      assert.strictEqual(page.data.activeTab, '选修课')
     }, '课程模式次导航')
 
     const query = page.buildQuery(1)
     check(() => {
       assert.strictEqual(query.category, 'course')
-      assert.strictEqual(query.grade, '通识课')
+      assert.strictEqual(query.grade, '选修课')
       assert.strictEqual(query.level, '本科')
       assert.strictEqual('campus' in query, false, '课程评价不区分校区：查询参数不得带 campus')
       assert.strictEqual('parentId' in query, false)
       assert.strictEqual('floor' in query, false)
     }, '课程模式查询参数')
 
-    // 切换学历层次：专升本 → 次导航整体替换，原「通识课」保持选中
+    // 切换学历层次：专升本 → 次导航整体替换，原「选修课」保持选中
     page.onLevelTap({ currentTarget: { dataset: { level: '专升本' } } })
     await new Promise((resolve) => setTimeout(resolve, 0))
     check(() => {
-      assert.deepStrictEqual(page.data.tabs, ['通识课', '本科一年级', '本科二年级'], '专升本次导航')
-      assert.strictEqual(page.data.activeTab, '通识课', '切层次后通识课保持选中')
+      assert.deepStrictEqual(page.data.tabs, ['选修课', '本科一年级', '本科二年级'], '专升本次导航')
+      assert.strictEqual(page.data.activeTab, '选修课', '切层次后选修课保持选中')
     }, '切换学历层次重建次导航')
 
     // 点击年级 tab：查询带新 grade
@@ -342,7 +342,7 @@ const targetApiStub = {
   getReviewTargetDetail() {
     return Promise.resolve({
       target: {
-        id: 7, category: 'course', name: '电影音乐赏析', grade: '通识课',
+        id: 7, category: 'course', name: '电影音乐赏析', grade: '选修课',
         ratingAvg: 4.5, ratingCount: 26, ratingSum: 117, commentCount: 10,
         likeCount: 0, liked: false, myRating: null
       }
@@ -378,7 +378,7 @@ async function targetPageTests() {
     assert.strictEqual(page.data.target.name, '电影音乐赏析')
     assert.strictEqual(page.data.scoreText, '4.5', '评分均分应保留一位小数')
     assert.strictEqual(page.data.ratingCountText, '26人评分')
-    assert.strictEqual(page.data.subtitle, '通识课', '课程副标题取年级分类（不区分校区）')
+    assert.strictEqual(page.data.subtitle, '选修课', '课程副标题取年级分类（不区分校区）')
     assert.strictEqual(page.data.comments.length, 1)
     assert.strictEqual(page.data.comments[0].timeText.indexOf('1月16日'), 0, '历史时间应显示为 M月D日 HH:mm')
   }, '详情页渲染')
@@ -561,8 +561,10 @@ async function replyPageTests() {
   check(() => {
     assert.strictEqual(page.data.replyTo, 12)
     assert.strictEqual(page.data.replyToNick, '乙')
-    assert.strictEqual(page.data.inputFocus, true)
-  }, '点评论进入回复态')
+    // 2026-11-18：输入区改成与帖子详情页同款的「灰胶囊 → 评论面板」，
+    // 点评论要同时拉起面板（聚焦在下一帧，断言面板已展开）
+    assert.strictEqual(page.data.composerOpen, true)
+  }, '点评论进入回复态（并拉起评论面板）')
 
   page.onCancelReply()
   check(() => {
@@ -894,22 +896,22 @@ async function controllerTests() {
     }, '课程随机抽取不受影响')
   }
 
-  // 发布课程对象：levels 按年级推导；通识课三类全适用；课程强制无校区
+  // 发布课程对象：levels 按年级推导；选修课三类全适用；课程强制无校区
   {
     fakePool.queries.length = 0
     fakePool.queue = [[[]], [{ insertId: 1 }]] // 查重 + INSERT
     const res = makeRes()
     await reviewController.createTarget(
-      { userId: 21, body: { category: 'course', name: '动画艺术概论', grade: '通识课' } }, res
+      { userId: 21, body: { category: 'course', name: '动画艺术概论', grade: '选修课' } }, res
     )
     check(() => {
-      assert.strictEqual(res.body.code, 200, '发布通识课应成功')
+      assert.strictEqual(res.body.code, 200, '发布选修课应成功')
       const insert = fakePool.queries.find((q) => /INSERT INTO review_target/.test(q.sql))
       assert.ok(insert, '应执行 INSERT')
       const data = insert.params[0]
       assert.strictEqual(data.campus, '', '课程不得写入校区（规则二）')
-      assert.strictEqual(data.levels, '专科,本科,专升本', '通识课 levels 应为三类全适用（规则一）')
-    }, '发布通识课 levels 推导')
+      assert.strictEqual(data.levels, '专科,本科,专升本', '选修课 levels 应为三类全适用（规则一）')
+    }, '发布选修课 levels 推导')
 
     fakePool.queries.length = 0
     fakePool.queue = [[[]], [{ insertId: 2 }]]

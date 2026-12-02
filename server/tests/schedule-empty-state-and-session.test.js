@@ -13,7 +13,7 @@
  *
  * 覆盖：
  *   A. utils/token.js —— JWT 载荷解码与过期判定（真实模块）
- *   B. utils/login-expiry.js —— token 过期 / 90 天未活跃 两条判据（vm）
+ *   B. utils/login-expiry.js —— token 过期 / 180 天未活跃 两条判据（vm）
  *   C. utils/request.js —— 401 统一提示「去登录」、去重、游客不弹（vm）
  *   D. pages/schedule/index.js —— 空态区分、首个有课周、自动跳周、手动添加定位（vm）
  *   E. 源码级护栏 —— 周次导航不再依赖 courses.length；手动添加不再谎报成功
@@ -122,22 +122,23 @@ check(() => {
 }, 'B1. token 有效且近期活跃：不清理登录态')
 
 check(() => {
-  // 核心回归：token 过期但未满 90 天 —— 旧实现在这里会放行，形成僵尸登录态
+  // 核心回归：token 过期但未满不活跃上限 —— 旧实现在这里会放行，形成僵尸登录态
   const expired = makeJwt({ userId: 1, exp: Math.floor((Date.now() - DAY_MS) / 1000) })
   const env = loadLoginExpiry({ token: expired, userInfo: { id: 1 }, lastActiveTime: Date.now() })
   const result = env.mod.checkLoginExpiry()
   assert.deepStrictEqual(plain(result), { reason: 'token-expired' }, 'token 过期应返回 token-expired')
   assert.strictEqual(env.storage.token, undefined, '过期 token 必须被清除')
   assert.strictEqual(env.storage.userInfo, undefined, '过期时也应清除用户信息')
-}, 'B2. token 过期（未满 90 天）即清理并标记 token-expired')
+}, 'B2. token 过期（未满不活跃上限）即清理并标记 token-expired')
 
 check(() => {
   const future = makeJwt({ userId: 1, exp: Math.floor((Date.now() + 30 * DAY_MS) / 1000) })
-  const env = loadLoginExpiry({ token: future, lastActiveTime: Date.now() - 91 * DAY_MS })
+  // 2026-11-23：不活跃上限由 90 天调到 180 天（与 JWT_EXPIRES 对齐）
+  const env = loadLoginExpiry({ token: future, lastActiveTime: Date.now() - 181 * DAY_MS })
   const result = env.mod.checkLoginExpiry()
-  assert.deepStrictEqual(plain(result), { reason: 'inactive' }, '超 90 天未活跃应返回 inactive')
+  assert.deepStrictEqual(plain(result), { reason: 'inactive' }, '超 180 天未活跃应返回 inactive')
   assert.strictEqual(env.storage.token, undefined)
-}, 'B3. 90 天未活跃仍会清理并标记 inactive')
+}, 'B3. 180 天未活跃仍会清理并标记 inactive')
 
 check(() => {
   const env = loadLoginExpiry({})
@@ -596,9 +597,11 @@ check(() => {
 // =====================================================================
 check(() => {
   const jwtSrc = fs.readFileSync(path.join(SERVER_ROOT, 'config', 'jwt.js'), 'utf8')
-  assert.match(jwtSrc, /'30d'/, 'JWT 默认有效期应为 30d')
-  assert.ok(!/expiresIn:\s*process\.env\.JWT_EXPIRES \|\| '7d'/.test(jwtSrc), '不应再回落到 7d')
-}, 'F1. 服务端 JWT 默认有效期 30d')
+  // 2026-09-18：7d → 30d；2026-11-23：30d → 180d（用户要求一个学期内不必重复授权手机号）
+  assert.match(jwtSrc, /'180d'/, 'JWT 默认有效期应为 180d')
+  assert.ok(!/expiresIn:\s*process\.env\.JWT_EXPIRES \|\| '7d'/.test(jwtSrc), '不应回落到 7d')
+  assert.ok(!/expiresIn:\s*process\.env\.JWT_EXPIRES \|\| '30d'/.test(jwtSrc), '不应回落到 30d')
+}, 'F1. 服务端 JWT 默认有效期 180d')
 
 ;(async () => {
   await requestTests()

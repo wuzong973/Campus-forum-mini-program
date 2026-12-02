@@ -6,7 +6,7 @@ const fs = require('fs')
 const path = require('path')
 
 // 注释里会提到出问题的旧写法，断言前先剥掉注释，避免说明文字被当成规则匹配
-const css = fs.readFileSync(path.join(__dirname, '..', '..', 'pages', 'post-detail', 'index.wxss'), 'utf8')
+const css = fs.readFileSync(path.join(__dirname, '..', '..', 'pkg-post', 'pages', 'post-detail', 'index.wxss'), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '')
 
 function gapOf() {

@@ -2,9 +2,14 @@ const pool = require("../config/pool");
 const { success, fail, hasPermission } = require("../middleware/auth");
 const { parseImages, clampPageSize, safeMessage } = require("../utils/helpers");
 const { createNotification } = require('../services/notificationService');
+const { awardExp, isSelfAction } = require('../services/expService');
 const { writeAdminAudit } = require('../utils/adminAudit');
 // 异步内容安全检测判违规的图片地址，在所有读取出口统一过滤（P02/P14）
 const mediaCheck = require('../services/mediaCheckService');
+// 文本内容安全（微信 msgSecCheck v2）：发帖标题+正文在入库前过一遍
+const textSecurity = require('../utils/textSecurity');
+// 头衔经验：等级/头衔由 levelConfig 派生（改配置即全端生效）
+const { levelView, displayView, displayColorIndex, authorLevelOfRow } = require('../utils/levelConfig');
 // 兼容重命名前的旧头像路径，避免真机渲染空白（详见 utils/defaultProfile.js）
 const { normalizeLegacyAvatarUrl, normalizeAnonymousAvatarUrl, isAnonymousAvatarUrl, pickAnonymousAvatar } = require('../utils/defaultProfile');
 
@@ -14,9 +19,11 @@ const FORUM_CATEGORY_MAP = {
   '校园活动': '日常话题',
   '打听求助': '日常话题',
   '学习经验': '日常话题',
-  '二手': '二手闲置',
-  '旧书交易': '二手闲置',
-  '吃瓜爆料': '树洞吐槽'
+  '二手': '校园交易',
+  '旧书交易': '校园交易',
+  '二手闲置': '校园交易'
+  // 「吃瓜爆料」自 2026-11-08 起是独立分类（发布页分类选项 + 首页 tab），
+  // 不再归并到「树洞吐槽」；历史数据里的旧值直接按原值展示与筛选。
 };
 
 function normalizeForumCategory(category) {
@@ -30,9 +37,7 @@ function categoryValues(category) {
   return [target].concat(legacy);
 }
 
-// 「最新」流排除的分类（含旧分类名）：只在其对应分类页展示
-const LATEST_EXCLUDED_CATEGORY = '二手闲置';
-const LATEST_EXCLUDED_VALUES = categoryValues(LATEST_EXCLUDED_CATEGORY);
+// 「校园交易」内容自 2026-11-10 起同步进「最新」流（不再单独圈在交易页），「最新」查询不再排除任何分类。
 
 function hiddenPostFilter(userId) {
   if (!userId) return { clause: '', params: [] };
@@ -50,6 +55,14 @@ function canManagePost(req) {
   return !!(req.user && hasPermission(req.user.role, 'content.manage'));
 }
 
+function parseSingleContact(contact) {
+  if (!contact || typeof contact !== 'object') return null;
+  if (!contact.name || !contact.type || !contact.value) return null;
+  return { name: String(contact.name), type: String(contact.type), value: String(contact.value) };
+}
+
+// 联系方式：入参兼容旧的单对象（发帖页）与新数组（发布交易页微信+手机双字段），
+// 统一归一为对象数组落库/下发（最多 3 条）；历史单对象行读出时自动包成数组。
 function parseContact(contact) {
   if (!contact) return null;
   let value = contact;
@@ -60,8 +73,8 @@ function parseContact(contact) {
       return null;
     }
   }
-  if (!value.name || !value.type || !value.value) return null;
-  return { name: String(value.name), type: String(value.type), value: String(value.value) };
+  const list = (Array.isArray(value) ? value : [value]).map(parseSingleContact).filter(Boolean).slice(0, 3);
+  return list.length ? list : null;
 }
 
 function parseJson(value, fallback) {
@@ -121,6 +134,11 @@ function presentComponents(components, userId) {
 // 供 userController.mapProfilePost 复用：主页帖子卡片也要下发投票等组件的渲染视图
 exports.presentComponents = presentComponents;
 
+// 头衔经验：作者等级/头衔统一由 levelConfig.authorLevelOfRow 派生（2026-11-25c）。
+// 该函数同时处理三件事：头衔显示开关、佩戴优先（等级/兑换/自定义头衔）、配色归一化。
+// 原先这里有一份本地实现，与评论/评价/意见三处各写一份 —— 加自定义头衔时必然漏掉一处，
+// 所以收敛到唯一实现。匿名帖同样下发：端内匿名内容不给真实主页入口，等级不构成额外线索。
+
 function mapPost(r, userId, includeContact = false) {
   const anonymousIdentity = parseAnonymousIdentity(r.anonymous_identity);
   const post = {
@@ -143,6 +161,15 @@ function mapPost(r, userId, includeContact = false) {
     viewCount: r.view_count || 0,
     verified: !!r.is_verified,
     certLabel: r.cert_label || '',
+    // 头衔显示开关：作者关闭后不下发等级头衔（author_title_visible 未带的旧查询按可见处理）
+    // 2026-11-11：worn = 用户主动佩戴头衔（此时展示头衔、不展示「作者」标签）；
+    // color = 生效的头衔渐变色下标（佩戴色优先，否则按等级默认档）
+    authorLevel: authorLevelOfRow(r),
+    // 校园交易：交易类型与价格（其他分类为 NULL；DECIMAL 回来是字符串，统一转数值）
+    tradeType: r.trade_type || null,
+    // 校园交易「已售出」标记（2026-11-10）：展示层盖绿色印章
+    tradeSold: !!r.trade_sold,
+    price: r.price === undefined ? undefined : (r.price === null ? null : Number(r.price)),
     // 旧查询/客户端缓存可能没有该列，缺省视为允许
     allowAnonymousPm: r.allow_anonymous_pm === undefined ? true : !!r.allow_anonymous_pm,
     postCount: r.post_count || 0,
@@ -172,11 +199,8 @@ exports.list = async (req, res) => {
     if (categoryFilter.length) {
       where += ` AND p.category IN (${categoryFilter.map(() => '?').join(', ')})`;
       params.push(...categoryFilter);
-    } else {
-      // 无分类（「最新」）时排除二手闲置，该分类只在对应分类页展示
-      where += ` AND p.category NOT IN (${LATEST_EXCLUDED_VALUES.map(() => '?').join(', ')})`;
-      params.push(...LATEST_EXCLUDED_VALUES);
     }
+    // 无分类（「最新」）时不做任何排除：校园交易内容已同步进「最新」流
     const hidden = hiddenPostFilter(userId);
     where += hidden.clause;
     params.push(...hidden.params);
@@ -185,7 +209,7 @@ exports.list = async (req, res) => {
       params,
     );
     const [rows] = await pool.query(
-      `SELECT p.*, u.nick_name, u.avatar_url, u.campus, u.is_verified, u.cert_label, u.allow_anonymous_pm,
+      `SELECT p.*, u.nick_name, u.avatar_url, u.campus, u.is_verified, u.cert_label, u.allow_anonymous_pm, u.exp AS author_exp, u.title_visible AS author_title_visible, u.display_title_level AS author_display_title_level, u.display_title_color AS author_display_title_color, u.extra_title_levels AS author_extra_title_levels, u.display_custom_title_id AS author_custom_title_id,
         IFNULL((SELECT COUNT(*) FROM forum_post fp2 WHERE fp2.user_id = p.user_id AND fp2.status = 1), 0) AS post_count,
         IFNULL((SELECT 1 FROM forum_like l WHERE l.post_id = p.id AND l.user_id = ?), 0) AS isLiked,
         IFNULL((SELECT 1 FROM forum_favorite f WHERE f.post_id = p.id AND f.user_id = ?), 0) AS isFavorited,
@@ -212,7 +236,7 @@ exports.detail = async (req, res) => {
   try {
     const hidden = hiddenPostFilter(userId);
     const [rows] = await pool.query(
-      `SELECT p.*, u.nick_name, u.avatar_url, u.campus, u.is_verified, u.cert_label, u.allow_anonymous_pm,
+      `SELECT p.*, u.nick_name, u.avatar_url, u.campus, u.is_verified, u.cert_label, u.allow_anonymous_pm, u.exp AS author_exp, u.title_visible AS author_title_visible, u.display_title_level AS author_display_title_level, u.display_title_color AS author_display_title_color, u.extra_title_levels AS author_extra_title_levels, u.display_custom_title_id AS author_custom_title_id,
         IFNULL((SELECT COUNT(*) FROM forum_post fp2 WHERE fp2.user_id = p.user_id AND fp2.status = 1), 0) AS post_count,
         IFNULL((SELECT 1 FROM forum_like l WHERE l.post_id = p.id AND l.user_id = ?), 0) AS isLiked,
         IFNULL((SELECT 1 FROM forum_favorite f WHERE f.post_id = p.id AND f.user_id = ?), 0) AS isFavorited,
@@ -247,7 +271,7 @@ exports.search = async (req, res) => {
     const queryParams = [like, like, like].concat(hidden.params);
     const [[count]] = await pool.query(`SELECT COUNT(*) AS total FROM forum_post p ${where}`, queryParams);
     const [rows] = await pool.query(
-      `SELECT p.*, u.nick_name, u.avatar_url, u.campus, u.is_verified, u.cert_label, u.allow_anonymous_pm,
+      `SELECT p.*, u.nick_name, u.avatar_url, u.campus, u.is_verified, u.cert_label, u.allow_anonymous_pm, u.exp AS author_exp, u.title_visible AS author_title_visible, u.display_title_level AS author_display_title_level, u.display_title_color AS author_display_title_color, u.extra_title_levels AS author_extra_title_levels, u.display_custom_title_id AS author_custom_title_id,
         IFNULL((SELECT COUNT(*) FROM forum_post fp2 WHERE fp2.user_id = p.user_id AND fp2.status = 1), 0) AS post_count,
         IFNULL((SELECT 1 FROM forum_like l WHERE l.post_id = p.id AND l.user_id = ?), 0) AS isLiked,
         IFNULL((SELECT 1 FROM forum_favorite f WHERE f.post_id = p.id AND f.user_id = ?), 0) AS isFavorited,
@@ -273,20 +297,42 @@ exports.create = async (req, res) => {
   if ((!content || !content.trim()) && !imageList.length && !videoList.length) return fail(res, "请输入内容或上传图片/视频");
   const normalizedContact = parseContact(contact);
   if (contact && !normalizedContact) return fail(res, '联系方式格式不正确');
-  if (normalizedContact && !['手机号码', '微信账号', 'QQ账号'].includes(normalizedContact.type)) return fail(res, '不支持的联系方式类型');
+  if (normalizedContact && normalizedContact.some((item) => !['手机号码', '微信账号', 'QQ账号'].includes(item.type))) return fail(res, '不支持的联系方式类型');
+  // 校园交易专用字段（2026-11-06 独立发布表单）：交易类型（出售/求购，默认出售）与价格（选填 = 面议）。
+  // 仅校园交易分类落库，其他分类恒为 NULL —— 列就位但普通帖不受影响
+  const normalizedTradeCategory = normalizeForumCategory(category);
+  let tradeType = null;
+  let price = null;
+  if (normalizedTradeCategory === '校园交易') {
+    tradeType = ['出售', '求购'].includes(String(req.body.tradeType || '').trim()) ? String(req.body.tradeType).trim() : '出售';
+    const rawPrice = req.body.price;
+    if (rawPrice !== undefined && rawPrice !== null && String(rawPrice).trim() !== '') {
+      const n = Number(rawPrice);
+      if (!Number.isFinite(n) || n <= 0 || n > 99999) return fail(res, '价格需为 0.01 - 99999 元');
+      price = Math.round(n * 100) / 100;
+    }
+  }
   try {
     const normalizedAnonymousIdentity = parseAnonymousIdentity(anonymousIdentity);
     if (anonymousIdentity && !normalizedAnonymousIdentity) return fail(res, '分身身份格式不正确');
     const normalizedComponents = normalizeComponents(components);
+    // 文本内容安全：标题 + 正文合并检测（图片单独走上传时的 img_sec_check）。
+    // 纯图片/视频帖没有文本时 composeText 返回空串，checkText 直接跳过。
+    await textSecurity.checkText(textSecurity.composeText(title, content), {
+      openid: req.user && req.user.openid,
+      scene: textSecurity.SCENE.FORUM
+    });
     const media = (images || []).concat(
       (videos || []).map((url) => ({ type: "video", url })),
     );
     const [result] = await pool.query(
-      "INSERT INTO forum_post (user_id, title, category, content, images, contact, anonymous_identity, components) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO forum_post (user_id, title, category, trade_type, price, content, images, contact, anonymous_identity, components) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       [
         req.userId,
         (title || "").trim().slice(0, 128),
-        category || "日常生活",
+        normalizeForumCategory(category) || "日常生活",
+        tradeType,
+        price,
         content.trim(),
         JSON.stringify(media),
         normalizedContact ? JSON.stringify(normalizedContact) : null,
@@ -294,9 +340,12 @@ exports.create = async (req, res) => {
         normalizedComponents.length ? JSON.stringify(normalizedComponents) : null,
       ],
     );
-    success(res, { id: result.insertId });
+    // 头衔经验：发帖 +10（每日前 5 帖有效，见 levelConfig）；发放结果随响应下发，客户端弹「经验+X」
+    const expAward = await awardExp(req.userId, 'post_create');
+    success(res, { id: result.insertId, expAward: expAward.awarded ? expAward : null });
   } catch (e) {
-    fail(res, safeMessage(e), 500);
+    // 内容安全命中/服务不可用会带 status + expose，需原样返回给用户
+    fail(res, e && e.expose ? e.message : safeMessage(e), (e && e.status) || 500);
   }
 };
 
@@ -380,7 +429,7 @@ exports.remove = async (req, res) => {
 exports.hiddenList = async (req, res) => {
   try {
     const [rows] = await pool.query(
-      `SELECT hp.created_at AS hidden_at, p.*, u.nick_name, u.avatar_url, u.campus, u.is_verified, u.cert_label, u.allow_anonymous_pm
+      `SELECT hp.created_at AS hidden_at, p.*, u.nick_name, u.avatar_url, u.campus, u.is_verified, u.cert_label, u.allow_anonymous_pm, u.exp AS author_exp, u.title_visible AS author_title_visible, u.display_title_level AS author_display_title_level, u.display_title_color AS author_display_title_color, u.extra_title_levels AS author_extra_title_levels, u.display_custom_title_id AS author_custom_title_id
        FROM post_hidden_preference hp
        JOIN forum_post p ON p.id = hp.post_id
        LEFT JOIN sys_user u ON p.user_id = u.id
@@ -506,6 +555,8 @@ exports.like = async (req, res) => {
       await conn.commit();
       const [posts] = await pool.query('SELECT user_id, title FROM forum_post WHERE id = ?', [req.params.id]);
       if (posts.length && Number(posts[0].user_id) !== Number(req.userId)) {
+        // 头衔经验：作者收到点赞 +2（每日上限见 levelConfig；自赞不发）
+        awardExp(posts[0].user_id, 'post_liked').catch(() => {});
         const [actors] = await pool.query('SELECT id, nick_name, avatar_url FROM sys_user WHERE id = ?', [req.userId]);
         const actor = actors.length ? { id: actors[0].id, nickName: actors[0].nick_name, avatarUrl: actors[0].avatar_url } : null;
         createNotification({
@@ -520,7 +571,12 @@ exports.like = async (req, res) => {
           postTitle: posts[0].title || ''
         }).catch(() => {});
       }
-      success(res, { liked: true });
+      // 头衔经验：点赞者本人获得（每日上限见 levelConfig；赞自己的帖子不发，防自刷）。
+      // 2026-11-10：取消「同一条只发一次」去重 —— 重复点赞正常计次发经验，
+      // 达到每日上限时 expAward=null，客户端回落显示「点赞成功」
+      const selfLike = posts.length && Number(posts[0].user_id) === Number(req.userId);
+      const likeExpAward = !selfLike ? await awardExp(req.userId, 'post_like') : { awarded: false };
+      success(res, { liked: true, expAward: likeExpAward.awarded ? likeExpAward : null });
     }
   } catch (e) {
     await conn.rollback();
@@ -608,6 +664,13 @@ exports.follow = async (req, res) => {
     }
     const [countRows] = await conn.query('SELECT follow_count FROM forum_post WHERE id = ?', [postId]);
     await conn.commit();
+    // 头衔经验：帖子被蹲贴，作者 +2（每日上限见 levelConfig；蹲自己的帖不发）
+    if (followed) {
+      const [[followPost]] = await pool.query('SELECT user_id FROM forum_post WHERE id = ?', [postId]);
+      if (followPost && !isSelfAction(req.userId, followPost.user_id)) {
+        awardExp(followPost.user_id, 'post_followed').catch(() => {});
+      }
+    }
     success(res, {
       followed,
       followCount: countRows.length ? (Number(countRows[0].follow_count) || 0) : 0,
@@ -632,7 +695,7 @@ exports.followedList = async (req, res) => {
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);
   const pageSize = clampPageSize(req.query.pageSize, 20);
   const offset = (page - 1) * pageSize;
-  const baseSelect = `SELECT p.*, u.nick_name, u.avatar_url, u.campus, u.is_verified, u.cert_label, u.allow_anonymous_pm,
+  const baseSelect = `SELECT p.*, u.nick_name, u.avatar_url, u.campus, u.is_verified, u.cert_label, u.allow_anonymous_pm, u.exp AS author_exp, u.title_visible AS author_title_visible, u.display_title_level AS author_display_title_level, u.display_title_color AS author_display_title_color, u.extra_title_levels AS author_extra_title_levels, u.display_custom_title_id AS author_custom_title_id,
       IFNULL((SELECT COUNT(*) FROM forum_post fp2 WHERE fp2.user_id = p.user_id AND fp2.status = 1), 0) AS post_count,
       IFNULL((SELECT 1 FROM forum_like l WHERE l.post_id = p.id AND l.user_id = ?), 0) AS isLiked`;
   try {
@@ -718,7 +781,7 @@ exports.hot = async (req, res) => {
   try {
     const hidden = hiddenPostFilter(req.userId || 0);
     const [rows] = await pool.query(
-      `SELECT p.*, u.nick_name, u.avatar_url, u.campus, u.is_verified, u.cert_label, u.allow_anonymous_pm,
+      `SELECT p.*, u.nick_name, u.avatar_url, u.campus, u.is_verified, u.cert_label, u.allow_anonymous_pm, u.exp AS author_exp, u.title_visible AS author_title_visible, u.display_title_level AS author_display_title_level, u.display_title_color AS author_display_title_color, u.extra_title_levels AS author_extra_title_levels, u.display_custom_title_id AS author_custom_title_id,
         IFNULL((SELECT COUNT(*) FROM forum_post fp2 WHERE fp2.user_id = p.user_id AND fp2.status = 1), 0) AS post_count
        FROM forum_post p LEFT JOIN sys_user u ON p.user_id = u.id
        WHERE p.status = 1${hidden.clause} ORDER BY p.view_count DESC, p.created_at DESC LIMIT 15`,
@@ -733,8 +796,16 @@ exports.hot = async (req, res) => {
   }
 };
 
+// 热度分：浏览 ×1 + 点赞 ×5 + 蹲贴 ×10（蹲贴=持续关注的强信号，权重最高）。
+// SQL 的 ORDER BY 与本函数是同一口径（两处都是字面量），改权重必须两处同步。
+// follow_count 是后加的列，旧行可能为 NULL，所以 SQL 侧同样 IFNULL 归零。
+const hotScoreOf = (row) =>
+  (Number(row.view_count) || 0) +
+  (Number(row.like_count) || 0) * 5 +
+  (Number(row.follow_count) || 0) * 10;
+
 exports.hotRank = async (req, res) => {
-  // 热榜：按 period 指定时间范围内的帖子，按浏览量排序
+  // 热榜：按 period 指定时间范围内的帖子，按热度分（浏览+点赞+蹲贴）排序
   // today 覆盖前天+昨天+今天三天；history 不限时间
   try {
     // today：前天+昨天+今天三天窗口（产品要求每日热榜覆盖近三天）
@@ -750,35 +821,63 @@ exports.hotRank = async (req, res) => {
       ? periodSince[req.query.period]
       : periodSince.today;
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 15, 1), 50);
-    const hidden = hiddenPostFilter(req.userId || 0);
+    const uid = req.userId || 0;
+    const hidden = hiddenPostFilter(uid);
     const [rows] = await pool.query(
-      `SELECT p.*, u.nick_name, u.avatar_url, u.campus, u.is_verified, u.cert_label, u.allow_anonymous_pm,
-        IFNULL((SELECT COUNT(*) FROM forum_post fp2 WHERE fp2.user_id = p.user_id AND fp2.status = 1), 0) AS post_count
+      `SELECT p.*, u.nick_name, u.avatar_url, u.campus, u.is_verified, u.cert_label, u.allow_anonymous_pm, u.exp AS author_exp, u.title_visible AS author_title_visible, u.display_title_level AS author_display_title_level, u.display_title_color AS author_display_title_color, u.extra_title_levels AS author_extra_title_levels, u.display_custom_title_id AS author_custom_title_id,
+        IFNULL((SELECT COUNT(*) FROM forum_post fp2 WHERE fp2.user_id = p.user_id AND fp2.status = 1), 0) AS post_count,
+        IFNULL((SELECT 1 FROM forum_like l WHERE l.post_id = p.id AND l.user_id = ?), 0) AS isLiked,
+        IFNULL((SELECT 1 FROM forum_favorite f WHERE f.post_id = p.id AND f.user_id = ?), 0) AS isFavorited,
+        IFNULL((SELECT 1 FROM forum_post_follow pf WHERE pf.post_id = p.id AND pf.user_id = ?), 0) AS isFollowed
        FROM forum_post p LEFT JOIN sys_user u ON p.user_id = u.id
        WHERE p.status = 1${since ? ` AND p.created_at >= ${since}` : ''}${hidden.clause}
-       ORDER BY p.view_count DESC, p.created_at DESC LIMIT ${limit}`,
-      hidden.params,
+       ORDER BY (p.view_count + IFNULL(p.like_count, 0) * 5 + IFNULL(p.follow_count, 0) * 10) DESC, p.created_at DESC LIMIT ?`,
+      [uid, uid, uid].concat(hidden.params, [limit]),
     );
     // 时间窗口内不足 limit 条时，用更早的高浏览帖子补齐，保证榜单始终接近 limit 条
     let list = rows;
     if (list.length < limit) {
       const excludeIds = list.map((r) => r.id);
       const [extra] = await pool.query(
-        `SELECT p.*, u.nick_name, u.avatar_url, u.campus, u.is_verified, u.cert_label, u.allow_anonymous_pm,
-          IFNULL((SELECT COUNT(*) FROM forum_post fp2 WHERE fp2.user_id = p.user_id AND fp2.status = 1), 0) AS post_count
+        `SELECT p.*, u.nick_name, u.avatar_url, u.campus, u.is_verified, u.cert_label, u.allow_anonymous_pm, u.exp AS author_exp, u.title_visible AS author_title_visible, u.display_title_level AS author_display_title_level, u.display_title_color AS author_display_title_color, u.extra_title_levels AS author_extra_title_levels, u.display_custom_title_id AS author_custom_title_id,
+          IFNULL((SELECT COUNT(*) FROM forum_post fp2 WHERE fp2.user_id = p.user_id AND fp2.status = 1), 0) AS post_count,
+          IFNULL((SELECT 1 FROM forum_like l WHERE l.post_id = p.id AND l.user_id = ?), 0) AS isLiked,
+          IFNULL((SELECT 1 FROM forum_favorite f WHERE f.post_id = p.id AND f.user_id = ?), 0) AS isFavorited,
+          IFNULL((SELECT 1 FROM forum_post_follow pf WHERE pf.post_id = p.id AND pf.user_id = ?), 0) AS isFollowed
          FROM forum_post p LEFT JOIN sys_user u ON p.user_id = u.id
          WHERE p.status = 1${hidden.clause}${excludeIds.length ? ` AND p.id NOT IN (${excludeIds.map(() => '?').join(',')})` : ''}
-         ORDER BY p.view_count DESC, p.created_at DESC LIMIT ${limit - list.length}`,
-        [...hidden.params, ...excludeIds],
+         ORDER BY (p.view_count + IFNULL(p.like_count, 0) * 5 + IFNULL(p.follow_count, 0) * 10) DESC, p.created_at DESC LIMIT ?`,
+        [uid, uid, uid].concat(hidden.params, excludeIds, [limit - list.length]),
       );
       list = list.concat(extra);
       list.sort(
         (a, b) =>
-          (Number(b.view_count) - Number(a.view_count)) ||
+          hotScoreOf(b) - hotScoreOf(a) ||
           (new Date(b.created_at) - new Date(a.created_at)),
       );
     }
-    success(res, { list: list.map((item) => mapPost(item, req.userId || 0)) });
+    success(res, { list: list.map((item) => mapPost(item, uid)) });
+  } catch (e) {
+    fail(res, safeMessage(e), 500);
+  }
+};
+
+// 校园交易「标记已售出」（2026-11-10）：发单人在三个点菜单里把帖子标记为已售出，
+// 展示层盖绿色「已售出」印章；再次调用传 sold=0 可取消标记。仅帖主（或内容管理员）可操作。
+exports.markTradeSold = async (req, res) => {
+  const postId = parseInt(req.params.id, 10);
+  if (!postId) return fail(res, "参数错误", 400);
+  const sold = Number(req.body && req.body.sold) ? 1 : 0;
+  try {
+    const [rows] = await pool.query("SELECT id, user_id, category FROM forum_post WHERE id = ?", [postId]);
+    if (!rows.length) return fail(res, "帖子不存在", 404);
+    const post = rows[0];
+    const isOwner = Number(post.user_id) === Number(req.userId);
+    const isMgr = req.user && hasPermission(req.user.role, "content.manage");
+    if (!isOwner && !isMgr) return fail(res, "只有帖主可以标记已售出", 403);
+    if (normalizeForumCategory(post.category) !== "校园交易") return fail(res, "只有校园交易帖子可以标记已售出", 400);
+    await pool.query("UPDATE forum_post SET trade_sold = ? WHERE id = ?", [sold, postId]);
+    success(res, { tradeSold: !!sold });
   } catch (e) {
     fail(res, safeMessage(e), 500);
   }

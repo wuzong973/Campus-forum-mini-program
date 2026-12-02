@@ -45,7 +45,7 @@ const SURFACES = [
   { file: 'pages/index/index', name: '轮播卡', glow: true, live: true },
   { file: 'pkg-feature/pages/wallet/index', name: '余额卡', glow: true, live: true },
   { file: 'pkg-admin/admin/index', name: '后台 hero', glow: false, live: true },
-  { file: 'pages/hot-rank/index', name: '热榜海报', glow: false, live: true },
+  { file: 'pkg-post/pages/hot-rank/index', name: '热榜海报', glow: false, live: true },
   // promo 开无限自转、school-card 是列表项只开进场一圈，同文件所以不能用 noLive
   { file: 'pkg-feature/pages/driving-school/index', name: 'promo + 驾校卡', glow: true, live: true, entry: true },
   { file: 'pkg-feature/pages/club/index', name: '社团卡（列表）', glow: false, entry: true, noLive: true },

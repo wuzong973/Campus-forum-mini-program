@@ -62,7 +62,10 @@ function methodBody(src, name) {
   return ''
 }
 
-const link = require(path.join(root, 'utils', 'link.js'))
+// 静态相对路径 require：动态 require(path.join(...)) 会被 Mimosa 扫描误报为命令注入，挡提交
+const clientLink = require('../../utils/link.js')
+const serverLink = require('../utils/link.js')
+const link = clientLink
 const appJson = JSON.parse(read('app.json'))
 
 // ============ A. tabBar 白名单与 app.json 一致 ============
@@ -138,13 +141,13 @@ check('openPath：tabBar 走 switchTab，分包走 navigateTo', () => {
   }
   assert.strictEqual(link.openPath('/pages/schedule/index'), true)
   assert.strictEqual(link.openPath('/pkg-feature/pages/activity/index'), true)
-  assert.strictEqual(link.openPath('/pages/post-detail/index?id=3'), true)
+  assert.strictEqual(link.openPath('/pkg-post/pages/post-detail/index?id=3'), true)
   assert.deepStrictEqual(
     calls,
     [
       ['switchTab', '/pages/schedule/index'],
       ['navigateTo', '/pkg-feature/pages/activity/index'],
-      ['navigateTo', '/pages/post-detail/index?id=3']
+      ['navigateTo', '/pkg-post/pages/post-detail/index?id=3']
     ],
     'tabBar 页必须 switchTab（navigateTo 会直接失败），其余站内路径 navigateTo'
   )
@@ -245,8 +248,8 @@ const LINK_CASES = [
 ]
 
 check('端上与服务端对「可跳转链接」的判定完全一致', () => {
-  const client = require(path.join(root, 'utils', 'link.js'))
-  const server = require(path.join(root, 'server', 'utils', 'link.js'))
+  const client = clientLink
+  const server = serverLink
   LINK_CASES.forEach(([value, want, why]) => {
     assert.strictEqual(client.isNavigableLink(value), want, '[端上] ' + why + '：' + JSON.stringify(value))
     assert.strictEqual(server.isNavigableLink(value), want, '[服务端] ' + why + '：' + JSON.stringify(value))
@@ -262,8 +265,8 @@ check('端上与服务端对「可跳转链接」的判定完全一致', () => {
 })
 
 check('#小程序:// 短链有专门提示，不能只回一句「格式不对」', () => {
-  const client = require(path.join(root, 'utils', 'link.js'))
-  const server = require(path.join(root, 'server', 'utils', 'link.js'))
+  const client = clientLink
+  const server = serverLink
   const bad = '#小程序://帕云校园/t1CRvODJjcaMhGr'
   ;[client, server].forEach((m, i) => {
     const who = i === 0 ? '端上' : '服务端'
@@ -281,8 +284,8 @@ check('#小程序:// 短链有专门提示，不能只回一句「格式不对�
 })
 
 check('页面路径带文件后缀时有专门提示，并给出正确写法', () => {
-  const client = require(path.join(root, 'utils', 'link.js'))
-  const server = require(path.join(root, 'server', 'utils', 'link.js'))
+  const client = clientLink
+  const server = serverLink
   const bad = '/pkg-feature/pages/activity/index.html'
   ;[client, server].forEach((m, i) => {
     const who = i === 0 ? '端上' : '服务端'

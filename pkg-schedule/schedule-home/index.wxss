@@ -249,7 +249,11 @@
 
 /* ===== 主按钮 ===== */
 .primary-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   height: 92rpx;
+  padding: 0;
   line-height: 92rpx;
   margin-top: 8rpx;
   border: none;

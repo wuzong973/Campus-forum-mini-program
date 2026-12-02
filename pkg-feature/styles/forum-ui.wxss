@@ -1,0 +1,138 @@
+/* 论坛视觉共享层（pkg-feature 专用，2026-11-18）
+   目的：校园评价 / 意见模块的「帖子卡片 + 评论区 + 评论输入面板」与论坛
+   （components/post-card、pages/post-detail）逐值一致。
+   分包页面无法 @import 主包页面级 WXSS（post-detail 的评论区样式就写在页面里），
+   故在此镜像一份；改这两处的视觉必须同步改本文件——
+   server/tests/review-comment-parity.test.js 会逐条比对关键值，漂移即失败。 */
+
+/* ===== 一、帖子卡片（对齐 components/post-card/post-card.wxss） ===== */
+.post-card { position: relative; margin: 0 0 16rpx; padding: 24rpx 22rpx 18rpx; background: #ffffff; border-radius: 24rpx; box-shadow: 0 3rpx 12rpx rgba(35, 50, 74, .05); }
+.post-card:active { background: #fbfcfe; }
+.post-header { display: flex; align-items: center; min-height: 64rpx; }
+.post-avatar { width: 60rpx; height: 60rpx; margin-right: 14rpx; border-radius: 50%; background: #eef2f7; flex: 0 0 auto; }
+.post-user-info { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4rpx; }
+.post-nick { overflow: hidden; color: #233247; font-size: 27rpx; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.post-nick-row { display: flex; align-items: center; gap: 8rpx; }
+/* 身份徽标（「作者」+ 分身 AN 角标）：逐值镜像 components/post-card/post-card.wxss，
+   意见卡片的昵称行与帖子卡片保持一致（2026-11-23） */
+.post-anonymous-label { display: inline-flex; align-items: center; overflow: hidden; height: 34rpx; flex: 0 0 auto; border-radius: 9rpx; background: #f34e72; color: #fff; font-size: 22rpx; font-weight: 700; line-height: 1; }
+.post-anonymous-main { display: inline-flex; align-items: center; height: 100%; padding: 0 11rpx; }
+.post-anonymous-tag { display: inline-flex; align-items: center; height: 100%; padding: 0 6rpx; background: #f6d84a; color: #4c5b22; font-size: 16rpx; line-height: 1; }
+.post-cert-label { flex: 0 0 auto; padding: 2rpx 10rpx; border-radius: 4rpx; background: linear-gradient(135deg, #667eea 0%, #764ba2); color: #fff; font-size: 20rpx; font-weight: 500; line-height: 1.4; }
+.post-meta { display: flex; align-items: center; gap: 9rpx; color: #9ea9b7; font-size: 21rpx; }
+.meta-dot { color: #d3d9e0; }
+.meta-category { flex: 0 1 auto; max-width: 168rpx; overflow: hidden; padding: 2rpx 10rpx; border-radius: 6rpx; background: #f0edff; color: #7268b8; font-size: 20rpx; text-overflow: ellipsis; white-space: nowrap; }
+.post-title { display: block; margin-top: 18rpx; color: #1c2e44; font-size: 30rpx; font-weight: 700; line-height: 1.45; }
+.post-content { display: flex; flex-wrap: wrap; margin-top: 16rpx; color: #1f3046; font-size: 29rpx; line-height: 1.5; word-break: break-word; }
+.post-full { margin-left: 8rpx; color: #3478f6; font-size: 25rpx; }
+.post-images { display: grid; gap: 8rpx; margin-top: 16rpx; }
+.images-single { width: 440rpx; grid-template-columns: 1fr; }
+.images-double { grid-template-columns: repeat(2, 1fr); }
+.images-grid { grid-template-columns: repeat(3, 1fr); }
+.post-img-wrap { position: relative; height: 164rpx; overflow: hidden; border-radius: 8rpx; background: #eef2f7; }
+.images-single .post-img-wrap { height: 310rpx; }
+.images-double .post-img-wrap { height: 228rpx; }
+.post-img { width: 100%; height: 100%; }
+.image-count { position: absolute; right: 8rpx; bottom: 8rpx; min-width: 44rpx; height: 32rpx; padding: 0 8rpx; border-radius: 16rpx; background: rgba(0, 0, 0, .56); color: #fff; font-size: 20rpx; line-height: 32rpx; text-align: center; }
+.post-footer { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin-top: 18rpx; padding-top: 14rpx; border-top: 1rpx solid #f0f2f5; }
+/* 底栏左侧容器：校区 / 状态等标签并排（与 post-card 的 .post-topic-meta 同值） */
+.post-topic-meta { display: flex; align-items: center; min-width: 0; gap: 10rpx; }
+.campus-tag { max-width: 138rpx; overflow: hidden; padding: 3rpx 8rpx; border-radius: 4rpx; background: #f0f5ff; color: #5e7fb6; font-size: 20rpx; text-overflow: ellipsis; white-space: nowrap; }
+.footer-actions { display: flex; align-items: center; justify-content: flex-end; gap: 18rpx; flex: 1; min-width: 0; }
+.footer-action { display: flex; align-items: center; gap: 6rpx; color: #99a5b4; font-size: 20rpx; white-space: nowrap; }
+.footer-action.active-like { color: #e75e6b; }
+.footer-action.active-follow { color: #6d9eeb; }
+
+/* ===== 二、评论区（对齐 pkg-post/pages/post-detail/index.wxss 的评论块） ===== */
+.comments-header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 18rpx; }
+.comments-tag { display: flex; align-items: center; gap: 10rpx; padding: 10rpx 26rpx; border-radius: 999rpx; background: #ffffff; box-shadow: 0 6rpx 16rpx rgba(46, 61, 82, 0.10); }
+.comments-tag-text { color: #2e3d52; font-size: 26rpx; font-weight: 600; }
+.comments-tag-count { color: #98a2b3; font-size: 22rpx; }
+.comment-sort { display: flex; gap: 4rpx; padding: 6rpx; border-radius: 999rpx; background: #f1f3f6; }
+.sort-option { padding: 8rpx 26rpx; border-radius: 999rpx; color: #6b7686; font-size: 24rpx; }
+.sort-option.active { background: #ffffff; color: #3478f6; font-weight: 600; box-shadow: 0 2rpx 8rpx rgba(46, 61, 82, 0.12); }
+.comment-item { position: relative; display: flex; align-items: flex-start; gap: 14rpx; padding: 20rpx 18rpx 16rpx; margin-bottom: 18rpx; border-radius: 16rpx; background: #f7f9fc; border-left: 6rpx solid #d7dee8; }
+.comment-avatar { width: 60rpx; height: 60rpx; border-radius: 50%; background: #edf1f6; flex: 0 0 auto; }
+.comment-content-wrap { flex: 1; min-width: 0; }
+.comment-reply-trigger { min-height: 64rpx; }
+.comment-head { display: flex; align-items: center; }
+.comment-head .comment-meta { flex: 1; min-width: 0; }
+.comment-meta { display: flex; align-items: center; gap: 12rpx; }
+.comment-nick { color: #203147; font-size: 27rpx; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comment-time { color: #a1aab6; font-size: 21rpx; flex: 0 0 auto; }
+.comment-more { flex: 0 0 auto; margin-left: 16rpx; padding: 6rpx 0 6rpx 16rpx; }
+.comment-more-icon { display: block; width: 40rpx; height: 40rpx; opacity: .62; }
+.comment-body { display: flex; align-items: center; margin-top: 5rpx; }
+.comment-text-wrap { flex: 1; min-width: 0; }
+.comment-text { display: block; margin-top: 6rpx; color: #27394f; font-size: 26rpx; line-height: 1.5; word-break: break-word; }
+.comment-reply-to { color: #3478f6; font-size: 25rpx; }
+.comment-image-list { display: flex; flex-wrap: wrap; gap: 8rpx; margin-top: 10rpx; }
+.comment-image { width: 130rpx; height: 130rpx; border-radius: 8rpx; background: #edf1f6; }
+.comment-like { display: flex; align-items: center; gap: 6rpx; flex: 0 0 auto; margin-left: 16rpx; color: #99a4b1; font-size: 21rpx; white-space: nowrap; }
+.comment-like .pa-icon { width: 40rpx; height: 40rpx; opacity: .8; }
+.comment-like .pa-icon.on { opacity: 1; }
+.comment-like .like-count { font-size: 22rpx; line-height: 1.2; }
+.comment-actions { display: flex; gap: 20rpx; margin-top: 12rpx; color: #98a3af; font-size: 22rpx; }
+.comment-actions .delete { color: #d8666d; }
+.reply-list { margin-top: 16rpx; }
+.reply-item { position: relative; display: flex; align-items: flex-start; gap: 12rpx; padding: 14rpx 16rpx; margin-top: 14rpx; border-radius: 14rpx; background: #ffffff; border-left: 5rpx solid #d7dee8; }
+.reply-avatar { width: 46rpx; height: 46rpx; flex: 0 0 auto; border-radius: 50%; background: #edf1f6; }
+.reply-content { flex: 1; min-width: 0; }
+.reply-item .comment-nick { font-size: 25rpx; }
+.reply-item .comment-text { font-size: 25rpx; }
+.reply-toggle { display: flex; align-items: center; gap: 12rpx; min-height: 54rpx; margin-top: 2rpx; color: #3478f6; font-size: 24rpx; font-weight: 600; }
+.reply-toggle-line { width: 34rpx; height: 1rpx; background: #cfd8e3; }
+.empty-comments { display: flex; flex-direction: column; align-items: center; gap: 8rpx; padding: 50rpx 0 30rpx; text-align: center; }
+.empty-comments-art { width: 300rpx; height: 300rpx; }
+.empty-comments-text { color: #a2acb8; font-size: 26rpx; }
+.load-more { text-align: center; padding: 16rpx 0 24rpx; font-size: 24rpx; color: #9aa4b2; }
+
+/* ===== 三、评论输入区（对齐 pages/post-detail 的「常态胶囊 + 评论面板」） ===== */
+.bottom-bar { position: fixed; z-index: 20; right: 0; bottom: 0; left: 0; padding: 12rpx 18rpx calc(12rpx + env(safe-area-inset-bottom)); background: #ffffff; border-top: 1rpx solid #edf0f4; }
+.comment-bar { display: flex; align-items: center; gap: 18rpx; }
+.bar-field { display: flex; align-items: center; flex: 1; min-width: 0; height: 72rpx; padding: 0 20rpx 0 16rpx; box-sizing: border-box; border-radius: 36rpx; background: #f3f5f8; }
+.bar-pencil { position: relative; width: 40rpx; height: 40rpx; flex: 0 0 auto; background-repeat: no-repeat; background-position: center; background-size: 28rpx 28rpx; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%2397a2b0' stroke-width='1.8' stroke-linejoin='round' d='M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 10.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a.9959.9959 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z'/%3E%3C/svg%3E"); }
+.bar-pencil::after { position: absolute; bottom: 0; left: 4rpx; width: 24rpx; height: 3rpx; border-radius: 2rpx; background: #35b9a6; opacity: .6; content: ''; }
+.bar-placeholder { flex: 1; min-width: 0; margin-left: 12rpx; overflow: hidden; color: #97a2b0; font-size: 26rpx; line-height: 40rpx; text-overflow: ellipsis; white-space: nowrap; }
+.bar-placeholder.has-draft { color: #1d3048; }
+.bar-draft-tag { flex: 0 0 auto; margin-left: 10rpx; padding: 2rpx 12rpx; border-radius: 16rpx; background: #e8f4ff; color: #3f86d6; font-size: 20rpx; }
+.composer-mask { position: fixed; z-index: 29; top: 0; right: 0; bottom: 0; left: 0; }
+.composer { position: fixed; z-index: 30; right: 0; bottom: 0; left: 0; padding: 6rpx 24rpx calc(10rpx + env(safe-area-inset-bottom)); background: #ffffff; border-top: 1rpx solid #edf0f4; box-shadow: 0 -8rpx 28rpx rgba(23, 38, 59, .06); }
+.composer-grip { display: flex; align-items: center; justify-content: center; height: 44rpx; }
+.composer-grip-bar { width: 72rpx; height: 8rpx; border-radius: 4rpx; background: #dbe2ea; }
+.composer-emojis { width: 100%; white-space: nowrap; }
+.composer-emoji { display: inline-flex; align-items: center; justify-content: center; width: 78rpx; height: 70rpx; font-size: 42rpx; }
+.composer-input { width: 100%; height: 220rpx; margin-top: 4rpx; padding: 18rpx; box-sizing: border-box; border: 1rpx solid #e8edf4; border-radius: 12rpx; background: #fafbfd; color: #1d3048; font-size: 28rpx; line-height: 1.6; }
+.composer-hint { color: #a5b0bf; }
+.composer-tools { display: flex; align-items: center; gap: 16rpx; margin-top: 14rpx; }
+.composer-chip { width: 66rpx; height: 66rpx; flex: 0 0 auto; box-sizing: border-box; border-radius: 16rpx; background-repeat: no-repeat; background-position: center; background-size: 38rpx 38rpx; }
+.composer-chip--album { position: relative; background-color: #e9f1ff; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%234a7aff' stroke-width='1.8' stroke-linejoin='round' d='M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zm-5.04-6.71l-2.75 3.54-1.96-2.36L6.5 17h11l-3.54-4.71z'/%3E%3C/svg%3E"); }
+/* 相册按钮上的已选数量角标（参考版式：选完图右上角红点「1」） */
+.composer-chip-badge { position: absolute; top: -10rpx; right: -10rpx; min-width: 30rpx; height: 30rpx; padding: 0 7rpx; box-sizing: border-box; border-radius: 15rpx; background: #ff4d4f; color: #ffffff; font-size: 20rpx; line-height: 30rpx; text-align: center; }
+.composer-chip--camera { background-color: #ffeceb; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23fa5151' stroke-width='1.8' stroke-linejoin='round' d='M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9z'/%3E%3C/svg%3E"); }
+.composer-chip--emoji { display: flex; align-items: center; justify-content: center; background-color: #fff6e2; color: #eba234; font-size: 36rpx; line-height: 1; }
+.composer-chip--emoji.on { background-color: #ffe4ae; box-shadow: inset 0 0 0 2rpx rgba(235, 162, 52, .45); }
+/* 未开启态：描边胶囊（白底 + 细灰边 + 灰字），与用户给的参考图一致；不用紫色 */
+.composer-anon { display: flex; align-items: center; gap: 6rpx; flex: 0 0 auto; height: 60rpx; padding: 0 20rpx; border-radius: 30rpx; background: #ffffff; border: 1rpx solid #dfe4ea; color: #868d93; font-size: 24rpx; white-space: nowrap; }
+.composer-anon-dot { width: 12rpx; height: 12rpx; border-radius: 50%; background: #b8bcc5; }
+.composer-anon.on { background: #17181c; border-color: #17181c; color: #ffffff; font-weight: 700; }
+.composer-anon.on .composer-anon-dot { background: #ffffff; }
+.composer-count { margin-left: auto; color: #a4aebc; font-size: 22rpx; }
+.composer-send { display: flex; align-items: center; justify-content: center; height: 62rpx; padding: 0 28rpx; border-radius: 31rpx; background: #cddff5; color: #ffffff; font-size: 26rpx; white-space: nowrap; }
+.composer-send.on { background: #3478f6; }
+.comment-preview-images { display: flex; flex-wrap: wrap; gap: 12rpx; padding: 12rpx 0 8rpx; }
+.comment-preview-item { position: relative; width: 132rpx; height: 132rpx; }
+.comment-preview-img, .comment-preview-video { width: 100%; height: 100%; border-radius: 12rpx; background: #f3f5f8; }
+.comment-preview-remove { position: absolute; top: -10rpx; right: -10rpx; width: 36rpx; height: 36rpx; line-height: 32rpx; text-align: center; border-radius: 50%; background: #364152; color: #fff; font-size: 26rpx; }
+
+/* ===== 四、操作栏图标（对齐 pages/post-detail 的 .pa-icon / .pa-thumb） =====
+   2026-11-18：点赞 / 评论改为圆润造型，路径与论坛侧逐字一致（护栏 action-icon-roundness） */
+.pa-icon { width: 38rpx; height: 38rpx; background-repeat: no-repeat; background-position: center; opacity: .74; flex: 0 0 auto; }
+.pa-icon.on { opacity: 1; }
+.pa-thumb { background-size: 78%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%238995a3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M3.2 9.7H4.9A1.7 1.7 0 0 1 6.6 11.4V19.3A1.7 1.7 0 0 1 4.9 21H3.2A1.7 1.7 0 0 1 1.5 19.3V11.4A1.7 1.7 0 0 1 3.2 9.7Z M18 2.5C19.3 2.7 20.1 3.9 19.9 5.2C19.6 6.6 19.6 7.6 20.3 8C21.6 8.3 22.7 9.3 22.6 10.9L21.4 17.9C21.2 19.7 19.7 21 17.9 21H10.6Q8.9 21 8.9 19.4V13.4C8.9 12.2 9.6 11.2 10.7 10.6L13.7 8.8C14.4 8.4 14.9 7.7 15 6.9L15.4 4.5C15.6 3.1 16.7 2.2 18 2.5Z'/%3E%3C/svg%3E"); }
+.pa-thumb.on { background-size: 85%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23e55b69' d='M3.2 9.7H4.9A1.7 1.7 0 0 1 6.6 11.4V19.3A1.7 1.7 0 0 1 4.9 21H3.2A1.7 1.7 0 0 1 1.5 19.3V11.4A1.7 1.7 0 0 1 3.2 9.7Z M18 2.5C19.3 2.7 20.1 3.9 19.9 5.2C19.6 6.6 19.6 7.6 20.3 8C21.6 8.3 22.7 9.3 22.6 10.9L21.4 17.9C21.2 19.7 19.7 21 17.9 21H10.6Q8.9 21 8.9 19.4V13.4C8.9 12.2 9.6 11.2 10.7 10.6L13.7 8.8C14.4 8.4 14.9 7.7 15 6.9L15.4 4.5C15.6 3.1 16.7 2.2 18 2.5Z'/%3E%3C/svg%3E"); }
+
+/* 点赞态与按压反馈（论坛评论区同款），跨页面复用 */
+.active-like { color: #e55b69; }
+.like-hover { opacity: .6; transform: scale(.96); }
+.pa-comment { background-size: 78%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%238995a3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M7.2 2.4H16.8A5 5 0 0 1 21.8 7.4V19.4Q21.8 22 19.5 20.8Q18.3 20.2 17.7 18.9L16.9 17.9H7.2A5 5 0 0 1 2.2 12.9V7.4A5 5 0 0 1 7.2 2.4Z'/%3E%3C/svg%3E"); }

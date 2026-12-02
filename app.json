@@ -11,10 +11,6 @@
     "pages/errand-complete/index",
     "pages/errand-cancel/index",
     "pages/campus-service/index",
-    "pages/post-publish/index",
-    "pages/post-detail/index",
-    "pages/hot-rank/index",
-    "pages/share/index",
     "pages/push-groups/index",
     "pages/chat/index",
     "pages/profile/index",
@@ -24,15 +20,18 @@
     "pages/my-posts/index",
     "pages/my-interactions/index",
     "pages/my-messages/index",
-    "pages/message-detail/index",
-    "pages/webview/index"
+    "pages/webview/index",
+    "pages/post-detail/index",
+    "pages/post-publish/index",
+    "pages/hot-rank/index"
   ],
   "subPackages": [
     {
       "root": "pkg-admin",
       "pages": [
         "admin/index",
-        "admin/edit/index"
+        "admin/edit/index",
+        "admin/title-edit/index"
       ]
     },
     {
@@ -52,7 +51,6 @@
       "root": "pkg-feature",
       "pages": [
         "pages/service-all/index",
-        "pages/rider-verify/index",
         "pages/repair/index",
         "pages/driving-school/index",
         "pages/driving-school/detail",
@@ -89,16 +87,29 @@
         "pages/review/list",
         "pages/review/target",
         "pages/review/publish",
+        "pages/trade/index",
+        "pages/trade/publish/index",
         "pages/wallet/index"
       ]
     },
     {
       "root": "pkg-user",
       "pages": [
+        "pages/message-detail/index",
         "pages/account-settings/index",
         "pages/settings/index",
         "pages/profile-edit/index",
-        "pages/blacklist/index"
+        "pages/blacklist/index",
+        "pages/exp-level/index",
+        "pages/student-verify/index"
+      ]
+    },
+    {
+      "root": "pkg-post",
+      "pages": [
+        "pages/post-detail/index",
+        "pages/post-publish/index",
+        "pages/hot-rank/index"
       ]
     }
   ],
@@ -155,8 +166,17 @@
   "__usePrivacyCheck__": true,
   "style": "v2",
   "sitemapLocation": "sitemap.json",
+  "usingComponents": {
+    "update-dialog": "/components/update-dialog/index"
+  },
   "lazyCodeLoading": "requiredComponents",
   "preloadRule": {
+    "pages/index/index": {
+      "network": "all",
+      "packages": [
+        "pkg-post"
+      ]
+    },
     "pages/schedule/index": {
       "network": "all",
       "packages": [

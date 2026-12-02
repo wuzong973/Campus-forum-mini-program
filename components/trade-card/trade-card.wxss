@@ -1,0 +1,33 @@
+.trade-card { overflow: hidden; border-radius: 16rpx; background: #fff; box-shadow: 0 6rpx 18rpx rgba(31, 52, 92, .06); }
+
+/* 封面：正方形，有图铺图、无图用文字色块（与参考图一致） */
+.tc-cover { position: relative; width: 100%; height: 0; padding-bottom: 100%; }
+.tc-cover-img, .tc-cover-text, .tc-badge, .tc-place, .tc-more { position: absolute; }
+.tc-cover-img { inset: 0; width: 100%; height: 100%; }
+.tc-cover-text { inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 26rpx; color: #fff; font-size: 30rpx; font-weight: 600; line-height: 1.5; text-align: center; }
+/* 封面文字单行截断：描述第一行超出卡片宽度时省略号收尾，不再折行 */
+.tc-cover-text-line { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* 已售出印章（2026-11-10）：绿色圆章盖在封面中央，微微旋转 */
+.tc-sold-stamp { position: absolute; top: 50%; left: 50%; z-index: 3; display: flex; align-items: center; justify-content: center; width: 148rpx; height: 148rpx; margin: -74rpx 0 0 -74rpx; border: 5rpx solid rgba(13, 148, 94, .85); border-radius: 50%; background: rgba(255, 255, 255, .16); color: #0d945e; font-size: 36rpx; font-weight: 800; letter-spacing: 4rpx; padding-left: 4rpx; transform: rotate(-12deg); }
+
+/* 类型角标：白描边 pill 压在封面右上（出售=红、求购=橙，对齐参考图配色） */
+.tc-badge { top: 16rpx; right: 16rpx; padding: 5rpx 18rpx; border: 3rpx solid #fff; border-radius: 999rpx; color: #fff; font-size: 22rpx; font-weight: 700; line-height: 1.4; }
+.tc-badge.is-sell { background: #ff5a5f; }
+.tc-badge.is-buy { background: #ff9a2e; }
+
+/* 地点标签：封面右下的深色半透明 pill */
+.tc-place { right: 16rpx; bottom: 16rpx; max-width: 62%; overflow: hidden; padding: 4rpx 14rpx; border-radius: 999rpx; background: rgba(0, 0, 0, .48); color: #fff; font-size: 20rpx; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 操作入口只在本人/管理员视角出现，普通访客看不到 */
+.tc-more { top: 14rpx; left: 14rpx; width: 44rpx; height: 44rpx; border-radius: 50%; background: rgba(0, 0, 0, .34); color: #fff; font-size: 24rpx; font-weight: 700; line-height: 44rpx; text-align: center; }
+
+.tc-body { padding: 16rpx 18rpx 18rpx; }
+.tc-title { display: -webkit-box; overflow: hidden; height: 44rpx; color: #222a37; font-size: 28rpx; line-height: 1.42; text-align: left; word-break: break-all; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
+
+.tc-foot { display: flex; align-items: center; justify-content: space-between; gap: 10rpx; margin-top: 12rpx; }
+.tc-seller { display: flex; align-items: center; min-width: 0; flex: 1; gap: 8rpx; }
+.tc-avatar { flex: 0 0 auto; width: 36rpx; height: 36rpx; border-radius: 50%; background: #eef1f5; }
+.tc-nick { overflow: hidden; color: #8a929e; font-size: 23rpx; text-overflow: ellipsis; white-space: nowrap; }
+.tc-price { flex: 0 0 auto; color: #ff7a00; font-size: 28rpx; font-weight: 700; }
+.tc-price.is-negotiable { color: #98a1ad; font-size: 24rpx; font-weight: 500; }

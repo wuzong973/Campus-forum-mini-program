@@ -3,7 +3,7 @@
     <view class="empty-orb">CP</view>
     <text class="empty-title">暂时没有可查看的配对</text>
     <text class="empty-sub">如果刚刚提交重新匹配，请等待下一批统一揭晓；也可以先看看历史配对。</text>
-    <button class="btn-secondary" hover-class="btn-press" hover-stay-time="90" bindtap="goHistory">查看历史匹配</button>
+    <button class="btn-secondary spring-btn" hover-class="btn-press press-spring" hover-stay-time="90" bindtap="goHistory">查看历史匹配</button>
   </view>
 
   <block wx:else>
@@ -63,8 +63,8 @@
         <text class="limit-sub">48 小时窗口剩余 <text class="limit-strong">{{windowRemain}}</text></text>
       </view>
       <view class="limit-actions">
-        <view class="link-btn" hover-class="link-press" hover-stay-time="80" bindtap="goHistory">历史匹配</view>
-        <button class="btn-ghost" hover-class="btn-press" hover-stay-time="90" disabled="{{!match.canRematch}}" bindtap="openRematch">{{rematchLabel}}</button>
+        <view class="link-btn spring-btn" hover-class="link-press press-spring" hover-stay-time="80" bindtap="goHistory">历史匹配</view>
+        <button class="btn-ghost spring-btn" hover-class="btn-press press-spring" hover-stay-time="90" disabled="{{!match.canRematch}}" bindtap="openRematch">{{rematchLabel}}</button>
       </view>
     </view>
 
@@ -82,7 +82,7 @@
     <view class="bottom-space"></view>
 
     <view class="result-footer {{motionOn ? 'anim-footer' : ''}}">
-      <button class="btn-primary" hover-class="btn-press" hover-stay-time="90" bindtap="goChat">{{match.status === 'active' ? '去和 TA 打个招呼' : '查看聊天记录'}}</button>
+      <button class="btn-primary spring-btn" hover-class="btn-press press-spring" hover-stay-time="90" bindtap="goChat">{{match.status === 'active' ? '去和 TA 打个招呼' : '查看聊天记录'}}</button>
       <text class="footer-note">{{match.status === 'active' ? '对方也已看到匹配结果 · 双方确认后开启 7 天任务' : '本轮匹配已结束 · 历史聊天记录只读'}}</text>
     </view>
   </block>
@@ -106,8 +106,10 @@
     <view class="modal-rule">· 本轮还剩 <text class="modal-strong">{{match.window.remaining}}</text> 次重新匹配机会</view>
     <view class="modal-rule">· 达到 10 位后只能查看历史，不能再匹配新同学</view>
     <view class="modal-actions">
-      <button class="btn-secondary" hover-class="btn-press" hover-stay-time="90" disabled="{{rematching}}" bindtap="closeRematch">再想想</button>
-      <button class="btn-primary" hover-class="btn-press" hover-stay-time="90" loading="{{rematching}}" disabled="{{rematching}}" bindtap="confirmRematch">{{rematching ? '正在重新匹配…' : '确认重新匹配'}}</button>
+      <button class="btn-secondary spring-btn" hover-class="btn-press press-spring" hover-stay-time="90" disabled="{{rematching}}" bindtap="closeRematch">再想想</button>
+      <button class="btn-primary spring-btn" hover-class="btn-press press-spring" hover-stay-time="90" loading="{{rematching}}" disabled="{{rematching}}" bindtap="confirmRematch">{{rematching ? '正在重新匹配…' : '确认重新匹配'}}</button>
     </view>
   </view>
 </view>
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

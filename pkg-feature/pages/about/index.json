@@ -2,5 +2,8 @@
   "navigationBarTitleText": "关于我们",
   "navigationBarBackgroundColor": "#FFFFFF",
   "navigationBarTextStyle": "black",
-  "backgroundColor": "#F5F7FB"
+  "backgroundColor": "#F5F7FB",
+  "usingComponents": {
+    "update-dialog": "/components/update-dialog/index"
+  }
 }

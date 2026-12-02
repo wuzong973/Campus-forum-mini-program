@@ -211,7 +211,7 @@ Page({
 
   previewPhoto(e) {
     const url = e.currentTarget.dataset.url
-    if (url) wx.previewImage({ urls: [url] })
+    if (url) wx.previewImage({ urls: [url], showmenu: true })
   },
 
   noop() {}

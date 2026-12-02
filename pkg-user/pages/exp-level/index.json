@@ -1,0 +1,9 @@
+{
+  "navigationBarTitleText": "经验等级",
+  "enablePullDownRefresh": true,
+  "backgroundTextStyle": "dark",
+  "usingComponents": {
+    "level-up-modal": "/components/level-up-modal/index",
+    "title-redeem": "/components/title-redeem/index"
+  }
+}

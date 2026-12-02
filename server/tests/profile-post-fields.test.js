@@ -43,6 +43,7 @@ const DB_POST = {
   like_count: 3,
   comment_count: 9,
   favorite_count: 1,
+  follow_count: 4,
   share_count: 0,
   view_count: 280,
   status: 1,
@@ -141,6 +142,7 @@ async function main() {
   check(() => {
     assert.strictEqual(post.likeCount, 3, 'likeCount 应来自 DB')
     assert.strictEqual(post.commentCount, 9, 'commentCount 应来自 DB')
+    assert.strictEqual(post.followCount, 4, 'followCount 应来自 DB（卡片「蹲贴」项读它）')
     assert.strictEqual(post.nickName, '[WECOM_ACCOUNT]', '昵称应来自 DB')
     assert.strictEqual(post.certLabel, '官方', '认证标签应来自 DB')
   }, '字段值来自数据库')
@@ -153,9 +155,12 @@ async function main() {
     assert.ok(listQuery, '应记录到主页帖子列表查询')
     assert.match(listQuery.text, /FROM forum_like l WHERE l\.post_id = p\.id AND l\.user_id = \?/,
       '主页帖子查询必须带 isLiked 子查询；缺了它，「我的帖子」列表的点赞按钮永远不亮')
-    assert.deepStrictEqual(listQuery.params, [50, 50, 30, 0],
-      '参数顺序应为 [currentUserId, profileId, pageSize, offset] —— 新增子查询后漏补参数会整体错位')
+    assert.match(listQuery.text, /FROM forum_post_follow pf WHERE pf\.post_id = p\.id AND pf\.user_id = \?/,
+      '主页帖子查询必须带 isFollowed 子查询；缺了它，卡片的「蹲贴」项在主页永远不亮')
+    assert.deepStrictEqual(listQuery.params, [50, 50, 50, 30, 0],
+      '参数顺序应为 [currentUserId, currentUserId, profileId, pageSize, offset] —— 子查询各占一个占位符，漏补会整体错位')
     assert.strictEqual(post.isLiked, false, 'DB 未点赞时应下发 false')
+    assert.strictEqual(post.isFollowed, false, 'DB 未蹲贴时应下发 false')
   }, '未点赞态')
 
   // ===== 5) 已点赞：让「为真」的分支有专属输入 =====
@@ -222,7 +227,7 @@ async function main() {
   // 同一功能在别处已叫「分身私信」（聊天页、发帖页的说明文案），
   // 术语不统一会让用户以为是两个不同的设置，因此锁住发帖页的标题。
   check(() => {
-    const wxml = fs.readFileSync(path.join(__dirname, '..', '..', 'pages', 'post-publish', 'index.wxml'), 'utf8')
+    const wxml = fs.readFileSync(path.join(__dirname, '..', '..', 'pkg-post', 'pages', 'post-publish', 'index.wxml'), 'utf8')
     assert.ok(wxml.indexOf('允许被分身私信') > -1, '发帖页标题应为「允许被分身私信」')
     assert.ok(wxml.indexOf('允许被匿名私信') === -1, '不应再出现旧文案「允许被匿名私信」')
   }, '文案口径统一')

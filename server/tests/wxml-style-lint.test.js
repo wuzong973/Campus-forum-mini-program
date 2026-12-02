@@ -1,7 +1,7 @@
 /**
  * WXML 内联样式的开发者工具 lint 护栏（无需真机）
  *
- * 背景（2026-10-07 实测）：`pages/post-detail/index.wxml` 的投票进度条
+ * 背景（2026-10-07 实测）：`pkg-post/pages/post-detail/index.wxml` 的投票进度条
  *   style="width: {{option._pct}}%"
  * 在「问题」面板报 `semi-colon expected css(css-semicolonexpected)`，
  * 而同一文件里 `bottom: {{keyboardHeight}}px;` 不报 —— 触发点是

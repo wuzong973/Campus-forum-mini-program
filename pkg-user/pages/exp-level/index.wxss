@@ -1,0 +1,79 @@
+/* 经验等级页（2026-11-11 按参考图四一比一复刻）：
+   浅灰底 + 白卡分组；橙块等级徽章；绿色头衔芯片；四列渐变色芯片；今日经验进度。 */
+.page { min-height: 100vh; padding: 24rpx 24rpx 60rpx; box-sizing: border-box; background: #f5f6f8; }
+
+/* ===== 顶部等级卡 ===== */
+.level-card { position: relative; overflow: hidden; padding: 32rpx 30rpx 26rpx; border-radius: 24rpx; background: #ffffff; box-shadow: 0 2rpx 12rpx rgba(31, 42, 61, .04); }
+/* 右上角淡橙光晕：参考图四的暖色装饰，只铺在卡片右上，不压文字 */
+.level-card::after { position: absolute; top: -60rpx; right: -60rpx; width: 320rpx; height: 320rpx; border-radius: 50%; background: radial-gradient(circle, rgba(255, 197, 143, .55) 0%, rgba(255, 197, 143, 0) 68%); content: ''; }
+.level-hero { position: relative; z-index: 1; display: flex; align-items: center; }
+.level-badge { display: flex; align-items: center; justify-content: center; width: 120rpx; height: 120rpx; flex: 0 0 auto; border-radius: 32rpx; background: linear-gradient(160deg, #ffa726 0%, #f57c00 100%); color: #ffffff; font-size: 60rpx; font-weight: 800; letter-spacing: -1rpx; }
+.level-meta { margin-left: 24rpx; min-width: 0; }
+.level-reward-row { display: flex; align-items: center; }
+.level-reward-label { color: #8b95a3; font-size: 25rpx; }
+.level-reward-chip { margin-left: 12rpx; padding: 4rpx 14rpx; border: 1rpx solid #cfe8d8; border-radius: 8rpx; background: #eaf7ef; color: #3f9a68; font-size: 22rpx; font-weight: 600; }
+.level-total { display: block; margin-top: 14rpx; color: #6b7482; font-size: 27rpx; }
+.level-progress { position: relative; z-index: 1; height: 12rpx; margin-top: 28rpx; border-radius: 999rpx; background: #eef0f4; overflow: hidden; }
+.level-progress-fill { height: 100%; border-radius: 999rpx; background: linear-gradient(90deg, #ffcf4d 0%, #ffa000 100%); transition: width .3s ease; }
+.level-progress-nums { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin-top: 14rpx; color: #9aa4b2; font-size: 22rpx; }
+.level-need { color: #f5a623; font-size: 23rpx; font-weight: 700; }
+
+/* ===== 分组卡片 ===== */
+.section-card { margin-top: 20rpx; padding: 30rpx 28rpx 14rpx; border-radius: 24rpx; background: #ffffff; box-shadow: 0 2rpx 12rpx rgba(31, 42, 61, .04); }
+.section-head { display: flex; align-items: center; margin-bottom: 20rpx; }
+.section-icon { width: 38rpx; height: 38rpx; margin-right: 12rpx; background-repeat: no-repeat; background-position: center; background-size: 38rpx 38rpx; }
+.section-title { color: #1f2937; font-size: 32rpx; font-weight: 800; letter-spacing: .5rpx; }
+.group-label { display: block; margin: 4rpx 0 16rpx; color: #98a2ae; font-size: 24rpx; }
+
+/* 头衔图标：绿圈人像 */
+.icon-title { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9.2' fill='none' stroke='%2322b26b' stroke-width='1.6'/%3E%3Ccircle cx='12' cy='10' r='2.6' fill='none' stroke='%2322b26b' stroke-width='1.6'/%3E%3Cpath d='M7.2 17.4c.7-2.1 2.6-3.3 4.8-3.3s4.1 1.2 4.8 3.3' fill='none' stroke='%2322b26b' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E"); }
+/* 头衔颜色图标：三色圆点 */
+.icon-color { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='8.6' cy='8.4' r='3.1' fill='none' stroke='%23f472b6' stroke-width='1.6'/%3E%3Ccircle cx='15.4' cy='8.4' r='3.1' fill='none' stroke='%23a855f7' stroke-width='1.6'/%3E%3Ccircle cx='12' cy='14.6' r='3.1' fill='none' stroke='%236366f1' stroke-width='1.6'/%3E%3C/svg%3E"); }
+/* 经验获取图标：金色星星 */
+.icon-exp { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3.4l2.5 5.1 5.6.8-4.1 4 1 5.6-5-2.6-5 2.6 1-5.6-4.1-4 5.6-.8z' fill='none' stroke='%23f5b301' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+
+/* ===== 兑换头衔入口（2026-11-25）：头衔板块标题行右侧，紫色礼物胶囊 =====
+   位置对齐参考图一红圈；视觉语言取自参考图三的「兑换头衔」行（紫色礼物图标 + 文案 + 箭头） */
+.redeem-entry { display: flex; align-items: center; margin-left: auto; padding: 8rpx 16rpx 8rpx 14rpx; border-radius: 999rpx; background: #f3efff; }
+.redeem-entry-icon { width: 30rpx; height: 30rpx; margin-right: 8rpx; background-repeat: no-repeat; background-position: center; background-size: 30rpx 30rpx; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='3.6' y='9' width='16.8' height='11' rx='2' fill='none' stroke='%237c5cd6' stroke-width='1.7'/%3E%3Crect x='2.8' y='6.2' width='18.4' height='3.6' rx='1.2' fill='none' stroke='%237c5cd6' stroke-width='1.7'/%3E%3Cpath d='M12 6.2v13.8' stroke='%237c5cd6' stroke-width='1.7'/%3E%3Cpath d='M12 6.2c-1.2-2.4-4.6-2.9-5.1-.6-.3 1.5 1.6 2.2 5.1.6zm0 0c1.2-2.4 4.6-2.9 5.1-.6.3 1.5-1.6 2.2-5.1.6z' fill='none' stroke='%237c5cd6' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.redeem-entry-text { color: #7c5cd6; font-size: 23rpx; font-weight: 600; letter-spacing: .5rpx; }
+.redeem-entry-chev { margin-left: 4rpx; color: #a794e0; font-size: 26rpx; line-height: 1; }
+
+/* ===== 头衔芯片：自适应宽度，一行 4 个左右 ===== */
+.chip-wrap { display: flex; flex-wrap: wrap; }
+.title-chip { position: relative; display: flex; align-items: center; justify-content: center; margin: 0 10rpx 12rpx 0; padding: 8rpx 12rpx; border: 1rpx solid #cfe8d8; border-radius: 6rpx; background: #eef8f2; color: #3f9a68; font-size: 20rpx; font-weight: 600; }
+/* 佩戴态：加深描边 + 底色；右上角挂一个小勾，绝对定位不占宽度（否则会把 4 列挤成 3 列） */
+.title-chip.worn { border-color: #2f9e63; background: #e0f4ea; color: #26854f; }
+.title-chip.worn::after { position: absolute; top: -8rpx; right: -8rpx; width: 22rpx; height: 22rpx; border-radius: 50%; background: #2f9e63; color: #ffffff; font-size: 14rpx; font-weight: 700; line-height: 22rpx; text-align: center; content: '✓'; }
+
+/* ===== 限定头衔（2026-11-25c）：两段名称 + 渐变，样式 1 用渐变文字 ===== */
+.ct-wrap { display: flex; flex-wrap: wrap; }
+.ct-chip { position: relative; display: inline-flex; align-items: center; max-width: 420rpx; min-height: 44rpx; margin: 0 12rpx 12rpx 0; padding: 0 14rpx; border-radius: 8rpx; }
+/* 佩戴态：白色内描边 + 右上角小勾（与等级头衔/颜色芯片同款）。
+   过去只有内描边，满色渐变上几乎看不出来 —— 用户以为没戴上又点一下，结果反而取消。 */
+.ct-chip.worn { box-shadow: inset 0 0 0 3rpx rgba(255, 255, 255, .92); }
+.ct-chip.worn::after { position: absolute; top: -8rpx; right: -8rpx; width: 22rpx; height: 22rpx; border-radius: 50%; background: #2f9e63; color: #ffffff; font-size: 14rpx; font-weight: 700; line-height: 22rpx; text-align: center; content: '✓'; }
+.ct-chip .ct-block { margin-right: 6rpx; padding: 1rpx 8rpx; border-radius: 4rpx; color: #ffffff; font-size: 19rpx; font-weight: 600; }
+.ct-chip .ct-text { color: #ffffff; font-size: 21rpx; font-weight: 600; }
+/* 渐变文字：小程序需要 -webkit- 前缀 */
+.ct-chip .ct-text.ct-grad { -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* ===== 头衔颜色芯片：固定四列 ===== */
+.color-wrap { display: flex; flex-wrap: wrap; }
+.color-chip { position: relative; display: flex; align-items: center; justify-content: center; width: 150rpx; height: 54rpx; margin: 0 10rpx 12rpx 0; border-radius: 8rpx; color: #ffffff; font-size: 19rpx; font-weight: 700; letter-spacing: .5rpx; text-shadow: 0 1rpx 2rpx rgba(0, 0, 0, .12); }
+/* 佩戴态：白色内描边 + 右上角小勾（与头衔芯片同款；渐变本身已是满色，不降透明度） */
+.color-chip.worn { box-shadow: inset 0 0 0 4rpx rgba(255, 255, 255, .92); }
+/* 勾为绿色实心圆 + 白勾：压在任意渐变与白卡上都看得见；绝对定位不占宽，四列不会被挤成三列 */
+.color-chip.worn::after { position: absolute; top: -8rpx; right: -8rpx; width: 22rpx; height: 22rpx; border-radius: 50%; background: #2f9e63; color: #ffffff; font-size: 14rpx; font-weight: 700; line-height: 22rpx; text-align: center; content: '✓'; }
+.chip-pressed { transform: scale(.96); }
+
+/* ===== 经验获取明细 ===== */
+.rule-row { display: flex; align-items: center; min-height: 76rpx; }
+.rule-label { flex: 0 0 auto; width: 236rpx; color: #2f3a48; font-size: 25rpx; font-weight: 700; }
+.rule-track { flex: 1; min-width: 0; height: 10rpx; margin: 0 16rpx; border-radius: 999rpx; background: #eef0f4; overflow: hidden; }
+.rule-fill { height: 100%; border-radius: 999rpx; background: #22b26b; }
+.rule-fill.done { background: #b7e6cd; }
+.rule-count { flex: 0 0 auto; width: 78rpx; color: #9aa4b2; font-size: 22rpx; text-align: right; }
+
+.state-tip { padding: 60rpx 0; color: #9aa4b2; font-size: 26rpx; text-align: center; }
+.foot-tip { margin-top: 22rpx; color: #a8b2bf; font-size: 22rpx; text-align: center; }

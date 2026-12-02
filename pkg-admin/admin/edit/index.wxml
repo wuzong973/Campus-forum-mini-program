@@ -140,9 +140,9 @@
         </view>
       </block>
 
-      <block wx:elif="{{form.type === 'publish_banner'}}">
+      <block wx:elif="{{form.type === 'publish_banner' || form.type === 'publish_banner_post' || form.type === 'publish_banner_errand' || form.type === 'hall_banner'}}">
         <view class="form-item">
-          <view class="form-label">横幅文字 <text class="form-req">*</text>（展示在「发布帖子」「发布跑腿」页顶部）</view>
+          <view class="form-label">横幅文字 <text class="form-req">*</text>（{{form.type === 'publish_banner' ? '展示在发布页顶部' : (form.type === 'publish_banner_errand' ? '只展示在「发布跑腿」页顶部' : (form.type === 'hall_banner' ? '只展示在「接单大厅」页顶部' : '只展示在「发布帖子」页顶部'))}}）</view>
           <input data-key="title" value="{{form.title}}" maxlength="40" placeholder="例如：禁止引导私下交易，违规封禁！" bindinput="formInput"/>
         </view>
         <view class="form-item">
@@ -178,6 +178,16 @@
           <view class="form-label">小图标（emoji，可选，展示在横幅文字前）</view>
           <input data-key="meta.icon" value="{{form.meta.icon}}" maxlength="4" placeholder="例如：🚫 或 ⚠️" bindinput="formInput"/>
         </view>
+        <view class="form-item" wx:if="{{form.type === 'hall_banner'}}">
+          <view class="form-label">横幅配图（可选；展示在横幅右侧，建议 1:1 正方形小图）</view>
+          <view class="img-grid">
+            <view class="img-item" wx:if="{{form.meta.image}}">
+              <image class="img-thumb" src="{{form.meta.image}}" mode="aspectFill" data-url="{{form.meta.image}}" bindtap="previewImage"></image>
+              <text class="img-remove" catchtap="clearFormImage" data-key="image">×</text>
+            </view>
+            <view wx:else class="upload-add upload-add--grid" bindtap="chooseFormImage" data-key="image">＋</view>
+          </view>
+        </view>
         <view class="form-item">
           <view class="form-label">跳转链接（可选；用户点击横幅后跳转；留空则跳转横幅详情页）</view>
           <link-picker value="{{form.meta.link}}" bind:change="onPublishBannerLinkPicked" />
@@ -193,6 +203,34 @@
         <view class="form-item">
           <view class="form-label">详情内容（可选；横幅详情页正文，换行分段）</view>
           <textarea data-key="meta.detailContent" value="{{form.meta.detailContent}}" maxlength="2000" placeholder="向用户详细说明横幅内容…" bindinput="formInput"/>
+        </view>
+      </block>
+
+      <block wx:elif="{{form.type === 'app_version_notes'}}">
+        <view class="form-item">
+          <view class="form-label">版本号 <text class="form-req">*</text>（与发版一致，展示在更新弹窗顶部）</view>
+          <input data-key="title" value="{{form.title}}" maxlength="20" placeholder="例如：1.4.0" bindinput="formInput"/>
+        </view>
+        <view class="form-item">
+          <view class="form-label">发布日期（YYYY-MM-DD，展示在版本号旁）</view>
+          <input data-key="meta.releasedAt" value="{{form.meta.releasedAt}}" maxlength="10" placeholder="例如：2026-11-05" bindinput="formInput"/>
+        </view>
+        <view class="form-item">
+          <view class="form-label">更新说明 <text class="form-req">*</text>（每行一条，保存后按编号展示）</view>
+          <textarea data-key="meta.notesText" value="{{form.meta.notesText}}" maxlength="2000" placeholder="新增…&#10;优化…&#10;修复…" bindinput="formInput"/>
+        </view>
+        <view class="form-item">
+          <view class="form-label">公告图片（选填，最多 3 张，展示在更新弹窗与「关于-更新说明」列表）</view>
+          <view class="img-grid">
+            <view class="img-item" wx:for="{{form.meta.images}}" wx:key="index">
+              <image class="img-thumb" src="{{item}}" mode="aspectFill" data-url="{{item}}" bindtap="previewImage"></image>
+              <text class="img-remove" data-index="{{index}}" catchtap="removeImage">×</text>
+            </view>
+            <view wx:if="{{form.meta.images.length < 3}}" class="upload-add upload-add--grid" bindtap="addImages" data-max="3">＋</view>
+          </view>
+        </view>
+        <view class="form-item" wx:if="{{form.id}}">
+          <view class="upload-tip">当前是「编辑历史公告」，保存会覆盖这一条。要发布新公告请返回列表点「发布新公告」，旧公告会保留在列表里。</view>
         </view>
       </block>
 
@@ -735,6 +773,16 @@
         <view class="form-label">报名提示内容</view>
         <textarea data-key="signupContent" value="{{form.signupContent}}" maxlength="200" placeholder="报名成功后向参与者展示的提示（选填）" bindinput="formInput"/>
       </view>
+      <view class="form-item">
+        <view class="form-label">报名图片（选填，最多 5 张；详情页报名卡下方展示，如客服/群二维码）</view>
+        <view class="img-grid">
+          <view class="img-item" wx:for="{{form.signupImages}}" wx:key="index">
+            <image class="img-thumb" src="{{item}}" mode="aspectFill" data-url="{{item}}" data-field="signupImages" bindtap="previewImage"></image>
+            <text class="img-remove" data-index="{{index}}" data-field="signupImages" catchtap="removeImage">×</text>
+          </view>
+          <view wx:if="{{form.signupImages.length < 5}}" class="upload-add upload-add--grid" bindtap="addImages" data-max="5" data-field="signupImages">＋</view>
+        </view>
+      </view>
     </block>
 
     <!-- ============ post：编辑帖子 ============ -->
@@ -775,3 +823,5 @@
 </view>
 
 <color-picker show="{{colorPickerShow}}" value="{{colorPickerValue}}" title="{{colorPickerTitle}}" bind:close="onColorPickerClose" bind:confirm="onColorPickerConfirm" />
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

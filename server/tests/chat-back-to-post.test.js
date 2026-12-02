@@ -145,7 +145,7 @@ async function runSendCase(options) {
   lastSendArgs = null
   historyResponse = null
   currentStack = [
-    { route: 'pages/post-detail/index', options: { id: '12' } },
+    { route: 'pkg-post/pages/post-detail/index', options: { id: '12' } },
     { route: 'pages/chat/index' }
   ]
   const instance = Object.assign({}, pageDefinition, { data: JSON.parse(JSON.stringify(baseData)) })
@@ -161,7 +161,7 @@ const assertCase = (result, expected, message) => assert.deepStrictEqual(core(re
 
 // 1) 帖子详情 → 聊天：携带 postId，精确命中原实例，返回 1 层
 let result = runCase({
-  stack: [{ route: 'pages/post-detail/index', options: { id: '12' } }, { route: 'pages/chat/index' }],
+  stack: [{ route: 'pkg-post/pages/post-detail/index', options: { id: '12' } }, { route: 'pages/chat/index' }],
   options: { postId: '12' }
 })
 assertCase(result, { delta: 1, url: '', show: true }, '路径1 帖子详情→聊天 应返回原帖')
@@ -169,7 +169,7 @@ assertCase(result, { delta: 1, url: '', show: true }, '路径1 帖子详情→�
 // 2) 帖子详情 → 个人主页 → 聊天：postId 由个人主页透传，跨 2 层返回原帖
 result = runCase({
   stack: [
-    { route: 'pages/post-detail/index', options: { id: '12' } },
+    { route: 'pkg-post/pages/post-detail/index', options: { id: '12' } },
     { route: 'pages/profile/index', options: { id: '7', postId: '12' } },
     { route: 'pages/chat/index' }
   ],
@@ -180,7 +180,7 @@ assertCase(result, { delta: 2, url: '', show: true }, '路径2 帖子详情→�
 // 3) 同上但个人主页漏传 postId 时，仍应由页面栈优先命中帖子详情页（不能退回个人主页）
 result = runCase({
   stack: [
-    { route: 'pages/post-detail/index', options: { id: '12' } },
+    { route: 'pkg-post/pages/post-detail/index', options: { id: '12' } },
     { route: 'pages/profile/index', options: { id: '7' } },
     { route: 'pages/chat/index' }
   ],
@@ -191,13 +191,13 @@ assertCase(result, { delta: 2, url: '', show: true }, '个人主页不应抢占�
 // 4) 携带 postId 但原帖详情页已不在页面栈：跳转该帖子，而不是退回中间页
 result = runCase({
   stack: [
-    { route: 'pages/post-detail/index', options: { id: '99' } },
+    { route: 'pkg-post/pages/post-detail/index', options: { id: '99' } },
     { route: 'pages/profile/index', options: { id: '7' } },
     { route: 'pages/chat/index' }
   ],
   options: { postId: '12' }
 })
-assertCase(result, { delta: 0, url: '/pages/post-detail/index?id=12', show: true }, '原帖不在栈时应跳转原帖')
+assertCase(result, { delta: 0, url: '/pkg-post/pages/post-detail/index?id=12', show: true }, '原帖不在栈时应跳转原帖')
 
 // 5) 列表卡片入口（无 postId）：退回列表页
 result = runCase({
@@ -212,7 +212,7 @@ result = runCase({
   options: {},
   cachePostId: 12
 })
-assertCase(result, { delta: 0, url: '/pages/post-detail/index?id=12', show: true }, '缓存来源帖子应兜底')
+assertCase(result, { delta: 0, url: '/pkg-post/pages/post-detail/index?id=12', show: true }, '缓存来源帖子应兜底')
 
 // 7) 无任何帖子上下文：不展示入口
 result = runCase({ stack: [{ route: 'pages/chat/index' }], options: {} })
@@ -242,7 +242,7 @@ result = runCase({
 })
 assertCase(
   result,
-  { delta: 0, url: '/pages/post-detail/index?id=12', show: true },
+  { delta: 0, url: '/pkg-post/pages/post-detail/index?id=12', show: true },
   '首页私信入口→聊天：有缓存的来源帖子时应回到原帖，而不是首页'
 )
 
@@ -261,7 +261,7 @@ assertCase(
   assert.strictEqual(homeEntry.show, true, '首页私信入口应从服务端拿到来源帖子并补显入口')
   assert.strictEqual(
     homeEntry.url,
-    '/pages/post-detail/index?id=12',
+    '/pkg-post/pages/post-detail/index?id=12',
     '服务端来源帖子应覆盖「退回首页」的兜底目标'
   )
 })()
@@ -271,11 +271,11 @@ result = runCase({
   stack: [{ route: 'pages/profile/index', options: { id: '7', postId: '12' } }, { route: 'pages/chat/index' }],
   options: { postId: '12' }
 })
-assertCase(result, { delta: 0, url: '/pages/post-detail/index?id=12', show: true }, '栈内无原帖时应跳转原帖')
+assertCase(result, { delta: 0, url: '/pkg-post/pages/post-detail/index?id=12', show: true }, '栈内无原帖时应跳转原帖')
 
 // 10) 匿名会话（入口带 personaKey + anonymous）：与普通私信一致，返回原帖
 result = runCase({
-  stack: [{ route: 'pages/post-detail/index', options: { id: '12' } }, { route: 'pages/chat/index' }],
+  stack: [{ route: 'pkg-post/pages/post-detail/index', options: { id: '12' } }, { route: 'pages/chat/index' }],
   options: { postId: '12', anonymous: '1', personaKey: '/assets/avatar1/2.png' }
 })
 assertCase(result, { delta: 1, url: '', show: true }, '匿名会话也应返回原帖')
@@ -283,7 +283,7 @@ assertCase(result, { delta: 1, url: '', show: true }, '匿名会话也应返回�
 // 11) 从帖子详情进入时必须写入本地缓存并上报服务端：
 //     之后从「我的消息」（入口无帖子页、且可能不带 personaKey）进入时才能补显入口
 result = runCase({
-  stack: [{ route: 'pages/post-detail/index', options: { id: '12' } }, { route: 'pages/chat/index' }],
+  stack: [{ route: 'pkg-post/pages/post-detail/index', options: { id: '12' } }, { route: 'pages/chat/index' }],
   options: { postId: '12', anonymous: '1', personaKey: '/assets/avatar1/2.png' }
 })
 assert.strictEqual(result.cache['pm_src_post_9_p__assets_avatar1_2_png'], 12, '应按 personaKey 写入来源帖子缓存')
@@ -291,14 +291,14 @@ assert.strictEqual(result.historyPostId, 12, '拉历史时应上报来源帖子�
 
 // 12) 入口漏传 postId、但页面栈中有帖子详情页：同样要缓存并上报（兜住旧入口）
 result = runCase({
-  stack: [{ route: 'pages/post-detail/index', options: { id: '12' } }, { route: 'pages/chat/index' }],
+  stack: [{ route: 'pkg-post/pages/post-detail/index', options: { id: '12' } }, { route: 'pages/chat/index' }],
   options: {}
 })
 assert.strictEqual(result.cache['pm_src_post_9'], 12, '栈内解析出的来源帖子也应写入缓存')
 assert.strictEqual(result.historyPostId, 12, '栈内解析出的来源帖子也应上报服务端')
 
 // ===== 静态断言：入口两侧的参数透传 =====
-const postDetailSource = fs.readFileSync(path.join(MINI_PROGRAM_ROOT, 'pages', 'post-detail', 'index.js'), 'utf8')
+const postDetailSource = fs.readFileSync(path.join(MINI_PROGRAM_ROOT, 'pkg-post', 'pages', 'post-detail', 'index.js'), 'utf8')
 const profileSource = fs.readFileSync(path.join(MINI_PROGRAM_ROOT, 'pages', 'profile', 'index.js'), 'utf8')
 const messageStoreSource = fs.readFileSync(path.join(MINI_PROGRAM_ROOT, 'utils', 'messageStore.js'), 'utf8')
 // 头像卡片已抽成共享组件 components/avatar-sheet（评价详情页与帖子详情页共用同一份实现），
@@ -357,7 +357,7 @@ assert.match(
   })
   assert.strictEqual(reentry.beforeLoad, false, '入口缺省 personaKey 时首屏应尚未拿到来源帖子')
   assert.strictEqual(reentry.show, true, '拿到服务端 personaKey 后应补显「回到帖子」入口')
-  assert.strictEqual(reentry.url, '/pages/post-detail/index?id=12', '补显后应跳转来源帖子')
+  assert.strictEqual(reentry.url, '/pkg-post/pages/post-detail/index?id=12', '补显后应跳转来源帖子')
 
   // 14) 真实分身键下缓存也没有来源帖子：仍不展示入口（无来源就是无来源）
   const noSource = await runReentryCase({ cacheKey: '', cacheValue: 0, personaKeyFromServer: '/assets/avatar1/2.png' })

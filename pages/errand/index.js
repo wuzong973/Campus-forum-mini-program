@@ -23,6 +23,9 @@ const TAB_EMPTY_TEXT = [
   "暂无已完成的订单",
 ];
 
+// 已关闭的接单大厅横幅 id（持久化）：运营换新横幅（新 id）后会重新出现
+const HALL_BANNER_CLOSED_KEY = "hall_banner_closed_ids";
+
 // 状态筛选标签（图一规范）：顺序/文案固定；activeStatus 为分组 key，'' 表示不筛选（显示全部）
 const STATUS_CHIPS = [
   { key: "unpaid", label: "待支付" },
@@ -57,14 +60,8 @@ function formatDeadlineText(value) {
   return d.getMonth() + 1 + "月" + d.getDate() + "日 " + p(d.getHours()) + ":" + p(d.getMinutes());
 }
 
-// 公开描述清理：历史订单的描述常以快捷标签插入的「期望完成时间：」开头，与卡片独立的
-// 期望时间字段重复。这里去掉该前缀（含空内容），清理后为空则回退标题。
-function cleanDescText(text, fallback) {
-  const cleaned = String(text || "")
-    .replace(/^\s*(期望完成时间|期望时间)[:：]\s*/i, "")
-    .trim();
-  return cleaned || fallback;
-}
+// 公开描述清理函数已随「期望时间」独立行一起移除（2026-11-10）：期望完成时间改回
+// 描述快捷标签，正文里的「期望完成时间：」前缀就是它的唯一展示位，不再清理。
 
 Page({
   data: {
@@ -76,17 +73,10 @@ Page({
     showNoticeA: true,
     showNoticeB: true,
     notices: [],
+    // 接单大厅顶部横幅（后台「配置 → 发布横幅 → 接单大厅横幅」维护）
+    hallBanners: [],
+    hallBannerConfigured: false,
     emptyText: TAB_EMPTY_TEXT[0],
-    // 接单大厅筛选
-    campusGroups: [
-      { name: "广州校区", campuses: ["新港校区", "琶洲校区"] },
-      { name: "佛山校区", campuses: ["南海南校区", "南海北校区"] },
-    ],
-    visibleCampusGroups: [],
-    isAdmin: false,
-    activeRegion: -1,
-    subCampuses: [],
-    activeSubCampus: "",
     orders: [],
     loading: false,
     loadingMore: false,
@@ -116,15 +106,13 @@ Page({
     const storedReadIds = wx.getStorageSync(this._readFinalKey);
     this._readFinalIds = new Set(Array.isArray(storedReadIds) ? storedReadIds.map(String) : []);
     this.buildNotices();
-    this.initCampusFilter();
+    this.loadHallBanners();
     this.loadCurrentTab();
   },
 
   onShow() {
     const tabBar = this.getTabBar && this.getTabBar();
     if (tabBar) tabBar.setSelected(2);
-    // 用户未手动改过筛选时，跟随个人设置校区自动填充（改了资料后回来即生效）
-    if (!this._filterTouched) this.initCampusFilter();
     // onLoad 后也会触发 onShow，首次进入不重复发起请求，避免较慢的失败请求覆盖成功结果。
     if (!this._hasShown) {
       this._hasShown = true;
@@ -132,6 +120,8 @@ Page({
     }
     // 先使用详情/支付页刚写入的状态更新缓存和角标，再用服务端数据校准，不出现空白闪烁。
     if (this.applyPendingStatusChanges()) this.renderCachedTab();
+    // 后台可能刚改过接单大厅横幅：每次回到页面都重新拉一次（关闭状态按横幅 id 持久化，不会反复弹）
+    this.loadHallBanners();
     // 当前在接单大厅（tab 0）时 renderCachedTab 不会触发，红点需单独刷新
     this.refreshTabDots();
     this.loadCurrentTab(true);
@@ -180,14 +170,14 @@ Page({
   // ===== 全部订单（接单大厅） =====
   loadOrders(append) {
     if (append && (this._hallLoading || this._hallHasMore === false)) return;
-    const campus = this.getRegionFilter();
     const page = append ? (this._hallPage || 1) + 1 : 1;
     const loadId = (this._orderLoadId || 0) + 1;
     this._orderLoadId = loadId;
     this._hallLoading = true;
     this.setData(append ? { loadingMore: true } : { loading: true, loadError: "" });
+    // 不再提供区域筛选：大厅可见范围由服务端按发单/接单人校区裁定
     api
-      .getErrandList({ campus, status: "active", page, pageSize: 20 })
+      .getErrandList({ status: "active", page, pageSize: 20 })
       .then((res) => {
         if (loadId !== this._orderLoadId) return;
         this._hallPage = page;
@@ -405,31 +395,6 @@ Page({
     if (tab === 2) return this.renderMine(["published"]);
   },
 
-  getRegionFilter() {
-    return this.data.activeSubCampus || "";
-  },
-
-  initCampusFilter() {
-    const userInfo =
-      getApp().globalData.userInfo || wx.getStorageSync("userInfo") || {};
-    // 所有用户都可看到全部校区分组与「全部区域」；默认选中自己所在的校区分组
-    const visibleCampusGroups = this.data.campusGroups;
-    const userCampusGroup = visibleCampusGroups.find(
-      (group) => group.campuses.indexOf(userInfo.campus) > -1,
-    );
-    const activeRegion = userCampusGroup
-      ? visibleCampusGroups.indexOf(userCampusGroup)
-      : -1;
-    const group = activeRegion > -1 ? visibleCampusGroups[activeRegion] : null;
-    this.setData({
-      isAdmin: ["admin", "super_admin"].indexOf(userInfo.role) > -1,
-      visibleCampusGroups,
-      activeRegion,
-      subCampuses: group ? group.campuses : [],
-      activeSubCampus: group ? userInfo.campus : "",
-    });
-  },
-
   // 支付状态修正：发布者未支付的待接单记为待支付；取消退款中记为退款中
   effectiveStatus(o) {
     const paymentStatus = String(
@@ -452,22 +417,8 @@ Page({
     const format = require("../../utils/format");
     const statusKey = this.statusKeyOf(o);
     const tab = this.data.activeListTab;
-    const expectText =
-      o.appointmentTime ||
-      o.appointment_time ||
-      (o.pickupTimeType === "scheduled" && (o.pickupTime || o.pickup_time)
-        ? o.pickupTime || o.pickup_time
-        : "") || "越快越好";
-    // 截止接单时间（发单人可选设置）：独立于期望时间展示，未设置不显示该行
+    // 期望时间行已删除（2026-11-10）：期望完成时间改回描述快捷标签；截止时间行保留
     const deadlineText = formatDeadlineText(o.acceptDeadline || o.accept_deadline);
-    // 性别限制标签分类：限男生/限女生/不限性别（发布时必选，用于订单卡片展示）
-    const genderRaw = o.gender_requirement || o.genderRequirement || "";
-    const genderClass =
-      genderRaw === "限男生"
-        ? "male"
-        : genderRaw === "限女生"
-          ? "female"
-          : "any";
     // 角色判定：服务端 orderRole 返回 'publisher'/'acceptor'/'viewer'；
     // 服务端未返回时（旧版本接口/本地数据）按当前登录用户身份兜底推断，供卡片取消按钮显隐使用
     const myId = (getApp().globalData.userInfo || {}).id;
@@ -489,19 +440,17 @@ Page({
       status: STATUS_TEXT[statusKey] || "待接单",
       statusClass: statusKey,
       price: o.reward || o.totalAmount,
-      // 图二版式：卡片正文展示公开描述（remark），无则回退标题；清理与期望时间字段重复的旧前缀
-      descText: cleanDescText(
-        o.remark || o.description || o.title || (o.type || "快递") + "代拿",
-        (o.title || (o.type || "快递") + "代拿").trim(),
-      ),
+      // 卡片正文展示公开描述（remark），无则回退标题；「期望完成时间：」前缀作为正文原样展示
+      descText:
+        o.remark ||
+        o.description ||
+        o.title ||
+        (o.type || "快递") + "代拿",
       campus: o.campus || "",
-      genderText: genderRaw,
-      genderClass: genderClass,
       // 发单人真实头像与昵称（服务端 JOIN sys_user 返回；账号注销等缺失时兜底）
       authorName: o.publisher_name || o.publisherName || "校园用户",
       avatarUrl:
         o.publisher_avatar || o.publisherAvatar || "/assets/icons/avatar.png",
-      expectText: expectText,
       deadlineText: deadlineText,
       type: o.type,
       action: this.cardAction(statusKey, tab, o),
@@ -529,6 +478,66 @@ Page({
 
   goBack() {
     wx.switchTab({ url: "/pages/index/index" });
+  },
+
+  // ===== 接单大厅顶部横幅（后台「配置 → 发布横幅 → 接单大厅横幅」维护） =====
+  // 未配置时页面保留内置警示条（wxml 的 wx:elif 分支）；配置后完全由后台内容决定，
+  // 支持多条轮播、文案/配图/跳转链接。关闭态按横幅 id 持久化，运营换新横幅后重新出现。
+  loadHallBanners() {
+    api.getHomeConfig().then((config) => {
+      const raw = config.hallBanners || [];
+      const stored = wx.getStorageSync(HALL_BANNER_CLOSED_KEY);
+      const closed = new Set(Array.isArray(stored) ? stored.map(String) : []);
+      const list = raw
+        .filter((b) => !closed.has(String((b && b.id) || "")))
+        .map((b, i) => ({
+          id: b.id || "h" + i,
+          text: b.text,
+          style: b.style || "blue",
+          icon: b.icon || "",
+          image: b.image || "",
+          link: b.link || "",
+          linkText: b.linkText || "",
+          bannerStyle:
+            (b.bgColor ? "background:" + b.bgColor + ";" : "") +
+            (b.textColor ? "color:" + b.textColor + ";" : ""),
+        }));
+      this.setData({ hallBanners: list, hallBannerConfigured: raw.length > 0 });
+    }).catch(() => {});
+  },
+
+  onHallBannerTap(e) {
+    const banner = this.data.hallBanners[Number(e.currentTarget.dataset.index)] || {};
+    const link = String(banner.link || "").trim();
+    if (/^https?:\/\//i.test(link)) {
+      wx.navigateTo({
+        url: "/pages/webview/index?url=" + encodeURIComponent(link) + "&title=" + encodeURIComponent(banner.linkText || "公告详情"),
+      });
+      return;
+    }
+    if (link) {
+      const path = link.charAt(0) === "/" ? link : "/" + link;
+      wx.navigateTo({
+        url: path,
+        fail: () => wx.switchTab({ url: path, fail: () => wx.navigateTo({ url: "/pkg-feature/pages/banner-detail/index?scope=publish&id=" + (banner.id || "") }) }),
+      });
+      return;
+    }
+    wx.navigateTo({ url: "/pkg-feature/pages/banner-detail/index?scope=publish&id=" + (banner.id || "") });
+  },
+
+  onCloseHallBanner(e) {
+    const index = Number(e.currentTarget.dataset.index);
+    const banner = this.data.hallBanners[index];
+    const list = this.data.hallBanners.slice();
+    list.splice(index, 1);
+    this.setData({ hallBanners: list });
+    if (banner && banner.id != null) {
+      const stored = wx.getStorageSync(HALL_BANNER_CLOSED_KEY);
+      const ids = Array.isArray(stored) ? stored.map(String) : [];
+      if (ids.indexOf(String(banner.id)) < 0) ids.push(String(banner.id));
+      wx.setStorageSync(HALL_BANNER_CLOSED_KEY, ids.slice(-50));
+    }
   },
 
   // ===== 公告关闭 =====
@@ -565,36 +574,14 @@ Page({
     if (comp) comp.openQr();
   },
 
-  // ===== 区域筛选 =====
-  onRegionSelect(e) {
-    this._filterTouched = true;
-    const activeRegion = Number(e.currentTarget.dataset.index);
-    const group = this.data.visibleCampusGroups[activeRegion];
-    this.setData({
-      activeRegion,
-      subCampuses: group ? group.campuses : [],
-      activeSubCampus: "",
-      orders: [],
-    });
-  },
-
-  onSubCampusSelect(e) {
-    this._filterTouched = true;
-    this.setData({ activeSubCampus: e.currentTarget.dataset.value });
-    this.loadOrders();
-  },
-
-  onAllRegionSelect() {
-    this._filterTouched = true;
-    this.setData({ activeRegion: -1, subCampuses: [], activeSubCampus: "" });
-    this.loadOrders();
-  },
-
   // ===== 卡片操作 =====
-  onAccept(e) {
+  async onAccept(e) {
     const order = e.currentTarget.dataset.order || {};
     const orderId = order.id || (order.raw && order.raw.id);
-    if (!auth.requireRunnerReady()) return;
+    // 接单门槛：学生认证（骑手认证流程已下线）。需要异步确认，故整条链路改 await
+    if (!(await auth.requireStudentReady())) return;
+    // 联系方式预检：本地两个都空时引导先去资料页填写（服务端 accept 仍会兜底校验）
+    if (!(await auth.requireContactReady())) return;
     wx.showModal({
       title: "确认接单",
       content: "确定接受此订单？",
@@ -703,14 +690,6 @@ Page({
   },
 
   // ===== 右下角浮动导航 =====
-  goMessages() {
-    if (!auth.requireLogin("查看跑腿消息需要先登录")) return;
-    // 新增触发点：右下角「消息」浮动按钮 → 申请「代拿/跑腿通知」订阅授权
-    // （跑腿消息页收到的是订单相关通知，故挂在 errandPublish 组而非私信组）。
-    if (typeof subscribe.requestTriggerByTap === "function") subscribe.requestTriggerByTap("errandPublish");
-    wx.navigateTo({ url: "/pages/errand-message/index" });
-  },
-
   goHome() {
     wx.switchTab({ url: "/pages/index/index" });
   },

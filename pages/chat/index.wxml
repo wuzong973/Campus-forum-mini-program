@@ -1,4 +1,6 @@
-<view class="chat-container">
+<!-- padding-bottom 由键盘高度驱动：容器总高恒为 100vh，内容区收缩到键盘上方，
+     消息列表（flex:1）自动让位，输入栏正好停在键盘上沿 -->
+<view class="chat-container" style="padding-bottom: {{keyboardHeight}}px;">
   <!-- 自定义导航栏 -->
   <view class="custom-nav" style="padding-top: {{statusBarHeight}}px;">
     <view class="nav-content" style="height: {{navBarHeight}}px;">
@@ -47,10 +49,14 @@
         lazy-load
       ></image>
       <view class="message-content">
-        <view class="message-bubble {{item.type === 'image' || item.type === 'video' ? 'media-bubble' : ''}}" bindlongpress="onRecallMessage" data-id="{{item.id}}">
+        <view class="message-bubble {{item.type === 'image' || item.type === 'video' ? 'media-bubble' : ''}} {{item.type === 'voice' ? 'voice-bubble' : ''}}" bindlongpress="onRecallMessage" data-id="{{item.id}}">
           <text wx:if="{{item.type === 'text'}}" class="message-text">{{item.content}}</text>
           <image wx:elif="{{item.type === 'image'}}" class="message-image" src="{{item.content}}" mode="widthFix" data-src="{{item.content}}" catchtap="onPreviewImage" bindlongpress="onImageQrScan" lazy-load></image>
           <video wx:elif="{{item.type === 'video'}}" class="message-video" src="{{item.content}}" controls object-fit="contain"></video>
+          <view wx:elif="{{item.type === 'voice'}}" class="voice-msg" data-id="{{item.id}}" data-url="{{item.voiceUrl}}" catchtap="playVoice">
+            <text class="voice-play">{{playingId === item.id ? '❚❚' : '▶'}}</text>
+            <text class="voice-duration">{{item.voiceDuration}}″</text>
+          </view>
           <text wx:else class="message-emoji">{{item.content}}</text>
         </view>
         <text class="time">{{item.timeText}}</text>
@@ -60,7 +66,7 @@
   </scroll-view>
 
   <!-- 微信式输入区 -->
-  <view class="input-area">
+  <view class="input-area {{keyboardHeight ? 'is-keyboard' : ''}}">
     <view class="anonymous-chat-tip" wx:if="{{anonymousMode}}">{{anonSelfMode ? '此会话不会展示你的真实姓名与头像' : '分身聊天不会展示双方真实姓名与头像'}}</view>
     <view class="send-limit-tip block-tip" wx:if="{{peerBlocked}}">已拉黑对方，解除拉黑后才能继续发送消息</view>
     <view class="send-limit-tip block-tip" wx:elif="{{blockedByPeer}}">对方已将你加入黑名单，消息将无法送达</view>
@@ -101,11 +107,14 @@
         value="{{inputValue}}"
         bindinput="onInput"
         bindfocus="onInputFocus"
+        bindblur="onInputBlur"
         bindconfirm="onSend"
         confirm-type="send"
         focus="{{inputFocus}}"
+        adjust-position="{{false}}"
+        bindkeyboardheightchange="onKeyboardHeightChange"
       />
-      <view class="voice-input spring-btn" wx:else hover-stay-time="80" hover-class="voice-hover press-spring" bindtouchstart="onVoiceHint">按住 说话</view>
+      <view class="voice-input spring-btn {{recording ? 'is-recording' : ''}}" wx:else hover-stay-time="80" hover-class="voice-hover press-spring" bindtouchstart="onVoiceStart" bindtouchend="onVoiceEnd" bindtouchcancel="onVoiceCancel" catchtouchmove="noop">{{recording ? '松开发送' : '按住 说话'}}</view>
       <view class="tool-btn spring-btn" hover-class="tool-btn-hover press-spring" hover-stay-time="80" bindtap="onToggleEmoji">
         <view class="icon-emoji"></view>
       </view>
@@ -116,3 +125,5 @@
     </view>
   </view>
 </view>
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

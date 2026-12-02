@@ -33,3 +33,5 @@
     <view class="campus-option {{campusKey === 'guangzhou' ? 'selected' : ''}}" data-key="guangzhou" bindtap="selectCampus"><view><text class="option-name">广州校区</text><text class="option-address">海珠区新港西路 152 号</text></view><text class="check">{{campusKey === 'guangzhou' ? '✓' : ''}}</text></view>
   </view>
 </view>
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

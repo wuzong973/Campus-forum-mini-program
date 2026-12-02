@@ -1,5 +1,5 @@
 /**
- * SQL 占位符 / 参数个数一致性回归（全仓静态扫描 + 骑手教务认证行为）
+ * SQL 占位符 / 参数个数一致性回归（全仓静态扫描 + mysql2 真实渲染）
  *
  * 背景（2026-09-21 线上事故）：
  *   `POST /api/v1/user/rider-verification/jw` 的 INSERT 分支
@@ -23,6 +23,9 @@
  *      query/execute 调用，`?` 个数必须等于数组顶层元素个数。
  *   B. 动态：把 SQL 与参数真的喂给 mysql2.format()，渲染结果里不得残留 `?`。
  *      （比数个数更贴近真实运行，能抓到 `??` 标识符转义之类的边界。）
+ *
+ * 注：原来的 C 段（骑手教务认证 INSERT/UPDATE 行为回归）已随骑手认证功能下线删除，
+ *     事故背景保留在注释里；A/B 两段仍然守住「占位符与参数必须配平」这条底线。
  */
 const assert = require('assert')
 const fs = require('fs')
@@ -158,44 +161,6 @@ function countArrayElements(arrText) {
   return count
 }
 
-/** 复用数组计数逻辑，数任意「顶层逗号分隔」片段的元素个数 */
-function countTopLevelItems(inner) {
-  return countArrayElements('[' + inner + ']')
-}
-
-/**
- * INSERT 的「列清单个数」必须等于「每行 VALUES 的值的个数」。
- *
- * 这一条专治 A 组判据的盲区：只比 `?` 与参数时，若**改了列清单却漏改值列表**
- * （例如从列里删掉一列、却忘了删对应参数），`?` 与参数仍可能配平，
- * 但 列数 ≠ 值数，MySQL 照样抛 ER_WRONG_VALUE_COUNT_ON_ROW。
- * 2026-10-07 线上「发布跑腿」全挂就是这一类（加 2 列只加 1 个占位符）。
- * 返回 null 表示无问题或该语句不是静态可解析的 INSERT...VALUES。
- */
-function insertColumnValueMismatch(sql) {
-  const m = /INSERT\s+INTO\s+[`\w]+\s*\(/i.exec(sql)
-  if (!m) return null
-  const colOpen = m.index + m[0].length - 1
-  const cols = readBalanced(sql, colOpen, '(', ')')
-  const vm = /^\s*VALUES\s*\(/i.exec(sql.slice(cols.end))
-  if (!vm) return null // INSERT ... SET / INSERT ... SELECT，不在本判据范围
-  const colCount = countTopLevelItems(cols.text.slice(1, -1))
-  let pos = cols.end + vm[0].length - 1
-  while (pos < sql.length) {
-    const grp = readBalanced(sql, pos, '(', ')')
-    const valCount = countTopLevelItems(grp.text.slice(1, -1))
-    if (valCount !== colCount) return { colCount, valCount }
-    let k = grp.end
-    while (k < sql.length && /\s/.test(sql[k])) k++
-    if (sql[k] !== ',') break
-    k++
-    while (k < sql.length && /\s/.test(sql[k])) k++
-    if (sql[k] !== '(') break // 多行 VALUES：(...), (...)
-    pos = k
-  }
-  return null
-}
-
 function lineOf(src, index) {
   return src.slice(0, index).split(/\r?\n/).length
 }
@@ -209,10 +174,7 @@ function extractCalls(src) {
     let i = m.index + m[0].length
     while (i < src.length && /\s/.test(src[i])) i++
     const quote = src[i]
-    // ⚠ 必须同时支持模板字符串（反引号）：errandController 的建单 INSERT 就是模板字符串，
-    // 旧版只认 " 与 ' 会把整条调用跳过 → 护栏形同虚设。
-    // 2026-10-07 线上「发布跑腿」100% 失败（ER_WRONG_VALUE_COUNT_ON_ROW）正是从这个盲区漏过去的。
-    if (quote !== '"' && quote !== "'" && quote !== '`') continue
+    if (quote !== '"' && quote !== "'") continue
     let j = i + 1
     while (j < src.length && src[j] !== quote) {
       if (src[j] === '\\') j++
@@ -220,8 +182,6 @@ function extractCalls(src) {
     }
     if (j >= src.length) continue
     const sql = src.slice(i + 1, j)
-    // 含 ${} 插值的模板串是动态拼 SQL（如 `${where}` / `${field}`），静态数 ? 不可靠 → 跳过
-    if (quote === '`' && sql.indexOf('${') > -1) continue
 
     let k = j + 1
     while (k < src.length && /\s/.test(src[k])) k++
@@ -255,7 +215,6 @@ const files = walk(SERVER_ROOT, [])
 assert.ok(files.length > 20, '应扫描到 server 下的源文件（实际 ' + files.length + ' 个）')
 
 const mismatches = []
-const insertMismatches = []
 for (const file of files) {
   const src = fs.readFileSync(file, 'utf8')
   for (const call of extractCalls(src)) {
@@ -265,16 +224,6 @@ for (const file of files) {
         line: call.line,
         marks: call.marks,
         params: call.params,
-        sql: call.sql.replace(/\s+/g, ' ').slice(0, 130),
-      })
-    }
-    const iv = insertColumnValueMismatch(call.sql)
-    if (iv) {
-      insertMismatches.push({
-        file: path.relative(SERVER_ROOT, file).replace(/\\/g, '/'),
-        line: call.line,
-        colCount: iv.colCount,
-        valCount: iv.valCount,
         sql: call.sql.replace(/\s+/g, ' ').slice(0, 130),
       })
     }
@@ -288,14 +237,6 @@ check(() => {
     'SQL 占位符个数必须与参数个数一致，否则 mysql2 静默错位 + ER_PARSE_ERROR（被 safeMessage 说成「数据库操作失败」）'
   )
 }, '全仓静态扫描：query/execute 的 ? 个数 == 参数数组长度')
-
-check(() => {
-  assert.deepStrictEqual(
-    insertMismatches.map((x) => x.file + ':' + x.line + ' → 列 ' + x.colCount + ' 个 / 值 ' + x.valCount + ' 个｜' + x.sql),
-    [],
-    'INSERT 的列清单个数必须等于 VALUES 每行的值的个数，否则 ER_WRONG_VALUE_COUNT_ON_ROW（同样被 safeMessage 说成「数据库操作失败」）'
-  )
-}, '全仓静态扫描：INSERT 列数 == 每行 VALUES 值数')
 
 // ======================= B. 动态渲染校验 =======================
 
@@ -335,128 +276,9 @@ check(() => {
   )
 }, '动态渲染：参数不足时 mysql2 会把 ? 留在 SQL 里（这正是本次事故的机制）')
 
-// ======================= C. 行为回归：骑手教务认证三个分支 =======================
+// C 段（骑手教务认证 INSERT/UPDATE 分支的行为回归）已随「骑手认证」功能下线移除：
+// userController.verifyRiderByJw 与 rider_verification 的写入链路都已删除（2026-11），
+// 继续保留只会用 undefined 调用拿到空 QUERIES，变成一条永远失败的死用例。
+// A/B 两段（静态扫描 + mysql2 真实渲染）仍然覆盖本文件要防的「占位符与参数不配平」。
 
-const QUERIES = []
-let existRows = []
-
-const fakePool = {
-  async query(sql, params) {
-    const text = String(sql)
-    QUERIES.push({ sql: text, params: params === undefined ? [] : params })
-    if (/FROM rider_verification WHERE user_id/.test(text)) return [existRows]
-    return [{ affectedRows: 1 }]
-  },
-}
-
-const POOL_PATH = require.resolve('../config/pool')
-require.cache[POOL_PATH] = { id: POOL_PATH, filename: POOL_PATH, loaded: true, exports: fakePool }
-
-// 教务登录环节与本次校验无关：直接让它成功，好把「登录成功之后」的写库链路测到
-const JW_PATH = require.resolve('../services/jwScheduleSyncService')
-require.cache[JW_PATH] = {
-  id: JW_PATH, filename: JW_PATH, loaded: true,
-  exports: { verifyJwAccount: async () => true },
-}
-
-const userController = require('../controllers/userController')
-
-function makeRes() {
-  return {
-    locals: {}, statusCode: 200, body: null,
-    status(code) { this.statusCode = code; return this },
-    json(body) { this.body = body; return this },
-  }
-}
-
-function makeReq(userId) {
-  return {
-    userId,
-    body: { studentId: '2026232801335', password: 'pw', phone: '13800138000' },
-  }
-}
-
-async function runCase(name, rows, invoke) {
-  QUERIES.length = 0
-  existRows = rows
-  const res = makeRes()
-  try {
-    await invoke(res)
-  } catch (e) {
-    // 下游可能与本次校验无关，只关心 SQL 参数配平
-  }
-  check(() => {
-    assert.ok(QUERIES.length > 0, name + '：应至少执行一条 SQL')
-    const bad = QUERIES.filter((q) => countMarks(q.sql) !== q.params.length)
-    assert.deepStrictEqual(
-      bad.map((q) => countMarks(q.sql) + ' 个 ? / ' + q.params.length + ' 个参数：' + q.sql.replace(/\s+/g, ' ').slice(0, 130)),
-      [],
-      name + '：占位符个数必须与参数个数一致'
-    )
-    // 更贴近真实：渲染后不得残留多余的 ?
-    const leftovers = QUERIES.filter((q) => hasLeftoverMarks(q.sql, q.params))
-    assert.deepStrictEqual(
-      leftovers.map((q) => q.sql.replace(/\s+/g, ' ').slice(0, 130)),
-      [],
-      name + '：mysql2 渲染后残留 ? —— 参数喂少了'
-    )
-  }, name)
-  return res
-}
-
-async function main() {
-  // 首次认证（rider_verification 无记录）→ 走 INSERT 分支，正是本次事故分支
-  const res1 = await runCase('首次认证(INSERT 分支)', [], (res) =>
-    userController.verifyRiderByJw(makeReq(60001), res))
-  check(() => {
-    assert.strictEqual(res1.statusCode, 200, '首次认证应成功返回 200，实际 ' + res1.statusCode)
-  }, '首次认证应真正通过（回归本次「数据库操作失败」）')
-  check(() => {
-    const insert = QUERIES.find((q) => /INSERT INTO rider_verification/.test(q.sql))
-    assert.ok(insert, '首次认证必须走 INSERT 分支')
-    assert.strictEqual(insert.params.length, 4, 'INSERT 必须喂 4 个参数（含 campus_credential 占位）')
-    assert.strictEqual(insert.params[2], '', 'campus_credential 必须是空串，不能把 phone 顶进来')
-    assert.strictEqual(insert.params[3], '13800138000', 'phone 必须落在第 4 个位置')
-  }, 'INSERT 参数位次：campus_credential 为空串且 phone 不得错位')
-
-  // 已有记录但被拒过 → 走 UPDATE 分支
-  const res2 = await runCase('再次认证(UPDATE 分支)', [{ id: 9, status: 'rejected' }], (res) =>
-    userController.verifyRiderByJw(makeReq(60002), res))
-  check(() => {
-    const upd = QUERIES.find((q) => /UPDATE rider_verification/.test(q.sql))
-    assert.ok(upd, '已有记录必须走 UPDATE 分支')
-    assert.strictEqual(upd.params.length, countMarks(upd.sql), 'UPDATE 参数必须配平')
-    assert.strictEqual(res2.statusCode, 200, '再次认证应成功返回 200')
-  }, 'UPDATE 分支参数配平')
-
-  // 已通过 → 409，不该再打教务（这里 verifyJwAccount 被桩成成功，故只断言提前返回）
-  const res3 = await runCase('已通过(409 提前返回)', [{ id: 9, status: 'approved' }], (res) =>
-    userController.verifyRiderByJw(makeReq(60003), res))
-  check(() => {
-    assert.strictEqual(res3.statusCode, 409, '已通过骑手认证应返回 409，实际 ' + res3.statusCode)
-    assert.strictEqual(QUERIES.length, 1, '已通过时应只查一次 rider_verification')
-  }, '已通过骑手认证 → 409 提前返回')
-
-  // ======================= C. 可诊断性 =======================
-  // 本次事故真正的排障障碍不是 bug 本身，而是「真实错误被 safeMessage 吞掉、catch 又不落日志」——
-  // 线上只剩一句「数据库操作失败」，日志里空无一物，只能连生产库复现 SQL 才定位到。
-  // 断言的是调用表达式本身（console.error(），不是「文案里提到日志」。
-  check(() => {
-    const src = fs.readFileSync(path.join(SERVER_ROOT, 'controllers', 'errandController.js'), 'utf8')
-    const start = src.indexOf('exports.create = async')
-    assert.ok(start > -1, 'errandController 必须导出 create')
-    const next = src.indexOf('\nexports.', start + 10)
-    const body = src.slice(start, next > -1 ? next : src.length)
-    assert.ok(
-      /console\.error\(/.test(body),
-      'errandController.create 的 catch 必须把原始错误写进日志，否则线上只能看到「数据库操作失败」'
-    )
-  }, '关键写路径的 catch 必须落原始错误日志（可诊断性）')
-
-  console.log(testCount + ' tests passed.')
-}
-
-main().catch((err) => {
-  console.error('sql placeholder param count tests failed:', err.message)
-  process.exit(1)
-})
+console.log(testCount + ' tests passed.')

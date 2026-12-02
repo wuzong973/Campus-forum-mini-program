@@ -12,6 +12,8 @@ const campusServices = require('../../utils/campus-services')
 const versionUpdate = require('../../utils/version-update')
 const { runPullDownRefresh } = require('../../utils/refresh')
 const subscribe = require('../../utils/subscribe')
+const expToast = require('../../utils/exp-toast')
+const titleMeta = require('../../utils/title-meta')
 const scheduleUtils = require('../../utils/schedule')
 const avatarUtil = require('../../utils/avatar')
 // 站内跳转统一入口：识别分包路径 + tabBar 走 switchTab
@@ -75,6 +77,8 @@ Page({
     liquidStyle: '',
     liquidPhase: '',
     isHotCategory: false,
+    // 「校园交易」分类走双列商品卡（与独立交易页同款 trade-card），其余分类仍是帖子卡
+    isTradeCategory: false,
     hotPosts: [],
     hotRankGroups: [],
     hotLoading: false,
@@ -134,7 +138,14 @@ Page({
     updateDialogVisible: false,
     updateDialogUpdating: false,
     updateLatestVersion: '',
-    updateLocalVersion: ''
+    updateLocalVersion: '',
+    // 更新海报弹窗的内容位：发布日期 + 编号说明列表 + restart/notice 两态
+    updateReleasedAt: '',
+    updateNotes: [],
+    updateImages: [],
+    updateMode: 'restart',
+    // notice 态（后台改了更新说明）关掉时要记住「这一版说明看过了」，按指纹存
+    updateNotesKey: ''
   },
 
   onLoad() {
@@ -194,7 +205,7 @@ Page({
   },
 
   onNoticeTailTap() {
-    if (this.data.noticeTailImage) wx.previewImage({ urls: [this.data.noticeTailImage] })
+    if (this.data.noticeTailImage) wx.previewImage({ urls: [this.data.noticeTailImage], showmenu: true })
   },
 
   // 公告右侧链接点击：后台配置了跳转路径则跳转对应页面（自动兼容 tab 页与普通页），
@@ -265,9 +276,18 @@ Page({
 
   maybeCheckVersionUpdate() {
     // 登录后回到首页时再检查一次，覆盖“启动时游客、进入首页前才登录”的情况。
-    if (this._versionCheckStarted || !versionUpdate.isLoggedIn()) return
-    this._versionCheckStarted = true
-    versionUpdate.checkForUpdate((info) => this.onVersionUpdateAvailable(info))
+    if (!versionUpdate.isLoggedIn()) return
+    // 首次进首页：先查「新包待重启」，没有再查「更新说明」是否变了（避免两个弹窗叠在一起）
+    if (!this._versionCheckStarted) {
+      this._versionCheckStarted = true
+      versionUpdate.checkForUpdate((info) => this.onVersionUpdateAvailable(info)).then((shown) => {
+        if (shown) return
+        versionUpdate.checkNotesUpdate((info) => this.onNotesUpdateAvailable(info))
+      })
+      return
+    }
+    // 之后再回到首页（含从管理后台改完说明回来）：只查说明，内容变了才弹
+    versionUpdate.checkNotesUpdate((info) => this.onNotesUpdateAvailable(info))
   },
 
   onVersionUpdateAvailable(info) {
@@ -275,7 +295,29 @@ Page({
       updateDialogVisible: true,
       updateDialogUpdating: false,
       updateLatestVersion: info.latestVersion || 'package',
-      updateLocalVersion: info.localVersion || ''
+      updateLocalVersion: info.localVersion || '',
+      updateReleasedAt: info.releasedAt || '',
+      updateNotes: info.notes || [],
+      updateImages: info.images || [],
+      updateMode: info.mode || 'restart',
+      updateNotesKey: ''
+    })
+  },
+
+  // 后台改了「更新说明」→ 弹一次纯展示弹窗（只有「我知道了」）
+  onNotesUpdateAvailable(info) {
+    if (this.data.updateDialogVisible) return
+    this.setData({
+      updateDialogVisible: true,
+      updateDialogUpdating: false,
+      // 版本号优先用远端配置（后台标题/APP_VERSION），没有再退回本地包版本
+      updateLatestVersion: info.version || info.localVersion || '',
+      updateLocalVersion: info.localVersion || '',
+      updateReleasedAt: info.releasedAt || '',
+      updateNotes: info.notes || [],
+      updateImages: info.images || [],
+      updateMode: 'notice',
+      updateNotesKey: info.notesKey || ''
     })
   },
 
@@ -286,6 +328,12 @@ Page({
   },
 
   onVersionUpdateCancel() {
+    // notice 态：记住「这版说明看过了」（按内容指纹，改一个字会重新弹）
+    if (this.data.updateMode === 'notice') {
+      versionUpdate.markNotesSeen(this.data.updateNotesKey)
+      this.setData({ updateDialogVisible: false, updateDialogUpdating: false })
+      return
+    }
     versionUpdate.markVersionDismissed(this.data.updateLatestVersion)
     this.setData({ updateDialogVisible: false, updateDialogUpdating: false })
   },
@@ -336,7 +384,7 @@ Page({
     }
   },
 
-  // 从详情页返回时，就地同步该帖子的点赞/收藏状态与计数
+  // 从详情页返回时，就地同步该帖子的点赞/收藏/蹲贴状态与计数
   consumePostStateSync() {
     const sync = wx.getStorageSync(POST_STATE_SYNC_KEY)
     if (!sync || !sync.id) return
@@ -348,7 +396,9 @@ Page({
         [listKey + '[' + index + '].isLiked']: sync.isLiked,
         [listKey + '[' + index + '].likeCount']: sync.likeCount,
         [listKey + '[' + index + '].isFavorited']: sync.isFavorited,
-        [listKey + '[' + index + '].favoriteCount']: sync.favoriteCount
+        [listKey + '[' + index + '].favoriteCount']: sync.favoriteCount,
+        [listKey + '[' + index + '].isFollowed']: sync.isFollowed,
+        [listKey + '[' + index + '].followCount']: sync.followCount
       })
     }
     apply('posts', this.data.posts)
@@ -443,7 +493,9 @@ Page({
       services: [],
       allServices: [],
       serviceIndicatorCurrent: 0,
-      categories: ['最新', '最热', '日常话题', '表白交友', '二手闲置', '失物寻物', '树洞吐槽', '组队拼车'],
+      // 「校园交易」分类 tab 按需求放在「表白交友」右边（独立交易页仍保留，tab 栏加号/全部服务页直达）；
+      // 该分类帖子依旧不进「最新」流（服务端 LATEST_EXCLUDED_CATEGORY）
+      categories: ['最新', '吃瓜爆料', '日常话题', '表白交友', '校园交易', '失物寻物', '树洞吐槽', '组队拼车'],
       banners: bannerUtil.buildHomeBanners({ services: [] })
     })
   },
@@ -470,7 +522,7 @@ Page({
 
   // 首页功能栏：两行、按列填充（第 1 项→第一行第 1 列，第 2 项→第二行第 1 列……），
   // 共 12 列 × 2 行 = 24 个入口，与设计稿的完整宫格保持一致。
-  //   第一行（沿用服务端教务/生活服务）：一周CP 教务系统 成绩查询 考试安排 校历 校园地图
+  //   第一行（沿用服务端教务/生活服务）：课程表 教务系统 成绩查询 考试安排 校历 校园地图
   //           自助购电 订水系统 校车时刻 乘车码 轻友指南 教务文档
   //   第二行（端上固定目录）：校园活动 广轻群聊 社团&组织 校园评价 找驾校
   //           校园市场 广轻义修 校园卡 速印 失物招领 返乡大巴 特惠寄件
@@ -478,13 +530,17 @@ Page({
   //       pages/campus-service（通用服务详情页），内容由 utils/campus-services.js 提供，
   //       因此 24 个入口全部有真实落地页，不会再出现「服务暂未开放」的兜底提示。
   // 第二行仅 广轻义修 / 失物招领 保留服务端跳转配置，其余清空 link / miniAppId 由端上路由接管。
+  // 【2026-11 首页回退】首列「一周CP」为后续上线的功能，现从首页下线，恢复为更早的
+  //   「课程表」入口：宫格首项与 onServiceTap 的路由映射都已改回「课程表」，
+  //   一周CP 的原代码仅以注释保留（见下方 row1 与 routes），不做删除，便于随时恢复。
   buildHomeGrid(services) {
     const byName = {}
     ;(services || []).forEach((item) => {
       if (item && item.name && !byName[item.name]) byName[item.name] = item
     })
     const row1 = [
-      '一周CP', '教务系统', '成绩查询', '考试安排', '校历', '校园地图',
+      // '一周CP',  // 后续上线的功能，首页暂停展示；恢复时把下一行的 '课程表' 换回本行
+      '课程表', '教务系统', '成绩查询', '考试安排', '校历', '校园地图',
       '自助购电', '订水系统', '校车时刻', '乘车码', '轻友指南', '教务文档'
     ]
     const row2 = [
@@ -861,10 +917,10 @@ Page({
       this.applyCategoryByName('失物寻物')
       return
     }
-    // 二手闲置：切换到首页"二手闲置"分类
-    if (item.name === '二手闲置') {
+    // 二手闲置/校园交易：切到首页「校园交易」分类（交易内容已同步「最新」流，不再单独落交易大厅页）
+    if (item.name === '二手闲置' || item.name === '校园交易') {
       wx.vibrateShort({ type: 'light' })
-      this.applyCategoryByName('二手闲置')
+      this.applyCategoryByName('校园交易')
       return
     }
     // 教务系统：进入原生教务首页（服务端抓取 + 原生渲染，不再用 web-view）
@@ -1008,7 +1064,9 @@ Page({
       return
     }
     const routes = {
-      '一周CP': '/pkg-feature/pages/couple/index',
+      // 一周CP（后续上线功能，首页暂停入口）：恢复时取消下一行注释，并删掉下面的「课程表」
+      // '一周CP': '/pkg-feature/pages/couple/index',
+      '课程表': '/pages/schedule/index',
       '社区论坛': '/pages/index/index',
       // 教务文档暂无独立页面，先进入教务系统首页统一承载
       '教务文档': '/pkg-schedule/schedule-home/index',
@@ -1035,7 +1093,7 @@ Page({
   goPublish() {
     const auth = require('../../utils/auth')
     if (!auth.requirePublishReady()) return
-    wx.navigateTo({ url: '/pages/post-publish/index' })
+    wx.navigateTo({ url: '/pkg-post/pages/post-publish/index' })
   },
 
   // 浮动按钮：私信（进入消息页并定位到「私信」标签）
@@ -1062,7 +1120,8 @@ Page({
   applyCategoryByIndex(index) {
     if (index < 0 || index >= this.data.categories.length) return
     const isHotCategory = this.data.categories[index] === '最热'
-    this.setData({ activeCategory: index, page: 1, skeleton: !isHotCategory, isHotCategory })
+    const isTradeCategory = this.data.categories[index] === '校园交易'
+    this.setData({ activeCategory: index, page: 1, skeleton: !isHotCategory, isHotCategory, isTradeCategory })
     this.liquidTab.moveTo(index)
     // 切分类后回到顶部（scrollTop 绑定值原本一直是 0，直接 setData 0 不会触发滚动）
     this.scrollContentToTop()
@@ -1112,7 +1171,7 @@ Page({
   onTodayHotTap() {
     // 偏好关闭时热榜入口已隐藏，这里兜底防误触（如手势残留）
     if (!this.data.dailyHotVisible) return
-    wx.navigateTo({ url: '/pages/hot-rank/index' })
+    wx.navigateTo({ url: '/pkg-post/pages/hot-rank/index' })
   },
 
   // ===== 热榜区域手势隔离 =====
@@ -1139,7 +1198,7 @@ Page({
 
   onHotPostTap(e) {
     const id = e.currentTarget.dataset.id
-    if (id) wx.navigateTo({ url: '/pages/post-detail/index?id=' + id })
+    if (id) wx.navigateTo({ url: '/pkg-post/pages/post-detail/index?id=' + id })
   },
 
   onPostLike(e) {
@@ -1161,6 +1220,17 @@ Page({
     this.setData({
       ['posts[' + index + '].isFavorited']: post.isFavorited,
       ['posts[' + index + '].favoriteCount']: post.favoriteCount
+    })
+  },
+
+  onPostFollow(e) {
+    const post = e.detail.post
+    if (!post) return
+    const index = this.data.posts.findIndex((item) => item.id === post.id)
+    if (index === -1) return
+    this.setData({
+      ['posts[' + index + '].isFollowed']: post.isFollowed,
+      ['posts[' + index + '].followCount']: post.followCount
     })
   },
 
@@ -1218,7 +1288,11 @@ Page({
       timeText: format.formatRelativeTime(createdAt) || '刚刚',
       createdAt,
       likeCount: Number(c.like_count || c.likeCount || 0),
-      isLiked: !!(c.is_liked || c.isLiked)
+      isLiked: !!(c.is_liked || c.isLiked),
+      // 头衔经验：评论作者等级（服务端蛇形 author_level 下发；缺列为 null）
+      authorLevel: c.author_level || c.authorLevel || null,
+      // 认证标签（如「官方」）：匿名评论一律清空（服务端已置空，这里再兜一层）
+      certLabel: isAnonymous ? '' : (c.cert_label || c.certLabel || '')
     }
   },
 
@@ -1227,12 +1301,12 @@ Page({
   buildSheetThreads(rawComments) {
     const post = this.data.commentSheetPost || {}
     const authorId = Number(post.userId || 0)
-    const isAnonymousPost = !!post.isAnonymous
     const expandedIds = this._sheetExpandedIds || {}
     const byId = {}
     rawComments.forEach((comment) => {
       byId[comment.id] = Object.assign({}, comment, {
-        isAuthor: !isAnonymousPost && !comment.isAnonymous && authorId > 0 && Number(comment.userId) === authorId
+        // 作者标识只看真实用户 id：分身发帖/分身评论都不影响「作者」归属
+        isAuthor: authorId > 0 && Number(comment.userId) === authorId
       })
     })
     // 回复前缀规则：仅「回复回复」（嵌套回复）显示「回复 xxx:」，直接回复根评论不显示
@@ -1300,16 +1374,26 @@ Page({
     const auth = require('../../utils/auth')
     if (!auth.requireLogin('点赞需要先登录')) return
     const commentId = e.currentTarget.dataset.id
-    // transform 读当前状态取反：成功/回滚共用同一逻辑（与详情页 onLikeComment 一致）
-    const toggle = (comment) => Object.assign({}, comment, {
-      isLiked: !comment.isLiked,
-      likeCount: Math.max(0, (comment.likeCount || 0) + (!comment.isLiked ? 1 : -1))
-    })
+    // likedNow 记录本次是点赞还是取消（回落提示只在点赞时弹）
+    let likedNow = false
+    const toggle = (comment) => {
+      likedNow = !comment.isLiked
+      return Object.assign({}, comment, {
+        isLiked: likedNow,
+        likeCount: Math.max(0, (comment.likeCount || 0) + (likedNow ? 1 : -1))
+      })
+    }
     const raw = this._sheetRawComments || []
     const index = raw.findIndex((c) => String(c.id) === String(commentId))
     if (index < 0) return
     this.setSheetComments(raw.map((c, i) => (i === index ? toggle(c) : c)))
-    api.likeComment(commentId).catch(() => {
+    api.likeComment(commentId).then((res) => {
+      // 点赞评论得经验：上限时回落「点赞成功」（2026-11-10）
+      const data = (res && res.data) || res || {};
+      if (!expToast.showExpToast(data.expAward) && likedNow) {
+        wx.showToast({ title: '点赞成功', icon: 'success' });
+      }
+    }).catch(() => {
       // 服务端失败：再次取反即回滚
       this.setSheetComments((this._sheetRawComments || []).map((c, i) => (i === index ? toggle(c) : c)))
     })
@@ -1431,6 +1515,13 @@ Page({
     this.setData({ commentSheetImages: images })
   },
 
+  // 抽屉里已选图片：点缩略图先预览（还没上传，只有本地临时路径）
+  onSheetPreviewImage(e) {
+    const current = e.currentTarget.dataset.url
+    const urls = (this.data.commentSheetImages || []).slice()
+    if (current && urls.length) wx.previewImage({ current, urls, showmenu: true })
+  },
+
   updatePostCommentCount(postId, delta) {
     let updatedPost = null
     const posts = this.data.posts.map((item) => {
@@ -1471,7 +1562,7 @@ Page({
         if (images.length !== imageCount || images.some((url) => !/^https?:\/\//i.test(url))) throw new Error('图片上传失败')
       }
 
-      const finish = (rawComment) => {
+      const finish = (rawComment, expAward) => {
         const comment = this.mapCommentItem(rawComment)
         this.setSheetComments((this._sheetRawComments || []).concat([comment]))
         this.setData({
@@ -1482,19 +1573,26 @@ Page({
           commentSheetFocus: false
         })
         this.updatePostCommentCount(postId, 1)
-        wx.showToast({ title: '评论成功', icon: 'success' })
+        // 有经验提示时不再重复弹「评论成功」
+        if (!expToast.showExpToast(expAward)) wx.showToast({ title: '评论成功', icon: 'success' })
       }
 
       const res = await request.post('/comment', { postId, content, parentId: 0, images }, true)
-      finish(res && res.data ? res.data : {
+      const sheetUser = ((getApp().globalData || {}).userInfo) || {}
+      // 展示字段以本地兜底为主（昵称/头像/头衔），再用创建响应覆盖服务端权威值：
+      // id 必须是真实评论 id（此前误判成 res.data，永远拿不到 → 用 Date.now() 假 id，
+      // 点赞/编辑都要等刷新才生效）；certLabel 决定官方号自评是否立刻带「官方」徽标
+      finish(Object.assign({
         id: Date.now(),
-        user_id: ((getApp().globalData || {}).userInfo || {}).id || 0,
-        nick_name: ((getApp().globalData || {}).userInfo || {}).nickName || '我',
-        avatar_url: ((getApp().globalData || {}).userInfo || {}).avatarUrl || '',
+        user_id: sheetUser.id || 0,
+        nick_name: sheetUser.nickName || '我',
+        avatar_url: sheetUser.avatarUrl || '',
+        // 头衔经验：乐观上屏取本地缓存（含归一化配色，缺色会渲染成 title-color-undefined）
+        author_level: titleMeta.localAuthorLevel(sheetUser),
         content,
         images,
         created_at: new Date().toISOString()
-      })
+      }, res || {}), res && res.expAward)
     } catch (err) {
       wx.showToast({ title: (err && err.message) || '评论失败', icon: 'none' })
     } finally {

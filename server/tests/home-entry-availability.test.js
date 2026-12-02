@@ -37,8 +37,9 @@ function check(fn, message) {
 }
 
 // 首页宫格第一行（服务端教务 / 生活服务）——完整 12 列
+// 2026-11：首列「一周CP」暂停展示（源码里以注释保留），恢复为早期的「课程表」入口。
 const ROW1 = [
-  '一周CP', '教务系统', '成绩查询', '考试安排', '校历', '校园地图',
+  '课程表', '教务系统', '成绩查询', '考试安排', '校历', '校园地图',
   '自助购电', '订水系统', '校车时刻', '乘车码', '轻友指南', '教务文档'
 ]
 
@@ -64,7 +65,9 @@ const PAGE_ENTRIES = [
   ['考试安排', '/pkg-schedule/schedule-exam/index'],
   ['成绩查询', '/pkg-schedule/schedule-grade/index'],
   ['教务系统', '/pkg-schedule/schedule-home/index'],
-  ['一周CP', '/pkg-feature/pages/couple/index'],
+  // 首列已回退为「课程表」：一周CP 属于后续上线的功能，首页入口改为注释保留
+  // （见下方「一周CP 入口已注释下线」用例，恢复时把这里换回一周CP 即可）
+  ['课程表', '/pages/schedule/index'],
   ['校历', '/pkg-schedule/schedule-calendar/index'],
   ['教务文档', '/pkg-schedule/schedule-home/index'],
   // 校园服务六项：共用一个页面，靠 ?id= 区分内容
@@ -90,7 +93,9 @@ function extractRow1(source) {
   const start = source.indexOf('const row1 = [')
   assert.ok(start >= 0, '未找到 row1 定义')
   const body = source.slice(start, source.indexOf(']', start))
-  return (body.match(/'([^']+)'/g) || []).map((s) => s.slice(1, -1))
+  // 先去掉行内注释：下线入口的保留写法是「// '一周CP',」，不能被算成有效宫格项
+  const active = body.replace(/\/\/[^\n]*/g, '')
+  return (active.match(/'([^']+)'/g) || []).map((s) => s.slice(1, -1))
 }
 
 function extractRow2(source) {
@@ -139,6 +144,23 @@ function gridRosterTests() {
     // 这些入口点击会走兜底提示，必须存在兜底分支，不能静默无响应
     assert.match(INDEX_JS, /服务暂未开放/, '缺少兜底提示文案')
   }, '暂无落地页的入口有兜底提示')
+
+  check(() => {
+    // 一周CP 是后续上线的功能，首页先下线、源码只作注释保留：
+    //   1) 生效的宫格名单里不能再出现它；
+    //   2) 原宫格项与原路由必须仍在（注释形式），恢复时不用重新写代码；
+    //   3) 首页不能再有生效的 couple 页面引用，避免残留跳转。
+    assert.ok(extractRow1(INDEX_JS).indexOf('一周CP') < 0, '首页宫格仍存在生效的一周CP入口')
+    assert.ok(INDEX_JS.indexOf("// '一周CP',") >= 0, '一周CP 的原宫格项应以注释保留')
+    assert.ok(
+      INDEX_JS.indexOf("// '一周CP': '/pkg-feature/pages/couple/index',") >= 0,
+      '一周CP 的原路由映射应以注释保留'
+    )
+    const activeCoupleRefs = INDEX_JS.split(/\r?\n/).filter(
+      (line) => line.indexOf('/pkg-feature/pages/couple/index') >= 0 && !/^\s*\/\//.test(line)
+    )
+    assert.deepStrictEqual(activeCoupleRefs, [], '首页仍有生效的一周CP跳转引用')
+  }, '一周CP 首页入口已注释下线（代码保留）')
 }
 
 // ---------------------------------------------------------------------

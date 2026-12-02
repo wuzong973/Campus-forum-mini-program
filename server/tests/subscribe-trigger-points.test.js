@@ -14,7 +14,7 @@
  *   B. 代拿跑腿 errandPublish —— 发布需求 / 右下角发布·消息 / 我接的单·我发布的·已完成的
  *   C. 提现结果 withdraw —— 钱包 / 订单
  *   D. 私信通知 message —— 消息通知 / 消息页六个 tab / 首页消息图标
- *   E. 审核结果 riderVerify —— 骑手认证 / 每一处联系客服
+ *   E. 审核结果 riderVerify —— 我的页学生认证入口 / 每一处联系客服
  *   F. 活动审核 activityPublish —— 发起活动
  *   G. 活动结果 activitySignup —— 我的参与 / 活动卡片 / 全部活动
  *   H. 原有触发方式未被破坏（发帖成功、发布跑腿成功、提现提交、聊天发送、骑手提交、
@@ -83,7 +83,7 @@ function run() {
     assertCalls(postCard, 'onComment', "requestTriggerByTap('postPublish')", 'post-card')
   }, 'A1. 点帖子卡片 / 点评论区 → postPublish（评论通知）')
 
-  const postDetail = read('pages/post-detail/index.js')
+  const postDetail = read('pkg-post/pages/post-detail/index.js')
   check(() => {
     assertRequiresSubscribe(postDetail, 'pages/post-detail')
     assertCalls(postDetail, 'onSendComment', "requestTriggerByTap('postPublish')", 'post-detail')
@@ -100,14 +100,19 @@ function run() {
   check(() => {
     assertRequiresSubscribe(errand, 'pages/errand')
     assertCalls(errand, 'goPublish', "requestTriggerByTap('errandPublish')", 'pages/errand')
-    assertCalls(errand, 'goMessages', "requestTriggerByTap('errandPublish')", 'pages/errand')
+    // 右下角「消息」浮动按钮已按需求移除（2026-11-05）：大厅不该再残留 goMessages。
+    // errandPublish 仍由「发布需求」与「我接的单/我发布的/已完成的」标签页覆盖，订阅授权入口没断。
+    assert.ok(!/goMessages/.test(errand), 'pages/errand：浮动导航不应残留已删除的消息入口 goMessages')
+    // 同一清理已覆盖订单详情与我的订单（2026-11-06）：三处浮动导航口径一致
+    assert.ok(!/goMessages/.test(read('pages/errand-detail/index.js')), 'pages/errand-detail：浮动导航不应残留消息入口 goMessages')
+    assert.ok(!/goMessages/.test(read('pages/errand-order/index.js')), 'pages/errand-order：浮动导航不应残留消息入口 goMessages')
     assertCalls(errand, 'onListTab', "requestTriggerByTap('errandPublish')", 'pages/errand')
     // 「全部订单」(0) 是浏览大厅，不应触发
     assert.ok(
       /if \(index > 0 &&/.test(methodWindow(errand, 'onListTab')),
       'pages/errand：onListTab 只应对 index > 0（我接的单/我发布的/已完成的）触发，全部订单不触发'
     )
-  }, 'B. 发布需求 / 右下角发布·消息 / 我接的单·我发布的·已完成的 → errandPublish（代拿/跑腿通知）')
+  }, 'B. 发布需求 / 右下角发布 / 我接的单·我发布的·已完成的 → errandPublish（代拿/跑腿通知）')
 
   // ===== C. 提现结果（withdraw）=====
   const user = read('pages/user/index.js')
@@ -158,9 +163,9 @@ function run() {
 
   // ===== E. 审核结果（riderVerify）=====
   check(() => {
-    const riderLine = user.split('\n').find((l) => /name: '骑手认证'/.test(l)) || ''
-    assert.ok(/subscribe: 'riderVerify'/.test(riderLine), 'pages/user：骑手认证入口必须标注 subscribe: riderVerify')
-  }, 'E1. 我的页「骑手认证」→ riderVerify（审核结果通知）')
+    const riderLine = user.split('\n').find((l) => /name: '学生认证'/.test(l)) || ''
+    assert.ok(/subscribe: 'riderVerify'/.test(riderLine), 'pages/user：学生认证入口必须标注 subscribe: riderVerify')
+  }, 'E1. 我的页「学生认证」→ riderVerify（审核结果通知）')
 
   const contactAdmin = read('components/contact-admin/contact-admin.js')
   check(() => {
@@ -187,11 +192,10 @@ function run() {
   // ===== H. 原有触发方式必须原样保留 =====
   check(() => {
     const cases = [
-      ['pages/post-publish/index.js', 'onSubmit', "requestTriggerByTap('postPublish')", '发帖成功'],
+      ['pkg-post/pages/post-publish/index.js', 'onSubmit', "requestTriggerByTap('postPublish')", '发帖成功'],
       ['pages/errand-publish/index.js', null, "requestTriggerByTap('errandPublish')", '发布跑腿成功'],
       ['pkg-feature/pages/wallet/index.js', null, "requestTriggerByTap('withdraw')", '提现提交成功'],
       ['pages/chat/index.js', null, "requestTriggerByTap('message')", '聊天页发送'],
-      ['pkg-feature/pages/rider-verify/index.js', null, "requestTriggerByTap('riderVerify')", '骑手提交认证'],
       ['pkg-feature/pages/activity/publish.js', null, "requestTriggerByTap('activityPublish')", '发布活动成功'],
       ['pkg-feature/pages/activity/detail.js', null, "requestTriggerByTap('activitySignup')", '活动报名成功'],
       ['pkg-feature/pages/activity/index.js', null, "requestTriggerByTap('activityIndex')", '活动页「报名中」'],

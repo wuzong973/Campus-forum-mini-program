@@ -3,7 +3,7 @@
 微信群播报机器人：在「企业微信 PC 客户端」上自动发送论坛播报（UI 自动化，无协议注入）。
 
 轮询服务器待发播报 -> 驱动企业微信 PC 客户端（模拟键盘）搜索群、粘贴文案、发送 -> 回报服务器。
-配置见同目录 config.ini；运行日志写入 logs/bot.log。
+服务地址与令牌通过环境变量配置，其余配置见同目录 config.ini；运行日志写入 logs/bot.log。
 """
 import configparser
 import ctypes
@@ -100,8 +100,12 @@ def load_config():
         sys.exit(1)
     cp = configparser.ConfigParser()
     cp.read(path, encoding='utf-8')
-    base_url = cp.get('server', 'base_url', fallback='').rstrip('/')
-    token = cp.get('server', 'bot_token', fallback='')
+    base_url = os.environ.get(
+        'BROADCAST_BASE_URL', cp.get('server', 'base_url', fallback='')
+    ).strip().rstrip('/')
+    token = os.environ.get(
+        'BROADCAST_BOT_TOKEN', cp.get('server', 'bot_token', fallback='')
+    ).strip()
     # 群名分隔符：英文逗号、中文逗号、顿号、分号都支持（甲方手输容易打中文标点）
     raw_names = cp.get('groups', 'names', fallback='')
     parsed = [x.strip() for x in re.split(r'[,，、;；]', raw_names) if x.strip()]
@@ -116,7 +120,7 @@ def load_config():
     search_wait = cp.getfloat('timing', 'search_wait', fallback=2.0)
     paste_wait = cp.getfloat('timing', 'paste_wait', fallback=1.2)
     if not base_url or not token or not group_names:
-        log('config.ini 配置不完整：base_url / bot_token / groups.names 都必填')
+        log('配置不完整：请设置 BROADCAST_BASE_URL、BROADCAST_BOT_TOKEN 和 groups.names')
         sys.exit(1)
     return base_url, token, group_names, poll_seconds, search_wait, paste_wait
 

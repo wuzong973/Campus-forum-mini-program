@@ -15,6 +15,7 @@ router.delete('/course/:id', auth, scheduleController.deleteCourse)
 // captureOcrImageMiddleware 必须在内容安全检测前执行：生产环境检测会把长图压到 1080px，
 // OCR 需要在此之前留下高清副本
 router.post('/ocr', auth, uploadController.uploadScheduleImageMiddleware, ocrService.captureOcrImageMiddleware, uploadController.imageSecurityMiddleware, scheduleController.ocr)
+router.post('/verify', auth, scheduleController.verifyJw)
 router.post('/sync', auth, scheduleController.sync)
 router.post('/sync/captcha', auth, scheduleController.syncCaptcha)
 router.post('/sync/captcha/refresh', auth, scheduleController.refreshCaptcha)

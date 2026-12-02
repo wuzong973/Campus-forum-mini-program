@@ -84,24 +84,24 @@ Page({
   onPreviewQr() {
     const url = this.data.group && this.data.group.qrcodeUrl
     if (!url) return
-    wx.previewImage({ urls: [url], current: url })
+    wx.previewImage({ urls: [url], current: url, showmenu: true })
   },
 
   onPreviewAdmin() {
     const url = this.data.adminQrcodeUrl
     if (!url) return
-    wx.previewImage({ urls: [url], current: url })
+    wx.previewImage({ urls: [url], current: url, showmenu: true })
   },
 
   onPreviewGzh() {
     const url = this.data.gzhQrcodeUrl
     if (!url) return
-    wx.previewImage({ urls: [url], current: url })
+    wx.previewImage({ urls: [url], current: url, showmenu: true })
   },
 
   onPreviewImage(e) {
     const url = e.currentTarget.dataset.url
     if (!url) return
-    wx.previewImage({ urls: this.data.images.length ? this.data.images : [url], current: url })
+    wx.previewImage({ urls: this.data.images.length ? this.data.images : [url], current: url, showmenu: true })
   }
 })

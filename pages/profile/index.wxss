@@ -55,21 +55,6 @@
   letter-spacing: 0;
 }
 
-.hero-service {
-  position: absolute;
-  z-index: 2;
-  top: 116rpx;
-  left: 50%;
-  transform: translateX(-50%);
-  height: 44rpx;
-  line-height: 44rpx;
-  padding: 0 18rpx;
-  border-radius: 999rpx;
-  background: rgba(255, 255, 255, 0.34);
-  color: rgba(255, 255, 255, 0.9);
-  font-size: 22rpx;
-}
-
 .profile-panel {
   position: relative;
   z-index: 3;
@@ -114,26 +99,19 @@
   color: var(--text-primary);
 }
 
-.profile-verify {
-  padding: 4rpx 12rpx;
+/* ===== 头衔经验：名字旁等级胶囊 + 可展开经验面板（仅本人） ===== */
+/* 名字旁等级胶囊：参考图样式 —— 深色半透明小圆角、白字，只显示 Lv.X */
+.profile-name-row .name-level-chip {
+  flex: 0 0 auto;
+  padding: 2rpx 14rpx;
   border-radius: 999rpx;
-  background: #fff3cd;
-  color: #a06a00;
-  font-size: 20rpx;
-  font-weight: 600;
+  background: rgba(15, 23, 42, 0.32);
+  color: #ffffff;
+  font-size: 21rpx;
+  font-weight: 700;
+  line-height: 1.6;
 }
-
-.profile-meta-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16rpx;
-  margin-bottom: 16rpx;
-}
-
-.profile-meta {
-  font-size: 24rpx;
-  color: var(--text-tertiary);
-}
+/* 头衔经验明细面板样式已随面板一起移除（2026-11-08）：明细收敛到「我的」页经验卡 */
 
 .signature-row {
   display: flex;
@@ -149,12 +127,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.about-link {
-  font-size: 24rpx;
-  color: var(--text-tertiary);
-  flex-shrink: 0;
 }
 
 .message-btn {

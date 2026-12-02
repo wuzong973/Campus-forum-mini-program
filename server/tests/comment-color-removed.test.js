@@ -79,9 +79,9 @@ function sliceFunctionBody(src, name) {
 
 // 三处曾用随机配色的页面
 const PAGES = {
-  'pages/post-detail/index': ['js', 'wxml', 'wxss'],
+  'pkg-post/pages/post-detail/index': ['js', 'wxml', 'wxss'],
   'pages/my-messages/index': ['js', 'wxml'],
-  'pages/message-detail/index': ['js', 'wxml'],
+  'pkg-user/pages/message-detail/index': ['js', 'wxml'],
 }
 
 check(() => {
@@ -100,7 +100,7 @@ check(() => {
 
 check(() => {
   // 页面 JS 不得再下发颜色字段（color / contentColor）
-  const postDetail = read('pages/post-detail/index.js')
+  const postDetail = read('pkg-post/pages/post-detail/index.js')
   assert.ok(!/^\s*color:\s*commentColor/m.test(postDetail),
     'post-detail 不得再给评论挂 color 字段')
   // 回复继承父色的那行（color: thread.color）也必须清掉 —— 否则留下 undefined 的 color 键
@@ -111,13 +111,13 @@ check(() => {
   const myMessages = read('pages/my-messages/index.js')
   assert.ok(!/^\s*color:\s*commentColor/m.test(myMessages),
     'my-messages 不得再给通知挂 color 字段')
-  const msgDetail = read('pages/message-detail/index.js')
+  const msgDetail = read('pkg-user/pages/message-detail/index.js')
   assert.ok(!/contentColor\s*:/.test(msgDetail),
     'message-detail 不得再下发 contentColor')
 }, 'A2. 页面 JS 不再下发颜色字段')
 
 check(() => {
-  const postWxml = read('pages/post-detail/index.wxml')
+  const postWxml = read('pkg-post/pages/post-detail/index.wxml')
   assert.ok(!/--cb\s*:/.test(postWxml), 'post-detail.wxml 不得再注入 --cb 变量')
   assert.ok(!/--cbg\s*:/.test(postWxml), 'post-detail.wxml 不得再注入 --cbg 变量')
   assert.ok(!/item\.color\./.test(postWxml), 'post-detail.wxml 不得再用 item.color.*')
@@ -127,12 +127,12 @@ check(() => {
   assert.ok(!/item\.color\./.test(msgWxml), 'my-messages.wxml 不得再用 item.color.*')
   assert.ok(!/msg-colored/.test(msgWxml), 'my-messages.wxml 不得再挂 msg-colored 类')
 
-  const detailWxml = read('pages/message-detail/index.wxml')
+  const detailWxml = read('pkg-user/pages/message-detail/index.wxml')
   assert.ok(!/contentColor/.test(detailWxml), 'message-detail.wxml 不得再用 contentColor')
 }, 'B. WXML 不再注入随机色')
 
 check(() => {
-  const postWxss = read('pages/post-detail/index.wxss')
+  const postWxss = read('pkg-post/pages/post-detail/index.wxss')
   assert.ok(!/var\(\s*--cb/.test(postWxss), 'post-detail.wxss 不得再用 var(--cb/--cbg)')
   // 「定位高亮」是独立功能，必须保留
   assert.ok(/\.comment-item\.anchored/.test(postWxss), '定位高亮 .comment-item.anchored 必须保留')
@@ -150,7 +150,7 @@ check(() => {
 // 用户明确要求：只有从消息/通知点进来定位某条评论时才加颜色并高亮；
 // 正常浏览评论、点赞、发布、编辑等任何其它路径都不得触发 anchored。
 check(() => {
-  const js = read('pages/post-detail/index.js')
+  const js = read('pkg-post/pages/post-detail/index.js')
 
   // 「点亮」高亮（赋非空值）必须唯一 —— 清空操作（赋 ''）可以有多处，不算触发
   const lightLines = js
@@ -167,11 +167,11 @@ check(() => {
 }, 'F. 高亮点亮点唯一，只能在 pulseCommentHighlight 内')
 
 check(() => {
-  const js = read('pages/post-detail/index.js')
+  const js = read('pkg-post/pages/post-detail/index.js')
   const body = sliceFunctionBody(js, 'applyPendingCommentAnchor')
   assert.ok(body, '应能取到 applyPendingCommentAnchor 函数体')
   // 只有带 pendingCommentAnchor 时才走定位；为空必须直接 return（否则正常进页面也会高亮）
-  assert.ok(/if \(!this\._pendingCommentAnchor\) return/.test(body),
+  assert.ok(/if \(!this\._pendingCommentAnchor\) return|const targetId = this\._pendingCommentAnchor[\s\S]{0,80}if \(!targetId\) return/.test(body),
     'applyPendingCommentAnchor 必须首行短路：没有待定位评论时不得做任何高亮/滚动')
   // 定位源只能是 options.commentId（消息/通知跳入时携带）
   assert.ok(/_pendingCommentAnchor = Number\(options\.commentId\)/.test(js),

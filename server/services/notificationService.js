@@ -10,12 +10,12 @@ function withMediaPlaceholder(content, images) {
   return `${content}${content ? ' ' : ''}[${hasVideo ? '视频' : '图片'}]`
 }
 
-async function createNotification({ userId, type, title, content = '', relatedId = '', sourceCommentId = null, actorUserId = null, actorNick = '', actorAvatar = '', postTitle = '', commentImages = null }) {
+async function createNotification({ userId, type, title, content = '', relatedId = '', scene = '', sourceCommentId = null, actorUserId = null, actorNick = '', actorAvatar = '', postTitle = '', commentImages = null }) {
   if (!userId) return null
   const imagesJson = Array.isArray(commentImages) && commentImages.length ? JSON.stringify(commentImages) : null
   const [result] = await pool.query(
-    'INSERT INTO system_notification (user_id, type, title, content, related_id, source_comment_id, actor_user_id, actor_nick, actor_avatar, post_title, comment_images) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [userId, type, title, content, String(relatedId), sourceCommentId ? Number(sourceCommentId) : null, actorUserId, actorNick, actorAvatar, postTitle, imagesJson]
+    'INSERT INTO system_notification (user_id, type, scene, title, content, related_id, source_comment_id, actor_user_id, actor_nick, actor_avatar, post_title, comment_images) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [userId, type, scene || '', title, content, String(relatedId), sourceCommentId ? Number(sourceCommentId) : null, actorUserId, actorNick, actorAvatar, postTitle, imagesJson]
   ).catch((error) => {
     // P20：同一来源评论的回复通知有唯一键 uk_notification_source_comment，
     // 并发重复插入（同一评论被两次触发通知）在这里静默收敛，不影响评论主流程
@@ -27,6 +27,7 @@ async function createNotification({ userId, type, title, content = '', relatedId
     id: result.insertId,
     userId,
     type,
+    scene: scene || '',
     title,
     content,
     relatedId: String(relatedId),
@@ -65,7 +66,8 @@ function pushCommentSubscribe(notification) {
       actorNick: notification.actorNick,
       commentDigest: notification.content,
       postId: notification.relatedId,
-      commentId: notification.sourceCommentId
+      commentId: notification.sourceCommentId,
+      scene: notification.scene
     }).catch(() => {})
     return
   }

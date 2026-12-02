@@ -64,6 +64,22 @@
         "type": "file"
       },
       {
+        "value": "deploy_broadcast.py",
+        "type": "file"
+      },
+      {
+        "value": "deploy_push.py",
+        "type": "file"
+      },
+      {
+        "value": "tmp-subpackage-migrate.py",
+        "type": "file"
+      },
+      {
+        "value": ".tmp_gh_parse.py",
+        "type": "file"
+      },
+      {
         "value": ".env",
         "type": "file"
       },
@@ -162,6 +178,10 @@
       {
         "value": ".zcodeignore",
         "type": "file"
+      },
+      {
+        "value": "generated-images",
+        "type": "folder"
       }
     ],
     "include": []

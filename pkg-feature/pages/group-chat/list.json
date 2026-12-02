@@ -4,6 +4,6 @@
   "enablePullDownRefresh": true,
   "backgroundTextStyle": "dark",
   "usingComponents": {
-    "campus-picker": "/components/campus-picker/campus-picker"
+    "campus-picker": "/pkg-feature/components/campus-picker/campus-picker"
   }
 }

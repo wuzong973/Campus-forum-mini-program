@@ -72,8 +72,9 @@ check(() => {
 
 check(() => {
   // 关键列表加载函数必须保留兜底（防止后续有人改回去）
+  // （loadRiderVerifications 已随骑手认证审核下线移除，不再纳入）
   const loaders = [
-    'loadUsers', 'loadServices', 'loadRiderVerifications',
+    'loadUsers', 'loadServices',
     'loadWithdrawals', 'loadAdmins', 'loadGroupChatApplies',
   ]
   const missing = loaders.filter((name) => {

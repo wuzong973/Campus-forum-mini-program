@@ -12,7 +12,7 @@
  *   3. 回复时自动展开所属评论的回复列表，确保末尾的新回复立即可见；
  *   4. 顶层新评论仍置顶到评论区顶部（列表「时间」排序语义，未被投诉，保持不变）。
  *
- * 用 vm 加载真实页面文件 pages/post-detail/index.js，注入桩依赖。
+ * 用 vm 加载真实页面文件 pkg-post/pages/post-detail/index.js，注入桩依赖。
  */
 const assert = require("assert");
 const fs = require("fs");
@@ -20,7 +20,7 @@ const path = require("path");
 const vm = require("vm");
 
 const MINI_PROGRAM_ROOT = path.join(__dirname, "..", "..");
-const PAGE_FILE = path.join(MINI_PROGRAM_ROOT, "pages", "post-detail", "index.js");
+const PAGE_FILE = path.join(MINI_PROGRAM_ROOT, "pkg-post", "pages", "post-detail", "index.js");
 const source = fs.readFileSync(PAGE_FILE, "utf8");
 
 let testCount = 0;
@@ -93,6 +93,12 @@ const sandbox = {
     // 「not a function」——那并不是页面本身的缺陷。同时真实模块的导出名一旦被
     // 改名，这里会立刻失败，等于顺手锁住 utils/avatar.js 的导出契约。
     if (s.indexOf("utils/avatar") > -1) return require("../../utils/avatar");
+    // exp-toast 同理返回真实模块：评论成功路径会调用 showExpToast，空桩会让
+    // 成功路径抛 TypeError 走进回滚分支（评论总数不增）
+    if (s.indexOf("utils/exp-toast") > -1) return require("../../utils/exp-toast");
+    // 乐观评论的作者头衔（含归一化配色）走 utils/title-meta，空桩会让 onSendComment 抛
+    // 「localAuthorLevel is not a function」而整条乐观链路失效
+    if (s.indexOf("utils/title-meta") > -1) return require("../../utils/title-meta");
     return {};
   },
   getApp: () => ({ globalData: { userInfo: { id: 1, nickName: "我", avatarUrl: "" }, token: "" } }),
@@ -103,7 +109,7 @@ sandbox.Page = (definition) => { pageDefinition = definition; };
 vm.createContext(sandbox);
 
 check(() => {
-  vm.runInContext(source, sandbox, { filename: "pages/post-detail/index.js" });
+  vm.runInContext(source, sandbox, { filename: "pkg-post/pages/post-detail/index.js" });
   assert.ok(pageDefinition, "应调用 Page() 注册页面");
 }, "页面加载");
 
@@ -279,7 +285,7 @@ async function testRollbackRestoresOrder() {
 // ===== 场景5：WXML 回归——评论文本保留 user-select（长文本提示 + 可复制） =====
 function testCommentTextUserSelect() {
   const wxml = fs.readFileSync(
-    path.join(MINI_PROGRAM_ROOT, "pages", "post-detail", "index.wxml"),
+    path.join(MINI_PROGRAM_ROOT, "pkg-post", "pages", "post-detail", "index.wxml"),
     "utf8",
   );
   const matches = wxml.match(/<text class="comment-text"[^>]*>/g) || [];

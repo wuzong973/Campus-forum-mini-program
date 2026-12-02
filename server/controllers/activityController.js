@@ -349,6 +349,61 @@ exports.create = async (req, res) => {
   } catch (e) { fail(res, safeMessage(e), 500) }
 }
 
+// ===== 发布者编辑自己的活动（2026-11-21）：归属校验 + 名额不得低于已报名人数 =====
+// 审计状态：已通过的活动编辑后保持通过（不重新送审）；被驳回的活动修改后回到待审核重新送审
+exports.updateOwn = async (req, res) => {
+  const id = intId(req.params.id)
+  const ownerId = Number(req.userId) || 0
+  if (!id || !ownerId) return fail(res, 'Invalid activity id')
+  const { data, error } = validateActivityPayload(req.body || {}, { requireCover: true })
+  if (error) return fail(res, error)
+  try {
+    const [rows] = await pool.query(
+      'SELECT id, user_id, audit_status FROM campus_activity WHERE id = ? AND deleted = 0 LIMIT 1',
+      [id]
+    )
+    if (!rows.length) return fail(res, '活动不存在', 404)
+    if (Number(rows[0].user_id) !== ownerId) return fail(res, '只有发起人可以编辑活动', 403)
+    // 名额约束：改小的名额不能低于已报名人数（0 = 不限制）。
+    // 直接用全静态单占位符计数查询，不走 countSignups（其内部按 IN 列表动态拼占位符）
+    const [signupRows] = await pool.query(
+      'SELECT COUNT(*) AS total FROM activity_signup WHERE activity_id = ? LIMIT 1',
+      [id]
+    )
+    const signedCount = Number((signupRows[0] && signupRows[0].total) || 0)
+    const newCapacity = Number(data.capacity) || 0
+    if (newCapacity > 0 && newCapacity < signedCount) {
+      return fail(res, '报名名额不能低于已报名人数（当前 ' + signedCount + ' 人）')
+    }
+    // 被驳回的活动修改后重新送审（audit_status=approved 的保持通过，不重新进审）
+    const resubmit = rows[0].audit_status === 'rejected'
+    const values = [
+      data.title, data.signup_start || null, data.signup_end || null,
+      data.activity_start || null, data.activity_end || null, data.location || '', data.address || '',
+      data.campus || '', data.cover_url || '', data.images || null, data.detail_title || '',
+      data.detail_content || '', data.signup_title || '立即报名', data.signup_content || '',
+      data.signup_images || null, data.capacity || 0
+    ]
+    // 全显式列 + 占位符：编辑只更新活动内容字段（被驳回重提的 audit 重置见下方独立语句）
+    const [result] = await pool.query(
+      `UPDATE campus_activity SET
+         title = ?, signup_start = ?, signup_end = ?, activity_start = ?, activity_end = ?,
+         location = ?, address = ?, campus = ?, cover_url = ?, images = ?,
+         detail_title = ?, detail_content = ?, signup_title = ?, signup_content = ?,
+         signup_images = ?, capacity = ?
+       WHERE id = ? AND user_id = ? AND deleted = 0`,
+      values.concat([id, ownerId])
+    )
+    if (!result.affectedRows) return fail(res, '活动不存在', 404)
+    // 被驳回的活动修改后重新送审：audit 字段单独一条静态语句重置（避免动态 SQL 拼接）
+    if (resubmit) {
+      await pool.query("UPDATE campus_activity SET audit_status = 'pending', audit_time = NULL WHERE id = ?", [id])
+    }
+    await audit(req, 'activity.update', 'campus_activity', id, Object.assign({ fields: Object.keys(data), scope: 'owner' }, data.title ? { name: data.title } : {}))
+    success(res, { id, auditStatus: resubmit ? 'pending' : rows[0].audit_status })
+  } catch (e) { fail(res, safeMessage(e), 500) }
+}
+
 // ===== 活动审核（管理端，需 content.manage 权限） =====
 
 const AUDIT_STATUS_TEXT = { pending: '待审核', approved: '已通过', rejected: '已驳回' }

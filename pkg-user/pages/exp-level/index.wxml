@@ -1,0 +1,104 @@
+<view class="page">
+  <!-- 顶部等级卡（复刻参考图四）：橙块等级 + 下级奖励 + 累计经验 + 升级进度 -->
+  <view class="level-card" wx:if="{{detail}}">
+    <view class="level-hero">
+      <view class="level-badge">{{detail.level}}</view>
+      <view class="level-meta">
+        <view class="level-reward-row" wx:if="{{detail.nextLevelTitle}}">
+          <text class="level-reward-label">下级奖励</text>
+          <text class="level-reward-chip">{{detail.nextLevelTitle}}</text>
+        </view>
+        <text class="level-total">累计 {{detail.exp}} 经验</text>
+      </view>
+    </view>
+    <view class="level-progress">
+      <view class="level-progress-fill" style="width: {{detail.percent + '%'}}"></view>
+    </view>
+    <view class="level-progress-nums">
+      <text>{{detail.currentLevelExp}}</text>
+      <text class="level-need" wx:if="{{detail.nextLevelExp}}">还需 {{detail.expToNext}} 升级</text>
+      <text wx:else>已满级</text>
+      <text>{{detail.nextLevelExp || detail.exp}}</text>
+    </view>
+  </view>
+
+  <!-- 头衔：奇数级 15 枚，点已解锁的佩戴 / 再点取消 -->
+  <view class="section-card" id="titles">
+    <view class="section-head">
+      <view class="section-icon icon-title"></view><text class="section-title">头衔</text>
+      <!-- 兑换头衔入口（2026-11-25）：位置对齐参考图一红圈（头衔板块标题行右侧），
+           点击弹出参考图二的兑换弹窗；兑换码只能由管理员生成，这里只做输入核销 -->
+      <view class="redeem-entry spring-btn" hover-class="press-spring" hover-stay-time="80" bindtap="openRedeem">
+        <view class="redeem-entry-icon"></view>
+        <text class="redeem-entry-text">兑换头衔</text>
+        <text class="redeem-entry-chev">›</text>
+      </view>
+    </view>
+    <block wx:if="{{titles.length}}">
+      <text class="group-label">已解锁</text>
+      <view class="chip-wrap">
+        <block wx:for="{{titles}}" wx:key="level">
+          <view wx:if="{{item.unlocked}}" class="title-chip {{item.worn ? 'worn' : ''}}" data-level="{{item.level}}" bindtap="onTitleTap" hover-class="chip-pressed" hover-stay-time="80">
+            <text>{{item.label}}</text>
+          </view>
+        </block>
+      </view>
+      <text class="group-label" wx:if="{{lockedTitleCount > 0}}">未解锁</text>
+      <view class="chip-wrap" wx:if="{{lockedTitleCount > 0}}">
+        <block wx:for="{{titles}}" wx:key="level">
+          <view wx:if="{{!item.unlocked}}" class="title-chip" hover-class="none">{{item.label}}</view>
+        </block>
+      </view>
+    </block>
+  </view>
+
+  <!-- 限定头衔（2026-11-25c）：运营自建、兑换码获得；佩戴后优先于等级头衔 -->
+  <view class="section-card" wx:if="{{customTitles.length}}">
+    <view class="section-head"><view class="section-icon icon-gift"></view><text class="section-title">限定头衔</text></view>
+    <view class="ct-wrap">
+      <view wx:for="{{customTitles}}" wx:key="id" class="ct-chip {{item.worn ? 'worn' : ''}}" data-id="{{item.id}}" bindtap="onCustomTitleTap" hover-class="chip-pressed" hover-stay-time="80" style="background: {{item.style === 1 ? 'transparent' : item.gradient}};">
+        <text wx:if="{{item.style === 3 && item.main}}" class="ct-block" style="background: {{item.gradient}};">{{item.main}}</text>
+        <text class="ct-text {{item.style === 1 ? 'ct-grad' : ''}}" style="{{item.style === 1 ? 'background-image:' + item.gradient : ''}}">{{item.style === 3 ? (item.sub || item.main) : item.name}}</text>
+      </view>
+    </view>
+    <text class="group-label">点选佩戴，再点取消；佩戴后优先于等级头衔显示</text>
+  </view>
+
+  <!-- 头衔颜色：偶数级 15 枚渐变色，佩戴后帖子/评论的头衔芯片换色 -->
+  <view class="section-card" id="colors">
+    <view class="section-head"><view class="section-icon icon-color"></view><text class="section-title">头衔颜色</text></view>
+    <block wx:if="{{colors.length}}">
+      <text class="group-label">已解锁</text>
+      <view class="color-wrap">
+        <block wx:for="{{colors}}" wx:key="index">
+          <view wx:if="{{item.unlocked}}" class="color-chip {{item.worn ? 'worn' : ''}}" style="background: {{item.bg}};" data-index="{{item.index}}" bindtap="onColorTap" hover-class="chip-pressed" hover-stay-time="80">头衔颜色</view>
+        </block>
+      </view>
+      <text class="group-label" wx:if="{{detail.level < 30}}">未解锁</text>
+      <view class="color-wrap" wx:if="{{detail.level < 30}}">
+        <block wx:for="{{colors}}" wx:key="index">
+          <view wx:if="{{!item.unlocked}}" class="color-chip" style="background: {{item.bg}};" hover-class="none">{{item.level}}级解锁</view>
+        </block>
+      </view>
+    </block>
+  </view>
+
+  <!-- 经验获取：今日各动作明细（与「我的」页经验卡同源） -->
+  <view class="section-card" wx:if="{{detail && detail.rules.length}}">
+    <view class="section-head"><view class="section-icon icon-exp"></view><text class="section-title">经验获取</text></view>
+    <view class="rule-row" wx:for="{{detail.rules}}" wx:key="action">
+      <text class="rule-label">{{item.label}} +{{item.exp}}</text>
+      <view class="rule-track"><view class="rule-fill {{item.used >= item.cap ? 'done' : ''}}" style="width: {{item.percent + '%'}}"></view></view>
+      <text class="rule-count">{{item.used}}/{{item.cap}}</text>
+    </view>
+  </view>
+
+  <view class="state-tip" wx:if="{{loading}}">加载中...</view>
+  <view class="state-tip" wx:elif="{{loadError || !detail}}">加载失败，下拉重试</view>
+  <view class="foot-tip">佩戴头衔后，帖子与评论将展示头衔而非「作者」标签</view>
+</view>
+<level-up-modal />
+<!-- 兑换头衔弹窗（2026-11-25）：个人中心同一组件，两处入口共用一份实现 -->
+<title-redeem id="titleRedeem" bind:success="onRedeemSuccess" />
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

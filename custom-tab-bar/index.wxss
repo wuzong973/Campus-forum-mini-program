@@ -74,8 +74,11 @@
 }
 
 .publish-button {
+  display: flex;
   width: 76rpx;
   height: 76rpx;
+  align-items: center;
+  justify-content: center;
   margin-top: -30rpx;
   border-radius: 50%;
   background: #4a7aff;
@@ -87,4 +90,172 @@
   text-align: center;
   box-sizing: content-box;
   transition: transform .18s ease, box-shadow .18s ease;
+}
+
+/* ===== 「选择发布类型」面板：遮罩淡入 + 底卡上滑 + 两行先后浮入（组件样式隔离，app.wxss 助手类不可用） ===== */
+.publish-sheet-mask {
+  position: fixed;
+  z-index: 3000;
+  inset: 0;
+  background: rgba(16, 26, 44, 0.5);
+  animation: publish-mask-in 0.22s ease both;
+}
+
+.publish-sheet {
+  position: fixed;
+  z-index: 3001;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 18rpx 30rpx calc(40rpx + env(safe-area-inset-bottom));
+  border-radius: 40rpx 40rpx 0 0;
+  background: #f5f7fb;
+  animation: publish-sheet-in 0.32s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+/* 顶部拖拽指示条 */
+.publish-sheet-handle {
+  width: 76rpx;
+  height: 8rpx;
+  margin: 0 auto 26rpx;
+  border-radius: 999rpx;
+  background: #d9dee7;
+}
+
+@keyframes publish-mask-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes publish-sheet-in {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes publish-row-in {
+  from { opacity: 0; transform: translateY(26rpx); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.publish-sheet-title {
+  margin-bottom: 30rpx;
+  color: #1d3048;
+  font-size: 34rpx;
+  font-weight: 800;
+  letter-spacing: 2rpx;
+  text-align: center;
+}
+
+.publish-option {
+  display: flex;
+  align-items: center;
+  gap: 26rpx;
+  overflow: hidden;
+  padding: 32rpx 30rpx;
+  border-radius: 30rpx;
+  background: #ffffff;
+  box-shadow: 0 8rpx 22rpx rgba(30, 48, 72, 0.07);
+  animation: publish-row-in 0.34s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  transition: transform 0.25s cubic-bezier(0.34, 1.42, 0.6, 1), box-shadow 0.25s ease;
+}
+
+.publish-option + .publish-option {
+  margin-top: 24rpx;
+}
+
+/* 两个入口：浅色渐变底 + 先后浮入的出场节奏 */
+.publish-option--post {
+  background: linear-gradient(135deg, #eaf2ff 0%, #dfeaff 100%);
+  animation-delay: 0.05s;
+}
+.publish-option--trade {
+  background: linear-gradient(135deg, #fff4e3 0%, #ffebd6 100%);
+  animation-delay: 0.12s;
+}
+
+.publish-option-hover {
+  transform: scale(0.97);
+  box-shadow: 0 4rpx 10rpx rgba(30, 48, 72, 0.1);
+}
+
+/* 图标：渐变圆角方块 + 同色系柔光投影，比正圆更精神 */
+.publish-option-icon {
+  display: flex;
+  width: 96rpx;
+  height: 96rpx;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 30rpx;
+}
+
+.publish-option-icon--post {
+  background: linear-gradient(135deg, #4a7aff 0%, #6f9dff 100%);
+  box-shadow: 0 10rpx 20rpx rgba(74, 122, 255, 0.32);
+}
+.publish-option-icon--trade {
+  background: linear-gradient(135deg, #ffa02e 0%, #ff7d1a 100%);
+  box-shadow: 0 10rpx 20rpx rgba(255, 125, 26, 0.32);
+}
+
+.publish-icon-edit {
+  width: 44rpx;
+  height: 44rpx;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffffff' d='M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 10.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a.9959.9959 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z'/%3E%3C/svg%3E");
+}
+
+.publish-icon-tag {
+  width: 44rpx;
+  height: 44rpx;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffffff' d='M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58.55 0 1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41 0-.55-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z'/%3E%3C/svg%3E");
+}
+
+.publish-option-body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.publish-option-name {
+  color: #1d3048;
+  font-size: 32rpx;
+  font-weight: 800;
+}
+
+.publish-option-desc {
+  overflow: hidden;
+  color: #7d8899;
+  font-size: 24rpx;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 箭头：白色小圆座 + 灰色 chevron */
+.publish-option-arrow {
+  display: flex;
+  width: 52rpx;
+  height: 52rpx;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2rpx 8rpx rgba(30, 48, 72, 0.06);
+}
+
+.publish-option-arrow-chevron {
+  width: 14rpx;
+  height: 14rpx;
+  margin-left: -4rpx;
+  border-top: 3rpx solid #a8b3c2;
+  border-right: 3rpx solid #a8b3c2;
+  transform: rotate(45deg);
 }

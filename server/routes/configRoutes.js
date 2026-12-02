@@ -5,6 +5,8 @@ const { auth, optionalAuth, requireAdmin } = require('../middleware/auth')
 
 router.get('/home', controller.home)
 router.get('/app-version', controller.appVersion)
+// 更新公告页取启用条目全量（弹窗只取最新一条）
+router.get('/app-version-list', controller.appVersionList)
 
 // 消息通知横幅：公开读取（管理员额外可读已下线草稿）；保存需管理员权限
 router.get('/message-banner', optionalAuth, controller.messageBanner)

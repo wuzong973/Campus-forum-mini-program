@@ -1,4 +1,9 @@
 {
   "navigationStyle": "custom",
-  "backgroundColor": "#F5F6FB"
+  "backgroundColor": "#F5F6FB",
+  "usingComponents": {
+    "title-chip": "/components/title-chip/index",
+    "load-more": "/components/load-more/load-more",
+    "empty-state": "/components/empty-state/empty-state"
+  }
 }

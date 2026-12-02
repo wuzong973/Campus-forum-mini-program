@@ -21,7 +21,7 @@
 .service-tip{text-align:center;color:#8f9aaa;font-size:26rpx;margin-top:26rpx}
 .service-tip text{color:#347ff2;text-decoration:underline}
 .bottom-actions{position:fixed;left:16rpx;right:16rpx;bottom:calc(24rpx + env(safe-area-inset-bottom));display:flex;gap:20rpx}
-.bottom-actions button{flex:1;height:88rpx;line-height:88rpx;border-radius:44rpx;font-size:30rpx}
+.bottom-actions button{flex:1;height:88rpx;display:flex;align-items:center;justify-content:center;padding:0;line-height:1;border-radius:44rpx;font-size:30rpx}
 .bottom-actions button::after{border:0}
 .secondary{background:#fff;color:#7c8797}
 .primary{background:#347ff2;color:#fff}

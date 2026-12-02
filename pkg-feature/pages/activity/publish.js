@@ -26,17 +26,87 @@ Page({
     capacity: '',
     submitting: false,
     publishAuditStatus: '',
+    // 编辑模式（2026-11-21）：携带活动 id 进入，回填后提交走更新接口
+    editMode: false,
+    editLoading: false,
     // 顶部「订阅活动审核提醒」入口：订阅生效（偏好开 + 微信侧已授权）后隐藏，
     // 在设置页关闭「活动审核通知」后重新出现（见 refreshActivityPublishSubscribeEntry）
     showActivityPublishSubscribeEntry: false,
     activityPublishSubscribeChecked: false
   },
 
-  onLoad() {
+  onLoad(options) {
     const info = typeof wx.getWindowInfo === 'function'
       ? wx.getWindowInfo()
       : wx.getSystemInfoSync()
     this.setData({ statusBarHeight: info.statusBarHeight || 20, campus: getDefaultCampus() })
+    // 编辑模式：携带活动 id 进入，载入已发布活动并回填表单
+    const editId = Number((options && options.id) || 0)
+    if (editId) {
+      this.editId = editId
+      this.setData({ editMode: true })
+      this.loadActivityForEdit(editId)
+    }
+  },
+
+  // ===== 编辑模式：载入已发布活动并回填表单 =====
+  loadActivityForEdit(id) {
+    this.setData({ editLoading: true })
+    api.getActivityDetail(id).then((res) => {
+      this.setData({ editLoading: false })
+      const activity = (res && res.activity) || null
+      if (!activity) { this.toast('活动不存在或已被删除'); setTimeout(() => wx.navigateBack(), 900); return }
+      const app = getApp()
+      const me = Number((app.globalData.userInfo || {}).id || 0)
+      if (me && activity.isOwner === false && Number(activity.userId) !== me) {
+        this.toast('只有发起人可以编辑活动')
+        setTimeout(() => wx.navigateBack(), 900)
+        return
+      }
+      const splitTime = (value) => {
+        const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/)
+        return m ? { date: m[1] + '-' + m[2] + '-' + m[3], time: m[4] + ':' + m[5] } : { date: '', time: '' }
+      }
+      this.setData({
+        campus: activity.campus || this.data.campus,
+        title: activity.title || '',
+        signupStart: splitTime(activity.signupStart),
+        signupEnd: splitTime(activity.signupEnd),
+        activityStart: splitTime(activity.activityStart),
+        activityEnd: splitTime(activity.activityEnd),
+        location: activity.location || '',
+        address: activity.address || '',
+        cover: activity.coverUrl || '',
+        images: Array.isArray(activity.images) ? activity.images.slice(0, 5) : [],
+        detailTitle: activity.detailTitle || '',
+        detailContent: activity.detailContent || '',
+        signupTitle: activity.signupTitle || '',
+        signupContent: activity.signupContent || '',
+        signupImages: Array.isArray(activity.signupImages) ? activity.signupImages.slice(0, 5) : [],
+        capacity: activity.capacity > 0 ? String(activity.capacity) : ''
+      })
+    }).catch((err) => {
+      this.setData({ editLoading: false })
+      this.toast((err && err.message) || '加载活动失败')
+      setTimeout(() => wx.navigateBack(), 900)
+    })
+  },
+
+  // 混合上传：列表里 https 的旧图直接复用，仅上传新选的本地图，按原顺序映射回 URL
+  uploadMixed(list) {
+    const localIndexes = []
+    const localPaths = []
+    list.forEach((item, index) => {
+      if (/^https:\/\//.test(item)) return
+      localIndexes.push(index)
+      localPaths.push(item)
+    })
+    const uploadDone = localPaths.length ? wechat.uploadImages(localPaths) : Promise.resolve([])
+    return uploadDone.then((urls) => {
+      const out = list.slice()
+      localIndexes.forEach((localIndex, k) => { out[localIndex] = urls[k] || '' })
+      return out.filter((url) => /^https:\/\//.test(url))
+    })
   },
 
   onToggleCampus() {
@@ -112,7 +182,7 @@ Page({
   onClearCover() { this.setData({ cover: '' }) },
 
   onPreviewCover() {
-    if (this.data.cover) wx.previewImage({ urls: [this.data.cover] })
+    if (this.data.cover) wx.previewImage({ urls: [this.data.cover], showmenu: true })
   },
 
   async onAddImage() {
@@ -139,7 +209,7 @@ Page({
   onPreviewImage(e) {
     const url = e.currentTarget.dataset.url
     if (!url) return
-    wx.previewImage({ urls: this.data.images.length ? this.data.images : [url], current: url })
+    wx.previewImage({ urls: this.data.images.length ? this.data.images : [url], current: url, showmenu: true })
   },
 
   onRemoveSignupImage(e) {
@@ -152,7 +222,7 @@ Page({
   onPreviewSignupImage(e) {
     const url = e.currentTarget.dataset.url
     if (!url) return
-    wx.previewImage({ urls: this.data.signupImages.length ? this.data.signupImages : [url], current: url })
+    wx.previewImage({ urls: this.data.signupImages.length ? this.data.signupImages : [url], current: url, showmenu: true })
   },
 
   async onAddSignupImage() {
@@ -187,7 +257,54 @@ Page({
     if (activityStart && activityEnd && activityStart > activityEnd) return this.toast('活动结束时间需晚于开始时间')
 
     const capacityNum = parseInt(d.capacity, 10)
-    if (typeof subscribe.requestTriggerByTap === 'function') subscribe.requestTriggerByTap('activityPublish')
+    this.setData({ submitting: true })
+
+    // ===== 编辑模式：旧图（https）直接复用、只上传新选的本地图，提交走更新接口 =====
+    if (this.editId) {
+      const coverUpload = /^https:\/\//.test(d.cover)
+        ? Promise.resolve(d.cover)
+        : wechat.uploadImages([d.cover]).then((urls) => urls[0] || '')
+      Promise.all([coverUpload, this.uploadMixed(d.images), this.uploadMixed(d.signupImages)])
+        .then(([coverUrl, imageUrls, signupImageUrls]) => {
+          if (!/^https:\/\//.test(coverUrl)) throw new Error('封面上传失败，请重试')
+          return api.updateActivity(this.editId, {
+            title: d.title.trim(),
+            campus: d.campus,
+            signupStart,
+            signupEnd,
+            activityStart,
+            activityEnd,
+            location: d.location.trim(),
+            address: d.address.trim(),
+            coverUrl,
+            images: imageUrls,
+            detailTitle: d.detailTitle.trim(),
+            detailContent: d.detailContent.trim(),
+            signupTitle: d.signupTitle.trim(),
+            signupContent: d.signupContent.trim(),
+            signupImages: signupImageUrls,
+            capacity: Number.isInteger(capacityNum) && capacityNum > 0 ? capacityNum : 0
+          })
+        })
+        .then(() => {
+          this.setData({ submitting: false })
+          // 详情页 onShow 读该标记后就地刷新活动信息
+          const app = getApp()
+          if (app && app.globalData) app.globalData.activityEditDone = { id: this.editId, ts: Date.now() }
+          wx.showToast({ title: '已保存修改', icon: 'success', duration: 1200 })
+          setTimeout(() => wx.navigateBack({
+            fail: () => wx.redirectTo({ url: '/pkg-feature/pages/activity/index' })
+          }), 900)
+        })
+        .catch((err) => {
+          this.setData({ submitting: false })
+          this.toast((err && err.message) || '保存失败，请重试')
+        })
+      return
+    }
+
+    // ===== 发布模式（原流程）：订阅审核提醒触发 → 全量上传 → 创建 =====
+    if (typeof subscribe.requestTriggerByTap === "function") subscribe.requestTriggerByTap('activityPublish')
     this.setData({ submitting: true })
 
     // 收集需上传图片（顺序：封面 → 详细图 → 报名图片）

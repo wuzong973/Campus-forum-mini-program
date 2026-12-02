@@ -21,7 +21,10 @@
     <view class="profile-info">
       <view class="profile-name-row">
         <text class="profile-name">{{profile.nickName}}</text>
+        <!-- 头衔经验：名字旁等级胶囊（头衔显示开关关闭时不展示；头衔文字在经验面板/内容徽标里展示） -->
+        <text class="name-level-chip" wx:if="{{profile.levelTitle && profile.titleVisible !== 0}}">Lv.{{profile.level}}</text>
       </view>
+      <!-- 头衔经验明细面板已移除（2026-11-08）：经验明细收敛到「我的」页经验卡，主页只保留名字旁的 Lv 胶囊 -->
       <view class="signature-row"><text class="profile-signature">{{profile.signature || '该用户还没有填写签名...'}}</text></view>
     </view>
 
@@ -53,7 +56,8 @@
     </view>
 
     <view wx:if="{{activeTab === 0}}" wx:for="{{posts}}" wx:key="id" class="feed-item anim-stagger" style="--i: {{index < 6 ? index : 0}};">
-      <post-card post="{{item}}" showFooter="{{false}}" />
+      <!-- 与论坛主页帖子完全同款：完整操作栏（点赞/评论/蹲贴/浏览）+ 头像进帖子详情 -->
+      <post-card post="{{item}}" avatarToDetail="{{true}}" />
     </view>
 
     <empty-state wx:if="{{!loading && activeTab === 0 && posts.length === 0}}" text="{{visitorHidden ? '该用户已隐藏主页帖子' : '还没有发布帖子'}}" />
@@ -66,3 +70,5 @@
   <text class="load-state-text">{{loading ? '资料加载中…' : (loadErrorText || '资料加载失败')}}</text>
   <view class="load-state-btn spring-btn" wx:if="{{!loading}}" bindtap="onRetryLoad" hover-class="load-state-btn-hover press-spring" hover-stay-time="80">重新加载</view>
 </view>
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

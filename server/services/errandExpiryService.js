@@ -304,6 +304,30 @@ async function reconcileStuckRefunds() {
   }
 }
 
+// 六、卡单补结算兜底（2026-11-12）：支付回调验签公钥未配置（WX_PLATFORM_PUBLIC_KEY 为空），
+// 微信异步通知长期验签失败，入账只能靠 payment-status 查单兜底 —— 但用户关掉支付弹层后
+// 没人再查单，已扣款的订单会永远停在 PREPAY、进不了接单大厅（2026-11-12 实测 17 笔卡单）。
+// 每轮对超时未结算的 PREPAY 流水主动查微信：SUCCESS → 补结算入账；其余状态不动
+// （NOTPAY 继续等用户支付，CLOSED 交给超时取消流程）。
+async function reconcileStuckPayments() {
+  const [rows] = await pool.query(
+    `SELECT id, merchant_order_no FROM payment_transaction
+     WHERE status = 'PREPAY' AND updated_at < NOW() - INTERVAL 3 MINUTE
+     ORDER BY id DESC LIMIT 20`
+  )
+  for (const payment of rows) {
+    try {
+      const remote = await wechat.queryTransaction(payment.merchant_order_no)
+      if (remote && remote.trade_state === 'SUCCESS') {
+        await paymentController.settlePayment(remote, 'query')
+        console.log(`[ErrandExpiry] 卡单流水 #${payment.id} 查单补结算成功，订单已入账`)
+      }
+    } catch (e) {
+      console.error(`[ErrandExpiry] 卡单流水 #${payment.id} 补结算查询失败:`, safeMessage(e))
+    }
+  }
+}
+
 async function runOnce() {
   if (running) return
   running = true
@@ -313,6 +337,7 @@ async function runOnce() {
     await autoConfirmFinishingOrders()
     await retryPendingRefunds()
     await reconcileStuckRefunds()
+    await reconcileStuckPayments()
   } catch (e) {
     console.error('[ErrandExpiry]', safeMessage(e))
   } finally {
@@ -325,7 +350,7 @@ function start() {
   // 启动 15 秒后先跑一次，之后每分钟巡检
   timer = setInterval(runOnce, INTERVAL_MS)
   setTimeout(() => { runOnce() }, 15 * 1000)
-  console.log(`[ErrandExpiry] 订单超时任务已启动（每分钟巡检：待支付超30分钟取消 / 超过截止接单时间取消并退款 / 待确认超${AUTO_CONFIRM_HOURS}小时自动完成 / 退款对账兜底）`)
+  console.log(`[ErrandExpiry] 订单超时任务已启动（每分钟巡检：待支付超30分钟取消 / 超过截止接单时间取消并退款 / 待确认超${AUTO_CONFIRM_HOURS}小时自动完成 / 退款对账兜底 / 卡单补结算）`)
 }
 
 module.exports = { start, runOnce }

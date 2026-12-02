@@ -51,5 +51,22 @@
     </view>
   </view>
 
-  <text class="version">当前版本 v1.1.28</text>
+  <!-- 版本号运行时读取；整行可点，点开「更新说明」海报弹窗 -->
+  <view class="version-row spring-btn" hover-class="version-row-hover press-spring" hover-stay-time="120" bindtap="onShowVersionNotes">
+    <text class="version">{{versionText}}</text>
+    <text class="version-link">更新说明 ›</text>
+  </view>
 </view>
+
+<update-dialog
+  visible="{{updateVisible}}"
+  latest-version="{{updateVersion}}"
+  local-version="{{updateVersion}}"
+  released-at="{{updateReleasedAt}}"
+  notes="{{updateNotes}}"
+  images="{{updateImages}}"
+  mode="notice"
+  bindcancel="onCloseVersionNotes"
+/>
+<!-- 自动模式实例：与上面的手动查看实例互不影响（内容变了才弹） -->
+<update-dialog auto />

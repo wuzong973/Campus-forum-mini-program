@@ -1,4 +1,4 @@
-<view class="chat-page" wx:if="{{!loading}}">
+<view class="chat-page" wx:if="{{!loading}}" style="padding-bottom: {{keyboardHeight}}px;">
   <view class="empty-state card" wx:if="{{!match}}">
     <view class="empty-orb">CP</view>
     <text class="empty-title">暂时没有可查看的聊天</text>
@@ -54,29 +54,29 @@
     </view>
 
     <view class="tool-panel" wx:if="{{!readonly && activePanel === 'tools'}}">
-      <view class="tool-panel-item" hover-class="tool-item-hover" hover-stay-time="80" bindtap="onChooseImage">
+      <view class="tool-panel-item spring-btn" hover-class="tool-item-hover press-spring" hover-stay-time="80" bindtap="onChooseImage">
         <view class="tool-tile"><view class="tool-icon-photo"></view></view>
         <text class="tool-panel-label">照片</text>
       </view>
-      <view class="tool-panel-item" hover-class="tool-item-hover" hover-stay-time="80" bindtap="onChooseVideo">
+      <view class="tool-panel-item spring-btn" hover-class="tool-item-hover press-spring" hover-stay-time="80" bindtap="onChooseVideo">
         <view class="tool-tile"><view class="tool-icon-video"></view></view>
         <text class="tool-panel-label">视频</text>
       </view>
     </view>
 
-    <view class="composer" wx:if="{{!readonly}}">
-      <view class="tool-btn" hover-class="tool-btn-hover" hover-stay-time="80" bindtap="onToggleVoice">
+    <view class="composer {{keyboardHeight ? 'is-keyboard' : ''}}" wx:if="{{!readonly}}">
+      <view class="tool-btn spring-btn" hover-class="tool-btn-hover press-spring" hover-stay-time="80" bindtap="onToggleVoice">
         <view class="icon-voice {{voiceMode ? 'is-keyboard' : ''}}"></view>
       </view>
-      <input wx:if="{{!voiceMode}}" class="chat-input" value="{{inputValue}}" maxlength="200" placeholder="说点什么..." confirm-type="send" bindinput="onInput" bindfocus="onInputFocus" bindconfirm="send" adjust-position cursor-spacing="20" />
+      <input wx:if="{{!voiceMode}}" class="chat-input" value="{{inputValue}}" maxlength="200" placeholder="说点什么..." confirm-type="send" bindinput="onInput" bindfocus="onInputFocus" bindblur="onInputBlur" bindconfirm="send" adjust-position="{{false}}" bindkeyboardheightchange="onKeyboardHeightChange" />
       <view wx:else class="voice-input {{recording ? 'is-recording' : ''}}" bindtouchstart="onVoiceStart" bindtouchend="onVoiceEnd" bindtouchcancel="onVoiceCancel" catchtouchmove="noop">{{recording ? '松开发送' : '按住 说话'}}</view>
-      <view class="tool-btn" hover-class="tool-btn-hover" hover-stay-time="80" bindtap="onToggleEmoji">
+      <view class="tool-btn spring-btn" hover-class="tool-btn-hover press-spring" hover-stay-time="80" bindtap="onToggleEmoji">
         <view class="icon-emoji"></view>
       </view>
-      <view class="tool-btn" wx:if="{{!voiceMode && !inputValue}}" hover-class="tool-btn-hover" hover-stay-time="80" bindtap="onToggleTools">
+      <view class="tool-btn spring-btn" wx:if="{{!voiceMode && !inputValue}}" hover-class="tool-btn-hover press-spring" hover-stay-time="80" bindtap="onToggleTools">
         <view class="icon-plus"></view>
       </view>
-      <button class="send-btn" wx:elif="{{!voiceMode}}" loading="{{sending}}" disabled="{{sending || imageSending || videoSending || recording}}" bindtap="send">发送</button>
+      <button class="send-btn spring-btn" hover-class="press-spring" hover-stay-time="120" wx:elif="{{!voiceMode}}" loading="{{sending}}" disabled="{{sending || imageSending || videoSending || recording}}" bindtap="send">发送</button>
     </view>
     <view class="composer composer-readonly" wx:else>
       <text>该配对已结束，无法发送消息</text>
@@ -88,3 +88,5 @@
   <view class="loading-dot"></view>
   <text>正在加载聊天...</text>
 </view>
+<!-- 更新说明弹窗：自动模式（内容变了才弹，相同内容不重复弹） -->
+<update-dialog auto />

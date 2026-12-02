@@ -84,11 +84,12 @@ const fakePool = {
   async query(sql, params) {
     const text = String(sql).replace(/\s+/g, ' ').trim()
     SQL_LOG.push({ sql: text, params: params || [] })
-    if (/SELECT id, user_id, title FROM forum_post WHERE id = \?/.test(text)) return [[POST_ROW]]
+    if (/SELECT id, user_id, title.*FROM forum_post WHERE id = \?/.test(text)) return [[POST_ROW]]
     // 评论插入返回真实 insertId：通知的来源评论锚点就是它
     if (/^INSERT INTO forum_comment/.test(text)) return [{ insertId: 777 }]
-    if (/SELECT id, nick_name, avatar_url FROM sys_user WHERE id = \?/.test(text)) {
-      return [[{ id: COMMENTER_ID, nick_name: '小明', avatar_url: '/assets/avatar2/avatar_02.jpg' }]]
+    // 评论者资料查询：cert_label 为「官方」徽标新增列（可选匹配，列增减不影响本用例）
+    if (/SELECT id, nick_name, avatar_url(, cert_label)? FROM sys_user WHERE id = \?/.test(text)) {
+      return [[{ id: COMMENTER_ID, nick_name: '小明', avatar_url: '/assets/avatar2/avatar_02.jpg', cert_label: '' }]]
     }
     if (/SELECT user_id FROM forum_post_follow WHERE post_id = \?/.test(text)) return [SQUAT_ROWS]
     // 蹲贴列表
@@ -186,6 +187,35 @@ async function main() {
         '作者不应同时收到 comment 与 follow 两条重复通知')
       assert.strictEqual(notifications.filter((n) => n.userId === AUTHOR_ID).length, 1, '作者只应收到 1 条')
     }, '去重与自我排除')
+  }
+
+  // ===== 1a) 帖主在自己的分身帖下评论：沿用发帖时的分身形象 =====
+  {
+    const postPersona = { nickName: '盘旋的鹰', avatarUrl: '/assets/avatar1/鹰.jpg' }
+    POST_ROW.anonymous_identity = JSON.stringify(postPersona)
+    notifications.length = 0
+    const res = makeRes()
+    await commentController.create(
+      {
+        body: {
+          postId: POST_ID,
+          content: '统一回复：当天早上集合',
+          // 客户端本次随机生成的分身形象，与发帖时不是同一个
+          anonymousIdentity: { nickName: '路过的鹿', avatarUrl: '/assets/avatar1/袋鼠.jpg' },
+        },
+        userId: AUTHOR_ID,
+      },
+      res,
+    )
+    POST_ROW.anonymous_identity = null
+    check(() => {
+      assert.strictEqual(res.body.code, 200, '分身帖作者的评论应创建成功：' + JSON.stringify(res.body))
+      assert.deepStrictEqual(
+        res.body.data.anonymousIdentity,
+        postPersona,
+        '帖主在分身帖下评论必须复用发帖时的分身身份，否则评论区头像会与帖子对不上',
+      )
+    }, '分身帖作者评论复用发帖身份')
   }
 
   // ===== 1b) 唯一键范围护栏（读 migrations.js 原文）=====

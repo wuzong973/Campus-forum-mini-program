@@ -34,9 +34,12 @@ const SAFE_ROW = {
 
 let countQueries = 0
 let listQueries = 0
+// 捕获 SQL 文本：用于断言「默认列表排除已作废」这类查询条件（2026-11-25）
+const capturedSql = []
 const fakePool = {
   async query(sql) {
     const text = String(sql)
+    capturedSql.push(text)
     // 只认「纯 COUNT 查询」，避免把带 GROUP BY 的聚合查询（订阅额度看板）也算进来
     if (/^\s*SELECT COUNT\(\*\) total FROM/i.test(text)) {
       countQueries++
@@ -77,8 +80,12 @@ const CASES = [
   ['GET /admin/errand-orders', adminController, 'listErrandOrders', { page: '1', pageSize: '2' }],
   ['GET /admin/subscribe-logs', adminController, 'listSubscribeLogs', { page: '1', pageSize: '2' }],
   ['GET /admin/users', adminController, 'listUsers', { page: '1', pageSize: '2' }],
-  ['GET /admin/rider-verifications', adminController, 'listRiderVerifications', { page: '1', pageSize: '2' }],
+  // rider-verifications 列表已随骑手认证审核下线（2026-11）移除
   ['GET /admin/audit-logs', adminController, 'listAuditLogs', { page: '1', pageSize: '2' }],
+  // 2026-11-25 头衔兑换码：这里是另一种错法 —— 两次独立 await（不是 Promise.all），
+  // 写成 `const [[countRow]] = await pool.query(...)` 后 countRow 已经是行对象，
+  // 再取 countRow[0].total 就是 undefined → 线上直接 500「Cannot read properties of undefined」
+  ['GET /admin/title-codes', adminController, 'listTitleRedeemCodes', { page: '1', pageSize: '2' }],
   ['GET /admin/payments', paymentController, 'listPayments', { page: '1', pageSize: '2' }],
   ['GET /admin/withdrawals', walletController, 'listWithdrawals', { page: '1', pageSize: '2' }],
 ]
@@ -125,6 +132,19 @@ async function main() {
     }
   }
   assert.ok(scanned >= 15, `应扫描到至少 15 处多结果解构，实际 ${scanned}（正则可能已失配，请同步更新）`)
+
+  // 头衔兑换码：默认列表必须排除「已作废」（2026-11-25 用户要求「作废的自动删除」）
+  // —— 作废的码留在列表里会把有效码挤到下面；数据保留，显式传 status=2 仍能查
+  capturedSql.length = 0
+  await adminController.listTitleRedeemCodes({ query: { page: '1', pageSize: '2' }, userId: 1, headers: {}, body: {} }, makeRes())
+  const defaultSql = capturedSql.join(' || ')
+  assert.ok(/status <> 2/.test(defaultSql), '默认列表必须排除已作废（缺条件则作废码会一直占着列表）')
+  assert.ok(!/status = \?/.test(defaultSql), '默认列表不应再按单个 status 过滤（未传 status 时走排除分支）')
+
+  capturedSql.length = 0
+  await adminController.listTitleRedeemCodes({ query: { page: '1', pageSize: '2', status: '2' }, userId: 1, headers: {}, body: {} }, makeRes())
+  const archivedSql = capturedSql.join(' || ')
+  assert.ok(/status = \?/.test(archivedSql), '显式传 status=2 时仍要能查已作废（保留排查能力）')
 
   console.log(`Pagination count destructure tests passed.（${CASES.length} 个接口 + ${scanned} 处解构）`)
 }

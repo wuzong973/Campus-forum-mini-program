@@ -1,0 +1,199 @@
+/* 学生认证页：按旧「骑手认证」页 1:1 还原（2026-11-27） */
+.page {
+  min-height: 100vh;
+  padding: 20rpx 0 60rpx;
+  box-sizing: border-box;
+  background: #eef1f7;
+}
+
+.card {
+  margin: 20rpx 24rpx 0;
+  padding: 30rpx;
+  border-radius: 18rpx;
+  background: #ffffff;
+}
+
+/* 已认证提示（只在顶部加一条，不替换表单） */
+.bound-tip {
+  display: flex;
+  align-items: center;
+  margin: 20rpx 24rpx 0;
+  padding: 14rpx 20rpx;
+  border-radius: 10rpx;
+  background: #e8f6ee;
+}
+.bound-check { margin-right: 10rpx; color: #2f9e63; font-size: 24rpx; font-weight: 700; }
+.bound-text { flex: 1; font-size: 23rpx; color: #2f7e4f; line-height: 1.5; }
+
+/* ===== 订阅提醒 ===== */
+.notify-card { display: flex; align-items: center; }
+.notify-main { flex: 1; min-width: 0; }
+.notify-title { display: block; font-size: 34rpx; font-weight: 700; color: #1a1f2e; }
+.notify-sub { display: block; margin-top: 10rpx; font-size: 24rpx; color: #9aa3b2; }
+.notify-switch { flex-shrink: 0; margin-left: 20rpx; transform: scale(0.86); }
+
+/* ===== 步骤条 ===== */
+.steps-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 26rpx 22rpx;
+}
+.step { display: flex; align-items: center; }
+.step-num {
+  width: 32rpx;
+  height: 32rpx;
+  margin-right: 6rpx;
+  border: 2rpx solid #c3c9d4;
+  border-radius: 50%;
+  color: #9aa3b2;
+  font-size: 19rpx;
+  line-height: 28rpx;
+  text-align: center;
+  box-sizing: border-box;
+}
+.step-text { font-size: 22rpx; color: #9aa3b2; }
+.step.is-active .step-num { border-color: #3b7cf6; color: #3b7cf6; }
+.step.is-active .step-text { color: #3b7cf6; font-weight: 600; }
+.step-arrow { color: #c3c9d4; font-size: 24rpx; }
+
+/* ===== 校园认证 ===== */
+.card-title { display: block; font-size: 36rpx; font-weight: 700; color: #1a1f2e; }
+
+.tab-row { display: flex; margin-top: 26rpx; }
+.tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 22rpx 20rpx;
+  border: 2rpx solid #e3e7ef;
+  border-radius: 12rpx;
+  background: #ffffff;
+}
+.tab:first-child { margin-right: 18rpx; }
+.tab-title { font-size: 30rpx; font-weight: 600; color: #3d4453; }
+.tab-sub { margin-top: 10rpx; font-size: 22rpx; color: #9aa3b2; }
+.tab.is-active { border-color: #3b7cf6; background: #eaf1ff; }
+.tab.is-active .tab-title { color: #3b7cf6; }
+.tab.is-active .tab-sub { color: #6f9bf0; }
+
+.tip {
+  margin-top: 24rpx;
+  padding: 16rpx 18rpx;
+  border-radius: 8rpx;
+  background: #fdf4e2;
+  color: #b07a1e;
+  font-size: 25rpx;
+  line-height: 1.55;
+}
+
+.form { margin-top: 6rpx; }
+.form-row {
+  display: flex;
+  align-items: center;
+  height: 108rpx;
+  border-bottom: 1rpx solid #f0f2f6;
+}
+.form-row:last-child { border-bottom: none; }
+.form-label { width: 120rpx; font-size: 30rpx; color: #333a47; }
+.form-input { flex: 1; min-width: 0; text-align: right; font-size: 30rpx; color: #1a1f2e; }
+.ph { color: #9aa3b2; font-size: 28rpx; }
+
+.manual-box { padding: 30rpx 2rpx 6rpx; }
+.manual-title { display: block; font-size: 28rpx; font-weight: 600; color: #3d4453; }
+.manual-desc { display: block; margin-top: 12rpx; font-size: 24rpx; color: #8a93a3; line-height: 1.6; }
+
+/* ===== 证件审核：待审 / 驳回 / 上传 / 备注 ===== */
+.pending-box { margin-top: 24rpx; }
+.pending-head { display: flex; align-items: center; justify-content: space-between; }
+.pending-title { font-size: 28rpx; font-weight: 600; color: #b07a1e; }
+.pending-time { font-size: 22rpx; color: #9aa3b2; }
+.verify-thumbs { display: flex; flex-wrap: wrap; margin-top: 18rpx; }
+.verify-thumb { width: 160rpx; height: 160rpx; margin: 0 14rpx 14rpx 0; border-radius: 10rpx; background: #f2f4f8; }
+.pending-remark { display: block; margin-top: 6rpx; padding: 14rpx 16rpx; border-radius: 8rpx; background: #f6f8fb; color: #5b6472; font-size: 24rpx; line-height: 1.55; }
+.pending-tip { display: block; margin-top: 16rpx; font-size: 22rpx; color: #9aa3b2; }
+
+.reject-box { margin-top: 24rpx; padding: 16rpx 18rpx; border-radius: 8rpx; background: #fdecec; }
+.reject-title { display: block; font-size: 26rpx; font-weight: 600; color: #c0392b; }
+.reject-reason { display: block; margin-top: 8rpx; font-size: 23rpx; color: #a33f35; line-height: 1.5; }
+
+.upload-row { display: flex; flex-wrap: wrap; margin-top: 24rpx; }
+.upload-item { position: relative; width: 160rpx; height: 160rpx; margin: 0 14rpx 14rpx 0; }
+.upload-img { width: 160rpx; height: 160rpx; border-radius: 10rpx; background: #f2f4f8; }
+.upload-del {
+  position: absolute;
+  top: -10rpx;
+  right: -10rpx;
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  font-size: 26rpx;
+  line-height: 34rpx;
+  text-align: center;
+}
+.upload-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 160rpx;
+  height: 160rpx;
+  margin: 0 14rpx 14rpx 0;
+  border: 2rpx dashed #c9d0dc;
+  border-radius: 10rpx;
+  background: #fafbfd;
+}
+.upload-plus { font-size: 44rpx; color: #9aa3b2; line-height: 1; }
+.upload-label { margin-top: 8rpx; font-size: 20rpx; color: #9aa3b2; }
+
+.remark-wrap { position: relative; margin-top: 4rpx; padding: 16rpx 18rpx 34rpx; border: 2rpx solid #e3e7ef; border-radius: 10rpx; }
+.remark-input { width: 100%; min-height: 120rpx; font-size: 26rpx; color: #1a1f2e; line-height: 1.6; }
+.remark-count { position: absolute; right: 18rpx; bottom: 10rpx; font-size: 20rpx; color: #b6bdc9; }
+
+/* ===== 协议 + 按钮 ===== */
+.agree-row { display: flex; align-items: flex-start; margin: 34rpx 28rpx 0; }
+.radio {
+  position: relative;
+  flex-shrink: 0;
+  width: 34rpx;
+  height: 34rpx;
+  margin-top: 1rpx;
+  margin-right: 12rpx;
+  border: 2rpx solid #c9cfda;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.radio.is-on { border-color: #3b7cf6; background: #3b7cf6; }
+.radio.is-on::after {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -54%);
+  color: #ffffff;
+  font-size: 18rpx;
+  font-weight: 700;
+  line-height: 1;
+  content: '✓';
+}
+.agree-text { flex: 1; font-size: 25rpx; color: #7d8695; line-height: 1.6; }
+.link { color: #3b7cf6; }
+
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 480rpx;
+  height: 96rpx;
+  margin: 40rpx auto 0;
+  padding: 0;
+  border-radius: 48rpx;
+  font-size: 32rpx;
+  font-weight: 600;
+  line-height: 1;
+}
+.btn::after { border: none; }
+.btn.primary { background: #3b7cf6; color: #ffffff; }
+.btn.primary[disabled] { background: #a9c4f8; color: #ffffff; }
+.btn-hover { opacity: 0.86; }

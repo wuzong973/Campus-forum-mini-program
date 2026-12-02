@@ -259,7 +259,7 @@ const pageSandbox = {
 let pageDefinition = null
 pageSandbox.Page = (d) => { pageDefinition = d }
 vm.createContext(pageSandbox)
-vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'pages', 'post-detail', 'index.js'), 'utf8'), pageSandbox, { filename: 'post-detail/index.js' })
+vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'pkg-post', 'pages', 'post-detail', 'index.js'), 'utf8'), pageSandbox, { filename: 'post-detail/index.js' })
 
 function instantiate() {
   const page = Object.assign({}, pageDefinition)

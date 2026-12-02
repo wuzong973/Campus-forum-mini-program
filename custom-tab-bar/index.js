@@ -13,6 +13,8 @@ Component({
     // ⚠ 默认 false；由浮层通过 getTabBar().setData({ hidden }) 控制，
     //   且**必须保证恢复**（漏一个恢复点 = 该 tab 页的 tabBar 消失）。
     hidden: false,
+    // 「选择发布类型」自定义面板（替代原生 showActionSheet，样式更精致）
+    publishSheetVisible: false,
     list: [
       { pagePath: "/pages/index/index", text: "首页", iconPath: "/assets/tabbar/home.png", selectedIconPath: "/assets/tabbar/home-active.png" },
       { pagePath: "/pages/schedule/index", text: "课程表", iconPath: "/assets/tabbar/schedule.png", selectedIconPath: "/assets/tabbar/schedule-active.png" },
@@ -57,8 +59,27 @@ Component({
       wx.switchTab({ url: item.pagePath });
     },
     onPublish() {
+      // 加号先弹自定义选择面板：发布帖子走原有发帖门槛；校园交易直接进发布页（交易内容已同步「最新」流，不再单独落交易大厅页）
+      this.setData({ publishSheetVisible: true });
+    },
+
+    closePublishSheet() {
+      this.setData({ publishSheetVisible: false });
+    },
+
+    noop() {},
+
+    onPublishPost() {
+      this.setData({ publishSheetVisible: false });
       if (!auth.requirePublishReady()) return;
-      wx.navigateTo({ url: "/pages/post-publish/index" });
+      wx.navigateTo({ url: "/pkg-post/pages/post-publish/index" });
+    },
+
+    onPublishTrade() {
+      this.setData({ publishSheetVisible: false });
+      // 与发帖同一套门槛（登录+资料完善），过了直接进「发布交易」表单
+      if (!auth.requirePublishReady()) return;
+      wx.navigateTo({ url: "/pkg-feature/pages/trade/publish/index" });
     }
   }
 });

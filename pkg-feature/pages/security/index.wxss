@@ -75,8 +75,12 @@
 }
 
 .delete-btn {
+  display: flex;
   width: 100%;
   height: 88rpx;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   line-height: 88rpx;
   background: #FF4D4F;
   color: #ffffff;

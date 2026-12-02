@@ -3,6 +3,8 @@ const wechat = require('../../utils/wechat')
 const qr = require('../../utils/qr')
 const { runPullDownRefresh } = require('../../utils/refresh')
 const drivingSchool = require('../utils/driving-school')
+// 头衔表（与服务端 levelConfig.TITLES 同表）：生成兑换码时选要发放的头衔
+const titleMeta = require('../../utils/title-meta')
 // 卡片动效降级开关（低端机 / 设置页关闭），样式见 styles/card-fx.wxss
 const motion = require('../../utils/motion')
 
@@ -48,8 +50,8 @@ const SUB_TABS = {
   ],
   review: [
     { key: 'activityAudit', name: '活动审核', perm: 'content.manage' },
-    { key: 'withdrawals', name: '提现审核', perm: 'payment.manage' },
-    { key: 'riderVerifications', name: '认证审核', perm: 'user.manage' }
+    { key: 'studentVerify', name: '认证审核', perm: 'user.manage' },
+    { key: 'withdrawals', name: '提现审核', perm: 'payment.manage' }
   ]
 }
 
@@ -98,7 +100,7 @@ function pad2(n) { return (n < 10 ? '0' : '') + n }
 
 // ===== 管理操作日志的可读化描述 =====
 const CONTENT_TYPE_NAMES = {
-  category: '分类', tag: '标签', notice: '公告', banner: '首页轮播', publish_banner: '发布横幅', message_banner: '消息通知横幅', post_banner: '热榜横幅'
+  category: '分类', tag: '标签', notice: '公告', banner: '首页轮播', publish_banner: '发布横幅', app_version_notes: '版本更新说明', message_banner: '消息通知横幅', post_banner: '热榜横幅'
 }
 const TARGET_TYPE_NAMES = {
   post: '帖子', content: '内容配置', virtual_item: '虚拟物品', user: '用户', feature: '功能开关',
@@ -134,6 +136,7 @@ const ACTION_TEXT_MAP = {
   'user.disable': '禁用用户账号',
   'user.role': '调整用户角色',
   'user.cert_label': '设置用户认证标签',
+  'student_verify.revoke': '解除学生认证',
   'admin.create': '新增管理员',
   'report.update': '处理举报',
   'rider_verification.approve': '通过骑手认证',
@@ -334,6 +337,13 @@ Page({
     activeSubTab: 'groupChat',
     subTabs: {},
     tabs: [],
+    // 学生认证 - 证件审核（2026-11-27）：列表 + 驳回理由弹窗
+    verifyRequests: [],
+    verifyStatus: 0,
+    showRejectModal: false,
+    rejectId: 0,
+    rejectDraft: '',
+    savingReject: false,
     // 待审核数量（/admin/pending-count）：top 级 tab 与子 tab 上的红点角标
     pendingStats: { total: 0, breakdown: {} },
     pendingBadges: {},
@@ -345,10 +355,18 @@ Page({
     postKeyword: '',
     selectedPostIds: [],
     contentType: 'notice',
+    // 发布横幅分两个独立区域（发布帖子 / 发布跑腿），各自一套数据，切换只影响列表来源
+    publishBannerScope: 'post',
     contentList: [],
     items: [],
+    // 头衔兑换码（2026-11-25）：本页只负责「看 / 复制 / 作废」。
+    // 生成入口已合并到「头衔管理 → 编辑 → 发布并生成兑换码」（2026-11-25d），本页不再有生成表单。
+    titleCodes: [],
+    // 自定义头衔（2026-11-25c）：运营自建的头衔列表（含草稿），编辑跳独立页 title-edit
+    customTitles: [],
     // 区块折叠开关（默认收起，点「展开 ▼」显示内容）：校园卡页面/评分对象管理/找驾校/服务宫格/群聊列表/群聊类别/社团分类/管理员账号
-    sectionCollapsed: { campusCard: true, market: true, drivingGuide: true, promoLanding: true, drivingPromo: true, drivingTags: true, reviewTargets: true, drivingSchools: true, services: true, gcGroups: true, gcCategories: true, clubCategories: true, admins: true, pushGroups: true },
+    // customTitle / titleCode 默认展开（false）：发布头衔与查看兑换码是连着的动作，藏起来会让流程卡住
+    sectionCollapsed: { customTitle: false, titleCode: false, campusCard: true, market: true, drivingGuide: true, promoLanding: true, drivingPromo: true, drivingTags: true, reviewTargets: true, drivingSchools: true, services: true, gcGroups: true, gcCategories: true, clubCategories: true, admins: true, pushGroups: true },
     // 校园卡自定义页面列表，可维护多张（编辑跳 pages/banner-detail?scope=campusCard）
     campusCards: [],
     // 校园市场四分类页面（每类一张，编辑跳 pages/banner-detail?scope=market&category=<key>）
@@ -397,7 +415,6 @@ Page({
     withdrawals: [],
     // 提现审核筛选：'' = 全部（含成功/失败/驳回），默认展示全部账单
     withdrawalStatus: '',
-    riderVerifications: [],
     // 审核 tab：活动审核子页（普通用户发布的活动需审核通过后才公开）
     activityAudits: [],
     activityAuditStatus: '',
@@ -591,6 +608,8 @@ Page({
         const items = await admin.items()
         const list = items && items.list
         this.setData({ items: Array.isArray(list) ? list : [] })
+        this.loadCustomTitles()
+        this.loadTitleCodes()
         this.loadCampusCards()
         this.loadMarketPages()
         this.loadDrivingSchools()
@@ -609,10 +628,10 @@ Page({
       }
       if (tab === 'activities') await this.loadActivities()
       if (tab === 'userAdmin' && this.data.activeSubTab === 'users') await this.loadUsers()
+      if (tab === 'review' && this.data.activeSubTab === 'studentVerify') await this.loadStudentVerify()
       if (tab === 'userAdmin' && this.data.activeSubTab === 'admins') await this.loadAdmins()
       if (tab === 'review' && this.data.activeSubTab === 'activityAudit') await this.loadActivityAudits()
       if (tab === 'review' && this.data.activeSubTab === 'withdrawals') await this.loadWithdrawals()
-      if (tab === 'review' && this.data.activeSubTab === 'riderVerifications') await this.loadRiderVerifications()
       if (tab === 'logs') {
         if (this.data.logScope === 'subscribe') await this.loadSubscribeLogs(1)
         else if (this.data.logScope === 'repair') await this.loadRepairOrders(1)
@@ -660,11 +679,10 @@ Page({
         pendingBadges: {
           reports: Number(b.reports) || 0,
           posts: Number(b.posts) || 0,
-          review: sum('activities', 'withdrawals', 'riders'),
+          review: sum('activities', 'withdrawals', 'studentVerify'),
           clubGroup: sum('chatApplies', 'clubApplies'),
           activityAudit: Number(b.activities) || 0,
           withdrawals: Number(b.withdrawals) || 0,
-          riderVerifications: Number(b.riders) || 0,
           groupChat: Number(b.chatApplies) || 0,
           clubs: Number(b.clubApplies) || 0
         }
@@ -766,6 +784,26 @@ Page({
 
   chooseContentType(e) { this.setData({ contentType: e.currentTarget.dataset.type }); this.loadContent() },
 
+  // 「发布横幅」内部拆成三个独立区域：发布帖子 / 发布跑腿 / 接单大厅。
+  // 三个 type 各自保存，切换区域只换列表来源，新增/编辑都带当前区域的 type，互不影响。
+  publishBannerType() {
+    const scope = this.data.publishBannerScope
+    if (scope === 'errand') return 'publish_banner_errand'
+    if (scope === 'hall') return 'hall_banner'
+    return 'publish_banner_post'
+  },
+  contentRequestType() {
+    return this.data.contentType === 'publish_banner' ? this.publishBannerType() : this.data.contentType
+  },
+  choosePublishBannerScope(e) {
+    const raw = e.currentTarget.dataset.scope
+    const scope = raw === 'errand' || raw === 'hall' ? raw : 'post'
+    if (scope === this.data.publishBannerScope) return
+    if (wx.vibrateShort) wx.vibrateShort({ type: 'light' })
+    this.setData({ publishBannerScope: scope })
+    this.loadContent()
+  },
+
   // 页面横幅编辑：跳转到 banner-detail 页的编辑模式（scope 区分两条独立横幅）
   goBannerEditor(e) {
     const scope = e.currentTarget.dataset.scope === 'post' ? 'post' : 'message'
@@ -773,7 +811,7 @@ Page({
   },
 
   async loadContent() {
-    const data = await admin.content(this.data.contentType)
+    const data = await admin.content(this.contentRequestType())
     const list = ((data && data.list) || []).map((row) => {
       if (row.type !== 'tag') return row
       const meta = this.parseContentMeta('tag', row.body)
@@ -787,7 +825,7 @@ Page({
     try { meta = JSON.parse(body) || {} } catch (e) {}
     if (type === 'banner') return { image: meta.image || '', subtitle: meta.subtitle || '', tag: meta.tag || '', link: meta.link || '', accent: normalizeHex(meta.accent) }
     if (type === 'notice') return { tailText: meta.tailText || '', tailImage: meta.tailImage || '', linkText: meta.linkText || '', linkUrl: meta.linkUrl || '', bgColor: normalizeHex(meta.bgColor), textColor: normalizeHex(meta.textColor) }
-    if (type === 'publish_banner') {
+    if (String(type).indexOf('publish_banner') === 0) {
       const styleIndex = Math.max(0, BANNER_STYLE_VALUES.indexOf(meta.style || 'red'))
       return { style: BANNER_STYLE_VALUES[styleIndex], styleIndex, icon: meta.icon || '', bgColor: normalizeHex(meta.bgColor), textColor: normalizeHex(meta.textColor), link: meta.link || '', linkText: meta.linkText || '', detailTitle: meta.detailTitle || '', detailContent: meta.detailContent || '' }
     }
@@ -802,18 +840,120 @@ Page({
   },
   // ===== 内容配置弹窗颜色选择：背景颜色 / 文字颜色 / 轮播主题色 / 社团分类主题色 =====
   beginContentCreate() {
-    const type = this.data.contentType
-    wx.navigateTo({ url: '/pkg-admin/admin/edit/index?scope=content&type=' + type })
+    wx.navigateTo({ url: '/pkg-admin/admin/edit/index?scope=content&type=' + this.contentRequestType() })
   },
   beginContentEdit(e) {
     const id = Number(e.currentTarget.dataset.id)
     if (!id) return
-    wx.navigateTo({ url: '/pkg-admin/admin/edit/index?scope=content&type=' + this.data.contentType + '&id=' + id })
+    wx.navigateTo({ url: '/pkg-admin/admin/edit/index?scope=content&type=' + this.contentRequestType() + '&id=' + id })
   },
   async deleteContent(e) { const id = Number(e.currentTarget.dataset.id); if (!await this.confirm('删除内容', '删除后无法恢复。')) return; try { await admin.deleteContent(id); this.loadContent() } catch (err) {} },
 
   beginItemCreate() { wx.navigateTo({ url: '/pkg-admin/admin/edit/index?scope=item' }) },
   beginItemEdit(e) { const id = Number(e.currentTarget.dataset.id); if (id) wx.navigateTo({ url: '/pkg-admin/admin/edit/index?scope=item&id=' + id }) },
+
+  // ===== 头衔兑换码（2026-11-25）=====
+  // 随机码只能由管理员生成：服务端 /admin/title-codes 挂 requireAdmin('item.manage')，
+  // 用户端只有 POST /user/title-redeem（输入核销），不存在任何用户可调的生成接口。
+  // 2026-11-25b：口径是「次数」不是「个数」—— 一个码带 N 次额度，可被 N 个不同用户各兑一次。
+  async loadTitleCodes() {
+    try {
+      const d = await admin.titleCodes({ pageSize: 50 })
+      const list = (d && d.list) || []
+      this.setData({
+        titleCodes: list.map((row) => {
+          const picked = titleMeta.TITLES.find((t) => t.level === Number(row.titleLevel))
+          const customName = [row.customMain, row.customSub].filter(Boolean).join(' ')
+          const maxUses = Math.max(Number(row.maxUses) || 1, 1)
+          const usedCount = Math.max(Number(row.usedCount) || 0, 0)
+          const remaining = row.remaining === undefined || row.remaining === null
+            ? Math.max(maxUses - usedCount, 0)
+            : Math.max(Number(row.remaining) || 0, 0)
+          const status = Number(row.status)
+          return Object.assign({}, row, {
+            // 自定义头衔没有等级，标题取服务端 JOIN 出来的两段名称
+            titleLabel: row.customTitleId
+              ? ('限定 · ' + (customName || '已删除头衔'))
+              : (picked ? picked.level + '级 ' + picked.title : String(row.titleLevel) + '级'),
+            maxUses,
+            usedCount,
+            remaining,
+            // 「次数」文案：剩余 9/10 次 / 次数已用完（10/10）/ 已作废
+            remainText: status === 2
+              ? '已作废'
+              : (remaining <= 0 ? '次数已用完（' + maxUses + '/' + maxUses + '）' : '剩余 ' + remaining + '/' + maxUses + ' 次'),
+            usedText: usedCount > 0 ? '已兑换 ' + usedCount + ' 次' : '尚未兑换',
+            createdAtText: fmtDateTime(row.createdAt)
+          })
+        })
+      })
+    } catch (e) {}
+  },
+
+  // 自定义头衔列表（含草稿）：管理员要能看到全部状态接着改，所以不按 status 过滤
+  async loadCustomTitles() {
+    try {
+      const d = await admin.customTitles({ pageSize: 50 })
+      const list = (d && d.list) || []
+      this.setData({
+        customTitles: list.map((row) => Object.assign({}, row, {
+          statusText: ['草稿', '已发布', '已下架'][Number(row.status)] || '未知',
+          styleText: ['', '渐变文字', '渐变底白字', '主名色块+子名渐变'][Number(row.textStyle)] || ''
+        }))
+      })
+    } catch (e) {}
+  },
+
+  beginCustomTitleCreate() { wx.navigateTo({ url: '/pkg-admin/admin/title-edit/index' }) },
+  beginCustomTitleEdit(e) {
+    const id = Number(e.currentTarget.dataset.id)
+    if (id) wx.navigateTo({ url: '/pkg-admin/admin/title-edit/index?id=' + id })
+  },
+  async toggleCustomTitleStatus(e) {
+    const id = Number(e.currentTarget.dataset.id)
+    const row = this.data.customTitles.find((r) => Number(r.id) === id)
+    if (!row) return
+    const next = Number(row.status) === 1 ? 2 : 1
+    const label = next === 1 ? '发布' : '下架'
+    if (!await this.confirm(label + '头衔', '确定' + label + '「' + row.name + '」吗？' + (next === 2 ? '下架后用户端不再展示该头衔。' : ''))) return
+    try {
+      await admin.setCustomTitleStatus(id, next)
+      wx.showToast({ title: '已' + label, icon: 'none' })
+      this.loadCustomTitles()
+    } catch (err) {}
+  },
+  async deleteCustomTitle(e) {
+    const id = Number(e.currentTarget.dataset.id)
+    const row = this.data.customTitles.find((r) => Number(r.id) === id)
+    if (!row) return
+    if (!await this.confirm('删除头衔', '确定删除草稿「' + row.name + '」吗？删除后不可恢复。')) return
+    try {
+      await admin.deleteCustomTitle(id)
+      wx.showToast({ title: '已删除', icon: 'none' })
+      this.loadCustomTitles()
+    } catch (err) {}
+  },
+
+  copyTitleCode(e) {
+    const code = e.currentTarget.dataset.code
+    if (!code) return
+    wx.setClipboardData({ data: String(code), success: () => wx.showToast({ title: '已复制', icon: 'none' }) })
+  },
+
+  async disableTitleCode(e) {
+    const id = Number(e.currentTarget.dataset.id)
+    const row = this.data.titleCodes.find((r) => Number(r.id) === id)
+    if (!row) return
+    if (!await this.confirm('作废兑换码', '确定作废「' + row.code + '」吗？作废后不能再被兑换，并会从列表移除。')) return
+    try {
+      await admin.disableTitleCode(id)
+      // 服务端默认列表已排除「已作废」，重新拉一次这条就从列表消失；
+      // 补一句 toast，否则用户只觉得「少了一条」不确定是否成功
+      wx.showToast({ title: '已作废', icon: 'none' })
+      this.loadTitleCodes()
+    } catch (err) {}
+  },
+
   async toggleItem(e) { const item = this.data.items.find((row) => Number(row.id) === Number(e.currentTarget.dataset.id)); if (!item) return; const status = item.status ? 0 : 1; if (!await this.confirm(status ? '上架物品' : '下架物品', `确定${status ? '上架' : '下架'}“${item.name}”吗？`)) return; try { await admin.updateItem(item.id, { status }); this.loadCurrent() } catch (err) {} },
 
   // ===== 校园卡自定义页面（「物品」tab 列表；编辑器复用公告详情页表单 pages/banner-detail） =====
@@ -1210,6 +1350,78 @@ Page({
     this.setData({ users: Array.isArray(list) ? list : [] })
   },
   searchUsers() { this.loadUsers().catch(() => {}) },
+
+  // ===== 学生认证 - 证件审核（2026-11-27）=====
+  async loadStudentVerify() {
+    const data = await admin.studentVerifyRequests({ status: this.data.verifyStatus, page: 1, pageSize: 50 })
+    const list = ((data && data.list) || []).map((row) => Object.assign({}, row, {
+      statusText: row.status === 0 ? '待审核' : row.status === 1 ? '已通过' : '已驳回',
+      statusClass: row.status === 0 ? 'pending' : row.status === 1 ? 'approved' : 'rejected',
+      createdAtText: String(row.createdAt || '').replace('T', ' ').slice(0, 16)
+    }))
+    this.setData({ verifyRequests: list })
+  },
+
+  setVerifyStatus(e) {
+    const status = Number(e.currentTarget.dataset.status)
+    if (status === this.data.verifyStatus) return
+    this.setData({ verifyStatus: status })
+    this.loadStudentVerify().catch(() => {})
+  },
+
+  previewVerifyImage(e) {
+    const urls = e.currentTarget.dataset.urls || []
+    const current = e.currentTarget.dataset.current || (urls.length ? urls[0] : '')
+    if (urls.length) wx.previewImage({ urls, current, showmenu: true })
+  },
+
+  approveVerify(e) {
+    const id = Number(e.currentTarget.dataset.id)
+    if (!id) return
+    wx.showModal({
+      title: '通过认证',
+      content: '通过后该用户即可接单。',
+      confirmText: '通过',
+      success: (res) => {
+        if (!res.confirm) return
+        admin.reviewStudentVerify(id, 'approve', '').then(() => {
+          wx.showToast({ title: '已通过', icon: 'success' })
+          this.loadStudentVerify().catch(() => {})
+        }).catch(() => {})
+      }
+    })
+  },
+
+  openRejectVerify(e) {
+    this.setData({ showRejectModal: true, rejectId: Number(e.currentTarget.dataset.id) || 0, rejectDraft: '' })
+  },
+
+  closeRejectModal() {
+    if (this.data.savingReject) return
+    this.setData({ showRejectModal: false, rejectId: 0, rejectDraft: '' })
+  },
+
+  onRejectInput(e) { this.setData({ rejectDraft: e.detail.value }) },
+
+  async confirmReject() {
+    if (this.data.savingReject) return
+    const id = this.data.rejectId
+    const note = String(this.data.rejectDraft || '').trim()
+    if (!id) return
+    if (!note) {
+      wx.showToast({ title: '请填写驳回理由', icon: 'none' })
+      return
+    }
+    this.setData({ savingReject: true })
+    try {
+      await admin.reviewStudentVerify(id, 'reject', note)
+      wx.showToast({ title: '已驳回', icon: 'success' })
+      this.setData({ savingReject: false, showRejectModal: false, rejectId: 0, rejectDraft: '' })
+      await this.loadStudentVerify()
+    } catch (e) {
+      this.setData({ savingReject: false })
+    }
+  },
   async loadWithdrawals() {
     const data = await admin.withdrawals({ page: 1, pageSize: 50, status: this.data.withdrawalStatus })
     const list = ((data && data.list) || []).map((row) => {
@@ -1223,7 +1435,6 @@ Page({
     this.setData({ withdrawalStatus: String(e.currentTarget.dataset.status || '') })
     this.loadWithdrawals()
   },
-  async loadRiderVerifications() { const data = await admin.riderVerifications({ page: 1, pageSize: 50 }); this.setData({ riderVerifications: (data && data.list) || [] }) },
 
   // ===== 活动审核子页 =====
   chooseActivityAuditStatus(e) {
@@ -1272,17 +1483,6 @@ Page({
     const id = Number(e.currentTarget.dataset.id)
     if (!id) return
     wx.navigateTo({ url: '/pkg-admin/admin/edit/index?scope=activityAudit&id=' + id })
-  },
-  async reviewRiderVerification(e) {
-    const id = Number(e.currentTarget.dataset.id)
-    const action = e.currentTarget.dataset.action
-    const label = action === 'approve' ? '通过认证' : '驳回认证'
-    if (!await this.confirm(label, '该操作将立即影响用户的接单权限。')) return
-    try {
-      await admin.reviewRiderVerification(id, action)
-      wx.showToast({ title: label + '成功', icon: 'success' })
-      this.loadRiderVerifications()
-    } catch (e) {}
   },
   async reviewWithdrawal(e) {
     const id = Number(e.currentTarget.dataset.id); const action = e.currentTarget.dataset.action
@@ -1595,7 +1795,7 @@ Page({
   previewRepairImage(e) {
     const detail = this.data.repairDetail
     if (!detail || !detail.images.length) return
-    wx.previewImage({ current: detail.images[Number(e.currentTarget.dataset.index) || 0], urls: detail.images })
+    wx.previewImage({ current: detail.images[Number(e.currentTarget.dataset.index) || 0], urls: detail.images, showmenu: true })
   },
   // 管理员要打电话/加微信约上门时间，联系方式支持一键复制
   copyRepairContact(e) {
@@ -1658,7 +1858,7 @@ Page({
   previewErrandImage(e) {
     const current = e.currentTarget.dataset.src
     const urls = (this.data.errandDetail && this.data.errandDetail.finishImages) || []
-    if (current && urls.length) wx.previewImage({ current, urls })
+    if (current && urls.length) wx.previewImage({ current, urls, showmenu: true })
   },
 
   // 裁决议异订单：通过 = 异议成立（订单取消，赏金原路退回发单人）；拒绝 = 异议不成立（订单成立并结算给接单方）
@@ -2001,7 +2201,7 @@ Page({
     if (!url) return
     const apply = this.data.clubAuditDetail
     const urls = apply ? [apply.avatarUrl, apply.qrcodeUrl, apply.adminQrcodeUrl, apply.gzhQrcodeUrl].filter(Boolean).concat(apply.images || []) : [url]
-    wx.previewImage({ urls: urls.length ? urls : [url], current: url })
+    wx.previewImage({ urls: urls.length ? urls : [url], current: url, showmenu: true })
   },
 
   // 通过/驳回：先打开审核意见表单，确认后提交（驳回必填意见）
@@ -2040,7 +2240,7 @@ Page({
 
   previewVerifyImg(e) {
     const src = e.currentTarget.dataset.src
-    if (src) wx.previewImage({ urls: [src], current: src })
+    if (src) wx.previewImage({ urls: [src], current: src, showmenu: true })
   },
 
   // 长按认证截图：统一二维码识别菜单（识别 / 预览）
@@ -2067,5 +2267,25 @@ Page({
     } catch (e) {
       this.setData({ savingCert: false })
     }
+  },
+
+  // 解除学生认证（删除教务绑定）：认证只影响接单，解除后需重新认证才能接单
+  revokeStudentVerify(e) {
+    const userId = Number(e.currentTarget.dataset.id)
+    const username = String(e.currentTarget.dataset.username || '')
+    if (!userId) return
+    wx.showModal({
+      title: '解除学生认证',
+      content: '解除后该用户将无法接单，需要重新用学号密码认证。' + (username ? '\n当前绑定学号：' + username : ''),
+      confirmText: '解除',
+      confirmColor: '#e5484d',
+      success: (res) => {
+        if (!res.confirm) return
+        admin.revokeStudentVerify(userId).then(() => {
+          wx.showToast({ title: '已解除学生认证', icon: 'success' })
+          this.loadUsers()
+        }).catch(() => {})
+      }
+    })
   }
 })

@@ -1,0 +1,17 @@
+/* 头衔配色共享层：与 server levelConfig.TITLE_COLORS、utils/title-meta.js 同表，改色只改这三处。
+   页面由 app.wxss @import；组件样式隔离，需各自 @import，别再重抄一份。 */
+.title-color-1 { background: linear-gradient(90deg, #36b493, #588fab 50%, #7968ba); }
+.title-color-2 { background: linear-gradient(90deg, #63b2c9, #c17cce 50%, #f0a075); }
+.title-color-3 { background: linear-gradient(90deg, #8956e6, #5070e7); }
+.title-color-4 { background: linear-gradient(90deg, #7d2c45, #425a7e); }
+.title-color-5 { background: linear-gradient(90deg, #fd6105, #ed146f); }
+.title-color-6 { background: linear-gradient(90deg, #cddd58, #55b84b); }
+.title-color-7 { background: linear-gradient(90deg, #27282a, #3e3f41); }
+.title-color-8 { background: linear-gradient(90deg, #ffa7ca, #f96e70 50%, #4cc6c4); }
+.title-color-9 { background: linear-gradient(90deg, #e545dc, #ba96eb 50%, #93e8f8); }
+.title-color-10 { background: linear-gradient(90deg, #fcb0bb, #fcbda5); }
+.title-color-11 { background: linear-gradient(90deg, #dc4795, #e79953 50%, #f3e815); }
+.title-color-12 { background: linear-gradient(90deg, #af72f0, #cf8af2 50%, #f2b0ad); }
+.title-color-13 { background: linear-gradient(90deg, #fa79a6, #f87aa7); }
+.title-color-14 { background: linear-gradient(90deg, #8084d5, #84a7e2 50%, #8edbe1); }
+.title-color-15 { background: linear-gradient(90deg, #f89b21, #fdc90b); }

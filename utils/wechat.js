@@ -85,7 +85,7 @@ function uploadImages(filePaths) {
 }
 
 function previewImages(urls, current) {
-  wx.previewImage({ urls, current: current || urls[0] });
+  wx.previewImage({ urls, current: current || urls[0], showmenu: true });
 }
 
 // 视频上传（聊天视频消息）：复用对象存储/磁盘落盘逻辑，超时不与图片相同（视频更大）

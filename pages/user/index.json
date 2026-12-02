@@ -1,6 +1,8 @@
 {
   "navigationStyle": "custom",
   "usingComponents": {
-    "contact-admin": "/components/contact-admin/contact-admin"
+    "title-chip": "/components/title-chip/index",
+    "contact-admin": "/components/contact-admin/contact-admin",
+    "level-up-modal": "/components/level-up-modal/index"
   }
 }

@@ -1,0 +1,111 @@
+<view class="page">
+  <!-- 已认证提示：只加一条状态，不替换表单（图一版式始终在位） -->
+  <view class="bound-tip" wx:if="{{bound}}">
+    <text class="bound-check">✓</text>
+    <text class="bound-text">当前已认证：{{bindUsername}}{{bindTime ? ' · ' + bindTime : ''}}，重新验证会覆盖绑定</text>
+  </view>
+
+  <!-- 订阅审核结果提醒 -->
+  <view class="card notify-card">
+    <view class="notify-main">
+      <text class="notify-title">订阅审核结果提醒</text>
+      <text class="notify-sub">认证审核进度与结果第一时间通知你</text>
+    </view>
+    <switch class="notify-switch" checked="{{notifyOn}}" color="#3b7cf6" bindchange="onNotifyChange" />
+  </view>
+
+  <!-- 步骤条 -->
+  <view class="card steps-card">
+    <view class="step is-active"><text class="step-num">1</text><text class="step-text">校园认证</text></view>
+    <text class="step-arrow">›</text>
+    <view class="step"><text class="step-num">2</text><text class="step-text">认证审核</text></view>
+    <text class="step-arrow">›</text>
+    <view class="step"><text class="step-num">3</text><text class="step-text">完成认证</text></view>
+    <text class="step-arrow">›</text>
+    <view class="step"><text class="step-num">4</text><text class="step-text">成为骑手</text></view>
+  </view>
+
+  <!-- 校园认证 -->
+  <view class="card">
+    <text class="card-title">校园认证</text>
+
+    <view class="tab-row">
+      <view class="tab {{tab === 'jw' ? 'is-active' : ''}}" data-tab="jw" bindtap="onTabTap">
+        <text class="tab-title">教务系统认证</text>
+        <text class="tab-sub">学号密码验证 · 即时通过</text>
+      </view>
+      <view class="tab {{tab === 'manual' ? 'is-active' : ''}}" data-tab="manual" bindtap="onTabTap">
+        <text class="tab-title">证件人工审核</text>
+        <text class="tab-sub">上传证件 · 等待审核</text>
+      </view>
+    </view>
+
+    <block wx:if="{{tab === 'jw'}}">
+      <view class="tip"> 通过学校教务系统验证你的学生身份，密码仅用于本次验证、不会被保存！</view>
+      <view class="form">
+        <view class="form-row">
+          <text class="form-label">学号</text>
+          <input class="form-input" value="{{username}}" placeholder="请输入账号" placeholder-class="ph" maxlength="32" bindinput="onUsernameInput" />
+        </view>
+        <view class="form-row">
+          <text class="form-label">密码</text>
+          <input class="form-input" password value="{{password}}" placeholder="请输入教务系统密码" placeholder-class="ph" maxlength="64" bindinput="onPasswordInput" bindconfirm="onVerify" />
+        </view>
+      </view>
+    </block>
+    <block wx:elif="{{bound}}">
+      <view class="manual-box">
+        <text class="manual-title">你已完成学生认证，无需重复提交</text>
+        <text class="manual-desc">如需更换认证方式，可切换到「教务系统认证」重新验证。</text>
+      </view>
+    </block>
+    <block wx:elif="{{manualPending}}">
+      <view class="pending-box">
+        <view class="pending-head">
+          <text class="pending-title">审核中</text>
+          <text class="pending-time">{{manualPending.createdAt}}</text>
+        </view>
+        <view class="verify-thumbs">
+          <image wx:for="{{manualPending.images}}" wx:key="*this" class="verify-thumb" src="{{item}}" mode="aspectFill" />
+        </view>
+        <text class="pending-remark" wx:if="{{manualPending.remark}}">{{manualPending.remark}}</text>
+        <text class="pending-tip">管理员会尽快审核，结果会显示在本页</text>
+      </view>
+    </block>
+    <block wx:else>
+      <view class="reject-box" wx:if="{{manualLatest && manualLatest.status === 2}}">
+        <text class="reject-title">上次审核未通过</text>
+        <text class="reject-reason">{{manualLatest.reviewNote || '资料不清晰，请重新上传'}}</text>
+      </view>
+      <view class="tip">! 上传学生证、校园卡等能证明在校身份的照片，备注里写清学号与姓名，审核会更快</view>
+      <view class="upload-row">
+        <view class="upload-item" wx:for="{{manualImages}}" wx:key="*this">
+          <image class="upload-img" src="{{item}}" mode="aspectFill" data-index="{{index}}" bindtap="previewVerifyImage" />
+          <view class="upload-del" data-index="{{index}}" catchtap="onRemoveVerifyImage">×</view>
+        </view>
+        <view class="upload-add" wx:if="{{manualImages.length < 3}}" bindtap="onChooseVerifyImage">
+          <text class="upload-plus">+</text>
+          <text class="upload-label">上传证件</text>
+        </view>
+      </view>
+      <view class="remark-wrap">
+        <textarea class="remark-input" value="{{manualRemark}}" maxlength="200" placeholder="备注（选填）：学号、姓名、班级等" placeholder-class="ph" bindinput="onRemarkInput" auto-height />
+        <text class="remark-count">{{manualRemark.length}}/200</text>
+      </view>
+    </block>
+  </view>
+
+  <!-- 协议 -->
+  <view class="agree-row">
+    <view class="radio {{agreed ? 'is-on' : ''}}" bindtap="toggleAgree"></view>
+    <view class="agree-text">
+      <text>我已阅读并同意</text>
+      <text class="link" catchtap="openAgreement">《认证协议》</text>
+      <text>与</text>
+      <text class="link" catchtap="openPrivacy">《隐私协议》</text>
+    </view>
+  </view>
+
+  <button class="btn primary" hover-class="btn-hover" loading="{{loading}}" disabled="{{loading || !agreed || (tab === 'manual' && !manualImages.length)}}" bindtap="onVerify" wx:if="{{tab === 'jw' || (!bound && !manualPending)}}">{{tab === 'manual' ? '提交审核' : '立即验证'}}</button>
+</view>
+<update-dialog auto />

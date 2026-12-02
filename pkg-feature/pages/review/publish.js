@@ -20,7 +20,7 @@ Page({
     avatarUrl: '',
     name: '',
     nameCount: 0,
-    // 所属分类（三套：课程=通识课+年级；根级=主校区（广州/佛山）；子级=楼层）
+    // 所属分类（三套：课程=选修课+年级；根级=主校区（广州/佛山）；子级=楼层）
     gradeOptions: [],
     selectedGrade: '',
     campusOptions: REVIEW_CAMPUS_MAIN_OPTIONS,
@@ -114,7 +114,7 @@ Page({
     const payload = { category: this.data.category, name, avatar: this.data.avatarUrl }
     if (this.data.mode === 'course') {
       payload.grade = this.data.selectedGrade
-      // 校验所选分类的适用学历层次齐全（通识课对三类全适用）
+      // 校验所选分类的适用学历层次齐全（选修课对三类全适用）
       if (!levelsForGrade(payload.grade).length) {
         wx.showToast({ title: '课程分类不合法', icon: 'none' })
         return

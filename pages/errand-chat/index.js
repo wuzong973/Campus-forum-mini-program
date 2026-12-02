@@ -274,7 +274,7 @@ Page({
   onPreviewImage(e) {
     const current = e.currentTarget.dataset.src
     const urls = this.data.messages.filter((item) => item.type === 'image').map((item) => item.content)
-    wx.previewImage({ current, urls })
+    wx.previewImage({ current, urls, showmenu: true })
   },
 
   // 长按图片消息：统一二维码识别菜单（识别 / 预览）

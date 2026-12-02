@@ -89,6 +89,6 @@ Page({
 
   onHotPostTap(e) {
     const id = e.currentTarget.dataset.id
-    if (id) wx.navigateTo({ url: '/pages/post-detail/index?id=' + id })
+    if (id) wx.navigateTo({ url: '/pkg-post/pages/post-detail/index?id=' + id })
   }
 })
