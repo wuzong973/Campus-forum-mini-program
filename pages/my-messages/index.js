@@ -129,7 +129,7 @@ Page({
         const nick = item.actorNick || ''
         let actionText = ''
         if (nick) {
-          if (item.type === 'comment') actionText = '评论了你的帖子'
+          if (item.type === 'comment') actionText = item.scene === 'contest' ? '评论了你的作品' : '评论了你的帖子'
           // 蹲贴通知：区分「你蹲的帖子被评论」与「你的帖子被评论」，
           // 否则用户会误以为是自己发布的帖子收到了评论
           else if (item.type === 'follow') actionText = '评论了你蹲的帖子'
@@ -142,6 +142,9 @@ Page({
         // 评价模块的回复通知：relatedId 是评分对象 id 而非帖子 id，必须按场景分流，
         // 不能和论坛回复一样把 relatedId 当帖子跳 post-detail（会 404 或进错帖）
         const isReviewReply = item.type === 'reply' && item.scene === 'review'
+        // 校园摄影大赛通知：relatedId 是作品 id（type=system 获奖通知 / comment、reply 评论互动），点开直达作品详情
+        const isContestAward = item.type === 'system' && item.scene === 'contest'
+        const isContestInteraction = item.scene === 'contest' && ['comment', 'reply', 'follow', 'like'].indexOf(item.type) > -1
         return {
           id: item.id,
           type: item.type,
@@ -160,8 +163,9 @@ Page({
           commentImages: item.commentImages || [],
           sourceCommentId: item.sourceCommentId || 0,
           reviewTargetId: isReviewReply ? item.relatedId : '',
+          contestEntryId: (isContestAward || isContestInteraction) ? item.relatedId : '',
           postId: (['comment', 'like', 'follow'].indexOf(item.type) > -1 ||
-            (item.type === 'reply' && !isReviewReply)) ? item.relatedId : '',
+            (item.type === 'reply' && !isReviewReply)) && !isContestInteraction ? item.relatedId : '',
           read: !!item.isRead,
           time: format.formatRelativeTime(item.createdAt)
         }
@@ -385,6 +389,17 @@ Page({
         url: '/pkg-feature/pages/review/target?id=' + target.reviewTargetId +
           (commentId ? '&commentId=' + commentId : ''),
         fail: () => wx.showToast({ title: '打开评价详情失败，请稍后重试', icon: 'none' })
+      })
+      return
+    }
+    // 摄影大赛通知（获奖 / 评论 / 回复）：relatedId 是作品 id，直接进作品详情页（不能当帖子 id 去查）
+    // 评论 / 回复类通知带上 sourceCommentId，由作品详情页滚动并高亮定位到该条评论（与帖子详情同口径）
+    if (target.contestEntryId) {
+      const commentId = Number(target.sourceCommentId) || 0
+      wx.navigateTo({
+        url: '/pkg-feature/pages/photo-contest/detail?id=' + target.contestEntryId +
+          (commentId ? '&commentId=' + commentId : ''),
+        fail: () => wx.showToast({ title: '打开获奖作品失败，请稍后重试', icon: 'none' })
       })
       return
     }

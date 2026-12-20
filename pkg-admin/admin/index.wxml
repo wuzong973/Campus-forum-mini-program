@@ -34,33 +34,321 @@
     <view class="list-card"><view wx:for="{{stats.recentActions}}" wx:key="index" class="audit-row logs-row anim-stagger" style="--i: {{index < 6 ? index : 0}};"><view class="logs-main"><text class="logs-action">{{item.actionText}}</text><text class="logs-sub">{{item.adminName || '管理员'}} · {{item.targetText}} · {{item.timeText}}</text></view></view><view wx:if="{{!stats.recentActions.length}}" class="empty">暂无操作记录</view></view>
   </view>
 
-  <view wx:if="{{activeTab === 'reports'}}">
-    <view wx:for="{{reports}}" wx:key="id" class="list-card compact-row report-row anim-stagger" style="--i: {{index < 6 ? index : 0}};">
-      <view>
-        <text class="row-title">帖子 #{{item.targetId}} · 举报 #{{item.id}}</text>
-        <text class="row-sub">举报人：{{item.reporterName || '用户'}} #{{item.reporterId}} · {{item.createdAt}}</text>
-        <text class="report-reason">{{item.reason}}</text>
-        <text class="row-sub">状态：{{item.status === 'pending' ? '待处理' : item.status === 'processing' ? '处理中' : item.status === 'resolved' ? '已解决' : '已驳回'}}</text>
+  <!-- 校园摄影大赛管理（2026-12-16）：放在「概览」之后，与前台作品展示页共用 photo_contest_* 表 -->
+  <view wx:if="{{activeTab === 'contest'}}">
+    <!-- 期次管理（多期次，2026-12-17）：切换当前管理期次 / 复制新建 / 发布或重新开启 / 归档 -->
+    <view class="list-card contest-edition-card">
+      <view class="section-head contest-edition-head">
+        <text class="section-title-inline">期次管理</text>
+        <text class="link" bindtap="createContestEdition">{{contestEditionBusy ? '处理中…' : '＋ 复制新建一期'}}</text>
       </view>
-      <view class="row-actions" wx:if="{{item.status === 'pending' || item.status === 'processing'}}">
-        <text wx:if="{{item.status === 'pending'}}" data-id="{{item.id}}" data-status="processing" bindtap="updateReport">受理</text>
-        <text data-id="{{item.id}}" data-status="resolved" bindtap="updateReport">解决</text>
-        <text class="danger" data-id="{{item.id}}" data-status="rejected" bindtap="updateReport">驳回</text>
+      <view class="contest-edition-row {{item.id === contestActiveId ? 'is-active' : ''}}" wx:for="{{contestEditions}}" wx:key="id" data-id="{{item.id}}" bindtap="chooseContestEdition">
+        <view class="contest-edition-main">
+          <text class="contest-edition-name">{{item.title || '校园摄影大赛'}}<text class="contest-edition-status {{item.active ? 'is-live' : (item.isDraft ? 'is-draft' : '')}}">{{item.statusText}}</text></text>
+          <text class="contest-edition-sub">作品 {{item.approvedEntries}} 件 · 下架 {{item.removedEntries}} 件 · 票数 {{item.votes}} · 参与者 {{item.participants}} 人</text>
+        </view>
+        <view class="contest-edition-ops">
+          <text class="contest-edition-op" wx:if="{{item.isDraft}}" data-id="{{item.id}}" catchtap="publishContestEdition">发布</text>
+          <text class="contest-edition-op" wx:if="{{!item.isDraft && !item.active && !item.archived}}" data-id="{{item.id}}" catchtap="publishContestEdition">重新开启</text>
+          <text class="contest-edition-op" wx:if="{{!item.isDraft && !item.active && !item.archived}}" data-id="{{item.id}}" catchtap="archiveContestEdition">归档</text>
+          <text class="contest-edition-op" wx:if="{{item.archived}}" data-id="{{item.id}}" catchtap="unarchiveContestEdition">取消归档</text>
+          <text class="contest-edition-op contest-edition-op--danger" wx:if="{{item.canDelete}}" data-id="{{item.id}}" catchtap="deleteContestEdition">删除</text>
+          <text class="contest-edition-active-tag" wx:if="{{item.id === contestActiveId}}">管理此期</text>
+        </view>
       </view>
+      <view wx:if="{{!contestEditions.length}}" class="empty">暂未获取到期次</view>
+      <text class="row-sub">期次名称即前台展示的活动标题（可在「编辑信息」中修改）。同一时间只能有一期进行中；结束当前期后可发布草稿或重新开启往期；归档后只读（可点「取消归档」恢复编辑）；仅草稿或空白期次可删除（需二次确认）。点击某期可切换下方作品 / 参赛信息 / 设置。</text>
     </view>
-    <view wx:if="{{!reports.length}}" class="empty">暂无举报记录</view>
+    <view class="scope-tabs">
+      <view class="scope-tab {{contestView === 'entries' ? 'selected' : ''}}" data-view="entries" bindtap="switchContestView">参赛作品</view>
+      <view class="scope-tab {{contestView === 'participants' ? 'selected' : ''}}" data-view="participants" bindtap="switchContestView">参赛信息</view>
+    </view>
+
+    <block wx:if="{{contestOverview}}">
+      <view class="config-hint">前台「校园活动 → 校园摄影大赛」展示的作品与本页是同一套数据：图片上传时已完成内容安全检测并直接公开，在此可下架 / 恢复作品、查看参赛信息；下架后前台立即不可见且不能再被投票。</view>
+      <view class="metric-grid">
+        <view class="metric"><text>{{contestOverview.stats.participants || 0}}</text><label>参赛人数</label></view>
+        <view class="metric"><text>{{contestOverview.stats.approvedEntries || 0}}</text><label>公开作品</label></view>
+        <view class="metric"><text>{{contestOverview.stats.removedEntries || 0}}</text><label>已下架作品</label></view>
+        <view class="metric"><text>{{contestOverview.stats.votes || 0}}</text><label>累计票数</label></view>
+      </view>
+      <view class="list-card compact-row">
+        <view>
+          <text class="row-title">{{contestActiveLabel || (contestOverview.contest.title || '校园摄影大赛')}}<text class="chat-apply-status {{(contestOverview.contest.status === 1 && !contestOverview.contest.isDraft && !contestOverview.contest.archived) ? 'cs-approved' : 'cs-rejected'}}">{{contestOverview.contest.isDraft ? '草稿' : (contestOverview.contest.archived ? '已归档' : (contestOverview.contest.status === 1 ? '进行中' : '已结束'))}}</text></text>
+          <text class="row-sub">投稿：{{contestOverview.contest.entryOpen ? '开放中' : '未开放'}} · 投票：{{contestOverview.contest.voteOpen ? '进行中' : '未开始/已结束'}} · 每人每天 {{contestOverview.contest.dailyVoteLimit}} 票 · 每人最多 {{contestOverview.contest.maxEntriesPerUser}} 件</text>
+          <text class="row-sub">今日已投 {{contestOverview.stats.todayVotes || 0}} 票</text>
+          <text class="row-sub" wx:if="{{contestOverview.contest.settled}}">已结算并公布获奖名单{{contestOverview.contest.settledAt ? ' · ' + contestOverview.contest.settledAt : ''}}</text>
+        </view>
+        <view class="row-actions" wx:if="{{!contestOverview.contest.isDraft && !contestOverview.contest.archived}}">
+          <text wx:if="{{contestOverview.contest.settled}}" bindtap="resettleContest">重新结算</text>
+          <text data-status="{{contestOverview.contest.status === 1 ? 0 : 1}}" bindtap="toggleContestStatus">{{contestOverview.contest.status === 1 ? '结束活动' : '重新开启'}}</text>
+        </view>
+      </view>
+
+      <!-- 活动文字与截止时间编辑：标题 / 副标题 / 说明文字 / 投稿与投票时间 / 每日票数 -->
+      <view class="list-card contest-edit-card">
+        <view class="section-head">
+          <text class="section-title-inline">活动信息与截止时间</text>
+          <text class="link" wx:if="{{!contestEditOpen && !contestOverview.contest.archived}}" bindtap="openContestEdit">编辑信息</text>
+          <text class="link" wx:else bindtap="closeContestEdit">收起</text>
+        </view>
+        <block wx:if="{{contestEditOpen}}">
+          <view class="ce-field">
+            <text class="ce-label">活动封面图（展示在校园活动列表卡片）</text>
+            <view class="ce-cover-row">
+              <image wx:if="{{contestEdit.coverUrl}}" class="ce-cover-preview" src="{{contestEdit.coverUrl}}" mode="aspectFill" />
+              <view wx:else class="ce-cover-preview ce-cover-preview--default"><text>默认封面</text></view>
+              <view class="ce-cover-side">
+                <text class="ce-cover-tip">{{contestEdit.coverUrl ? '当前为自定义封面' : '当前为默认封面'}}，建议使用横版图片（约 600×536）</text>
+                <view class="ce-cover-btns">
+                  <view class="ce-cover-btn" bindtap="chooseContestCover">{{contestCoverUploading ? '上传中…' : (contestEdit.coverUrl ? '更换封面' : '上传封面')}}</view>
+                  <view wx:if="{{contestEdit.coverUrl}}" class="ce-cover-btn ce-cover-btn--ghost" bindtap="clearContestCover">恢复默认</view>
+                </view>
+              </view>
+            </view>
+          </view>
+          <view class="ce-field">
+            <text class="ce-label">活动标题（必填）</text>
+            <input class="ce-input" value="{{contestEdit.title}}" maxlength="64" data-key="title" bindinput="onContestEditInput" placeholder="例如：校园摄影大赛" />
+          </view>
+          <view class="ce-field">
+            <text class="ce-label">副标题（选填）</text>
+            <input class="ce-input" value="{{contestEdit.subtitle}}" maxlength="120" data-key="subtitle" bindinput="onContestEditInput" placeholder="展示在活动标题下方" />
+          </view>
+          <view class="ce-field">
+            <text class="ce-label">活动说明 / 规则文字</text>
+            <textarea class="ce-textarea" value="{{contestEdit.intro}}" maxlength="2000" data-key="intro" bindinput="onContestEditInput" placeholder="展示在活动页头图，建议写清参加方式与投票规则" auto-height />
+          </view>
+          <view class="ce-field">
+            <text class="ce-label">投稿开始日期（留空 = 不限制）</text>
+            <view class="ce-date-row">
+              <picker class="ce-picker-wrap" mode="date" value="{{contestEdit.entryOpenDate}}" data-key="entryOpenDate" bindchange="onContestEditDate">
+                <view class="ce-picker">{{contestEdit.entryOpenDate || '请选择开始日期'}}</view>
+              </picker>
+              <text class="ce-clear" wx:if="{{contestEdit.entryOpenDate}}" data-key="entryOpenDate" catchtap="clearContestEditDate">清空</text>
+            </view>
+          </view>
+          <view class="ce-field">
+            <text class="ce-label">投稿截止日期（留空 = 不限制）</text>
+            <view class="ce-date-row">
+              <picker class="ce-picker-wrap" mode="date" value="{{contestEdit.entryCloseDate}}" data-key="entryCloseDate" bindchange="onContestEditDate">
+                <view class="ce-picker">{{contestEdit.entryCloseDate || '请选择截止日期'}}</view>
+              </picker>
+              <text class="ce-clear" wx:if="{{contestEdit.entryCloseDate}}" data-key="entryCloseDate" catchtap="clearContestEditDate">清空</text>
+            </view>
+          </view>
+          <view class="ce-field">
+            <text class="ce-label">投票开始日期（留空 = 不限制）</text>
+            <view class="ce-date-row">
+              <picker class="ce-picker-wrap" mode="date" value="{{contestEdit.voteOpenDate}}" data-key="voteOpenDate" bindchange="onContestEditDate">
+                <view class="ce-picker">{{contestEdit.voteOpenDate || '请选择开始日期'}}</view>
+              </picker>
+              <text class="ce-clear" wx:if="{{contestEdit.voteOpenDate}}" data-key="voteOpenDate" catchtap="clearContestEditDate">清空</text>
+            </view>
+          </view>
+          <view class="ce-field">
+            <text class="ce-label">投票截止日期（留空 = 不限制）</text>
+            <view class="ce-date-row">
+              <picker class="ce-picker-wrap" mode="date" value="{{contestEdit.voteCloseDate}}" data-key="voteCloseDate" bindchange="onContestEditDate">
+                <view class="ce-picker">{{contestEdit.voteCloseDate || '请选择截止日期'}}</view>
+              </picker>
+              <text class="ce-clear" wx:if="{{contestEdit.voteCloseDate}}" data-key="voteCloseDate" catchtap="clearContestEditDate">清空</text>
+            </view>
+          </view>
+          <view class="ce-field">
+            <text class="ce-label">每人每天投票数（1-100）</text>
+            <input class="ce-input ce-input--num" type="number" value="{{contestEdit.dailyVoteLimit}}" maxlength="3" data-key="dailyVoteLimit" bindinput="onContestEditInput" />
+          </view>
+          <view class="config-hint">开始日期从当天 00:00 生效，截止日期到当天 23:59 结束；日期留空表示不限制。文字、封面与时间保存后前台活动页立即生效。</view>
+          <view class="ce-actions">
+            <view class="ce-btn ce-btn--ghost" bindtap="closeContestEdit">取消</view>
+            <view class="ce-btn ce-btn--primary {{contestEditSaving ? 'ce-btn--loading' : ''}}" bindtap="saveContestEdit">{{contestEditSaving ? '保存中…' : '保存修改'}}</view>
+          </view>
+        </block>
+        <block wx:else>
+          <text class="row-sub">封面：{{contestOverview.contest.coverUrl ? '自定义封面' : '默认封面'}}（点「编辑信息」可上传更换）</text>
+          <text class="row-sub" wx:if="{{contestOverview.contest.archived}}">已归档：往期只读，如需开启新一期请在上方「期次管理」复制新建。</text>
+          <text class="row-sub" wx:if="{{contestOverview.contest.isDraft}}">当前为草稿（仅后台可见）：发布后前台才会展示与开放投稿 / 投票。</text>
+          <text class="row-sub">标题：{{contestOverview.contest.title || '校园摄影大赛'}}</text>
+          <text class="row-sub" wx:if="{{contestOverview.contest.subtitle}}">副标题：{{contestOverview.contest.subtitle}}</text>
+          <text class="row-sub">投稿：{{contestOverview.contest.entryOpenAt || '不限'}} ~ {{contestOverview.contest.entryCloseAt || '不限'}}</text>
+          <text class="row-sub">投票：{{contestOverview.contest.voteOpenAt || '不限'}} ~ {{contestOverview.contest.voteCloseAt || '不限'}}</text>
+          <text class="row-sub">每人每天 {{contestOverview.contest.dailyVoteLimit}} 票 · 说明文字 {{contestOverview.contest.intro ? '已填写' : '未填写'}}</text>
+        </block>
+      </view>
+
+      <!-- 奖项设置：可编辑各档奖项名称 / 奖品文案，保存后同步前台活动页奖品展示、获奖公示与结算 -->
+      <view class="list-card">
+        <view class="section-head">
+          <text class="section-title-inline">奖项设置</text>
+          <text class="link" wx:if="{{!awardEditOpen && !contestOverview.contest.archived}}" bindtap="openAwardEdit">编辑</text>
+          <text class="link" wx:else bindtap="closeAwardEdit">收起</text>
+        </view>
+        <block wx:if="{{awardEditOpen}}">
+          <view class="award-edit-row" wx:for="{{awardEdit}}" wx:key="level">
+            <text class="contest-award-tag lv{{item.level}}">第{{item.level}}档</text>
+            <view class="award-edit-fields">
+              <input class="ce-input award-edit-name" value="{{item.name}}" maxlength="20" placeholder="奖项名称（如 第一名）" data-index="{{index}}" data-key="name" bindinput="onAwardEditInput" />
+              <input class="ce-input" value="{{item.prize}}" maxlength="60" placeholder="奖品（如 800元消费代金券）" data-index="{{index}}" data-key="prize" bindinput="onAwardEditInput" />
+            </view>
+          </view>
+          <view class="config-hint">名次区间固定（第1名 / 第2名 / 第3名 / 第4—50名 / 第51—100名），可修改各档奖项名称与奖品文案；保存后前台活动页与获奖公示同步生效。</view>
+          <view class="ce-actions">
+            <view class="ce-btn ce-btn--ghost" bindtap="closeAwardEdit">取消</view>
+            <view class="ce-btn ce-btn--primary {{awardEditSaving ? 'ce-btn--loading' : ''}}" bindtap="saveAwardEdit">{{awardEditSaving ? '保存中…' : '保存奖项'}}</view>
+          </view>
+        </block>
+        <block wx:else>
+          <view class="contest-award-scheme">
+            <view class="contest-award-scheme-row" wx:for="{{contestAwardScheme}}" wx:key="level">
+              <text class="contest-award-tag lv{{item.level}}">{{item.name}}</text>
+              <text class="row-sub">{{item.prize}}</text>
+            </view>
+          </view>
+          <text class="row-sub">同票并列同名次、同奖不补位；0 票作品不获奖；仅前 100 名有奖。</text>
+        </block>
+      </view>
+
+      <block wx:if="{{contestOverview.awards && contestOverview.awards.length}}">
+        <view class="section-head contest-awards-head">
+          <text class="section-title-inline">获奖名单（{{contestOverview.awards.length}}）</text>
+          <view class="row-actions">
+            <text bindtap="exportContestAwards">导出名单</text>
+            <text bindtap="goContestAwardPoster">生成公示海报</text>
+          </view>
+        </view>
+        <view wx:for="{{contestOverview.awards}}" wx:key="entryId" class="list-card compact-row anim-stagger" style="--i: {{index < 6 ? index : 0}};">
+          <view>
+            <text class="row-title"><text class="contest-award-tag lv{{item.awardLevel}}">{{item.awardText}}</text>No.{{item.entryNoText}} · {{item.title || '（无标题）'}}</text>
+            <text class="row-sub">{{item.authorName}} · {{item.voteCount}} 票 · 第 {{item.rankNo}} 名<text wx:if="{{item.awardPrize}}"> · {{item.awardPrize}}</text></text>
+          </view>
+        </view>
+      </block>
+    </block>
+
+    <view class="toolbar"><input placeholder="{{contestView === 'entries' ? '搜索作品标题、参赛号或作者' : '搜索参赛号或昵称'}}" value="{{contestKeyword}}" bindinput="onContestKeywordInput" confirm-type="search" bindconfirm="searchContest" /><text bindtap="searchContest">搜索</text></view>
+
+    <view wx:if="{{contestView === 'entries'}}">
+      <view class="contest-status-row">
+        <view class="contest-status-btn {{contestStatus === 'all' ? 'active' : ''}}" data-status="all" bindtap="chooseContestStatus">全部</view>
+        <view class="contest-status-btn {{contestStatus === 'approved' ? 'active' : ''}}" data-status="approved" bindtap="chooseContestStatus">已通过（公开）</view>
+        <view class="contest-status-btn {{contestStatus === 'removed' ? 'active' : ''}}" data-status="removed" bindtap="chooseContestStatus">已下架</view>
+      </view>
+      <!-- 排序：默认按票数最高（票数降序），可切最新发布 / 待处理举报最多优先 -->
+      <view class="contest-status-row contest-sort-row">
+        <view class="contest-status-btn {{contestSort === 'hot' ? 'active' : ''}}" data-sort="hot" bindtap="chooseContestSort">票数最高</view>
+        <view class="contest-status-btn {{contestSort === 'latest' ? 'active' : ''}}" data-sort="latest" bindtap="chooseContestSort">最新发布</view>
+        <view class="contest-status-btn {{contestSort === 'reported' ? 'active' : ''}}" data-sort="reported" bindtap="chooseContestSort">举报最多</view>
+      </view>
+      <!-- 批量运营：勾选后批量下架 / 恢复 -->
+      <view class="batch-bar contest-batch-bar">
+        <text>已选 {{contestSelectedIds.length}} 项</text>
+        <view class="contest-batch-btns">
+          <text class="link" wx:if="{{contestSelectedIds.length}}" bindtap="clearContestSelection">取消选择</text>
+          <button hover-class="press-spring" size="mini" class="plain-btn spring-btn" data-action="remove" bindtap="batchAuditContestEntries" hover-stay-time="120">批量下架</button>
+          <button hover-class="press-spring" size="mini" class="plain-btn spring-btn" data-action="restore" bindtap="batchAuditContestEntries" hover-stay-time="120">批量恢复</button>
+        </view>
+      </view>
+      <checkbox-group bindchange="selectContestEntries">
+        <view wx:for="{{contestEntries}}" wx:key="id" class="list-card contest-entry-row anim-stagger" style="--i: {{index < 6 ? index : 0}};">
+          <checkbox class="contest-entry-check" value="{{item.id}}" checked="{{item.checked}}" color="#315CFF" />
+          <!-- 封面（第一张）：点击进入大图预览，可左右滑看该作品全部图片；多图作品右下角标张数 -->
+          <view class="contest-entry-cover" data-id="{{item.id}}" data-index="0" bindtap="previewContestImage">
+            <image class="contest-entry-img" src="{{item.imageUrl}}" mode="aspectFill" />
+            <view class="contest-entry-img-num" wx:if="{{item.imageUrls.length > 1}}">{{item.imageUrls.length}} 张</view>
+          </view>
+          <view class="contest-entry-main">
+            <!-- 标题行：标题（最多两行省略）+ 右侧徽标/操作组（审核状态 / 获奖 / 下架恢复），整行不挤占信息区宽度 -->
+            <view class="contest-entry-head">
+              <text class="contest-entry-title">{{item.title || '（无标题）'}}</text>
+              <view class="contest-entry-badges">
+                <text class="chat-apply-status {{item.status === 1 ? 'cs-approved' : 'cs-rejected'}}">{{item.statusText}}</text>
+                <text wx:if="{{item.awardText}}" class="contest-award-tag lv{{item.awardLevel}}">{{item.awardText}}</text>
+                <!-- 操作只保留下架/恢复；点封面 / 缩略图仍可看大图 -->
+                <text class="contest-entry-act {{item.status === 1 ? 'contest-entry-act--danger' : 'contest-entry-act--restore'}}" data-id="{{item.id}}" bindtap="toggleContestEntry">{{item.status === 1 ? '下架' : '恢复'}}</text>
+              </view>
+            </view>
+            <!-- 作者行：参赛号（蓝色小牌）+ 原作者头像在序号右侧 + 展示昵称 + 用户编号靠右对齐整行铺满 -->
+            <view class="contest-entry-meta">
+              <text class="contest-entry-no">No.{{item.entryNoText}}</text>
+              <image wx:if="{{item.author.avatarUrl}}" class="contest-entry-avatar" src="{{item.author.avatarUrl}}" mode="aspectFill" lazy-load="{{true}}" />
+              <view wx:else class="contest-entry-avatar contest-entry-avatar--fallback">{{item.author.nickName ? item.author.nickName[0] : '影'}}</view>
+              <text class="contest-entry-author">{{item.author.nickName}}</text>
+              <text class="contest-entry-uid">用户 #{{item.userId}}</text>
+            </view>
+            <!-- 数据行：票数（主色强调）+ 举报标签 + 发布时间靠右（整段不拆行；不展示评论数） -->
+            <view class="contest-entry-stats">
+              <view class="contest-entry-stat contest-entry-stat--vote"><text class="contest-entry-stat-num">{{item.voteCount}}</text><text class="contest-entry-stat-label">票</text></view>
+              <text wx:if="{{item.reportCount > 0}}" class="contest-report-tag">被举报 {{item.reportCount}} 次</text>
+              <text class="contest-entry-time">发布于 {{item.createdAtText}}</text>
+            </view>
+            <text class="contest-entry-desc" wx:if="{{item.description}}">{{item.description}}</text>
+            <text class="contest-entry-audit" wx:if="{{item.auditNote}}">审核备注：{{item.auditNote}}</text>
+            <!-- 多图作品：封面之外的其余图片全部列出（缩略图），点任意一张进大图预览并可左右滑看全部 -->
+            <view class="contest-entry-gallery" wx:if="{{item.imageUrls.length > 1}}">
+              <block wx:for="{{item.imageUrls}}" wx:for-item="img" wx:for-index="imgIndex" wx:key="*this">
+                <image wx:if="{{imgIndex > 0}}" class="contest-entry-subimg" src="{{img}}" mode="aspectFill" lazy-load="{{true}}" data-id="{{item.id}}" data-index="{{imgIndex}}" bindtap="previewContestImage" />
+              </block>
+            </view>
+            <text class="row-sub contest-entry-imgs-tip" wx:if="{{item.imageUrls.length > 1}}">共 {{item.imageUrls.length}} 张图片 · 点缩略图查看全部大图</text>
+          </view>
+        </view>
+      </checkbox-group>
+      <view wx:if="{{contestLoaded && !contestEntries.length}}" class="empty">暂无符合条件的参赛作品</view>
+    </view>
+
+    <view wx:if="{{contestView === 'participants'}}">
+      <view wx:for="{{contestParticipants}}" wx:key="id" class="list-card compact-row anim-stagger" style="--i: {{index < 6 ? index : 0}};">
+        <view>
+          <text class="row-title">No.{{item.entryNoText}} · {{item.displayName}}</text>
+          <text class="row-sub">账号：{{item.nickName || '未设置昵称'}} #{{item.userId}} · 参加于 {{item.createdAtText}}</text>
+          <text class="row-sub">已提交 {{item.entryCount}} 件作品 · 累计获 {{item.voteCount}} 票</text>
+          <text class="row-sub">联系方式：{{item.realName || '未填写'}} · 微信号或手机号 {{item.phone || '未填写'}}</text>
+          <text class="row-sub">邮箱 {{item.email || '未填写（选填）'}}</text>
+        </view>
+        <view class="row-actions participant-actions">
+          <text data-id="{{item.id}}" bindtap="openContestParticipantEdit">编辑</text>
+          <text class="danger" data-id="{{item.id}}" bindtap="deleteContestParticipant">删除</text>
+        </view>
+      </view>
+      <view wx:if="{{contestLoaded && !contestParticipants.length}}" class="empty">暂无参赛用户</view>
+    </view>
+
+    <view wx:if="{{contestMore}}" class="logs-more"><text class="link" bindtap="loadMoreContest">加载更多</text></view>
+    <view wx:if="{{contestLoading}}" class="empty">加载中…</view>
   </view>
 
   <view wx:if="{{activeTab === 'posts'}}">
-    <view class="toolbar"><input placeholder="搜索标题、正文或用户" value="{{postKeyword}}" bindinput="onPostKeyword" confirm-type="search" bindconfirm="searchPosts"/><text bindtap="searchPosts">搜索</text></view>
-    <scroll-view class="filters" scroll-x="true"><view class="filters-inner"><view class="filter {{postStatus === '' ? 'selected' : ''}}" data-status="" bindtap="choosePostStatus">全部</view><view class="filter {{postStatus === 2 ? 'selected' : ''}}" data-status="2" bindtap="choosePostStatus">待审核</view><view class="filter {{postStatus === 1 ? 'selected' : ''}}" data-status="1" bindtap="choosePostStatus">已发布</view><view class="filter {{postStatus === 3 ? 'selected' : ''}}" data-status="3" bindtap="choosePostStatus">已隐藏</view><view class="filter {{postStatus === 0 ? 'selected' : ''}}" data-status="0" bindtap="choosePostStatus">已删除</view></view></scroll-view>
+    <view wx:if="{{postStatus !== 'reports'}}" class="toolbar"><input placeholder="搜索标题、正文或用户" value="{{postKeyword}}" bindinput="onPostKeyword" confirm-type="search" bindconfirm="searchPosts"/><text bindtap="searchPosts">搜索</text></view>
+    <scroll-view class="filters" scroll-x="true"><view class="filters-inner"><view class="filter {{postStatus === '' ? 'selected' : ''}}" data-status="" bindtap="choosePostStatus">全部</view><view class="filter {{postStatus === 2 ? 'selected' : ''}}" data-status="2" bindtap="choosePostStatus">待审核</view><view class="filter {{postStatus === 1 ? 'selected' : ''}}" data-status="1" bindtap="choosePostStatus">已发布</view><view class="filter {{postStatus === 3 ? 'selected' : ''}}" data-status="3" bindtap="choosePostStatus">已隐藏</view><view class="filter {{postStatus === 0 ? 'selected' : ''}}" data-status="0" bindtap="choosePostStatus">已删除</view><view class="filter {{postStatus === 'reports' ? 'selected' : ''}}" data-status="reports" bindtap="choosePostStatus">举报<text wx:if="{{pendingBadges.reports > 0}}" class="tab-badge">{{pendingBadges.reports > 99 ? '99+' : pendingBadges.reports}}</text></view></view></scroll-view>
+    <block wx:if="{{postStatus === 'reports'}}">
+      <view class="config-hint">摄影作品 / 摄影评论类举报可直接一键处理：「下架作品」「删除评论」会执行对应处置并把举报自动标记为已解决；其他情况仍可手动受理 / 解决 / 驳回。</view>
+      <view wx:for="{{reports}}" wx:key="id" class="list-card report-card anim-stagger" style="--i: {{index < 6 ? index : 0}};">
+        <view>
+          <text class="row-title">{{item.targetType === 'contest_entry' ? '摄影作品' : item.targetType === 'contest_comment' ? '摄影评论' : '帖子'}} #{{item.targetId}} · 举报 #{{item.id}}</text>
+          <text class="row-sub">举报人：{{item.reporterName || '用户'}} #{{item.reporterId}} · {{item.createdAt}}</text>
+          <text class="report-reason">{{item.reason}}</text>
+          <text class="row-sub">状态：{{item.status === 'pending' ? '待处理' : item.status === 'processing' ? '处理中' : item.status === 'resolved' ? '已解决' : '已驳回'}}</text>
+        </view>
+        <view class="row-actions report-actions" wx:if="{{item.status === 'pending' || item.status === 'processing'}}">
+          <text wx:if="{{item.status === 'pending'}}" data-id="{{item.id}}" data-status="processing" bindtap="updateReport">受理</text>
+          <text wx:if="{{item.targetType === 'contest_entry'}}" class="danger" data-id="{{item.id}}" data-target-id="{{item.targetId}}" bindtap="reportRemoveContestEntry">下架作品</text>
+          <text wx:if="{{item.targetType === 'contest_comment'}}" class="danger" data-id="{{item.id}}" data-target-id="{{item.targetId}}" bindtap="reportDeleteContestComment">删除评论</text>
+          <text data-id="{{item.id}}" data-status="resolved" bindtap="updateReport">解决</text>
+          <text class="danger" data-id="{{item.id}}" data-status="rejected" bindtap="updateReport">驳回</text>
+        </view>
+      </view>
+      <view wx:if="{{!reports.length}}" class="empty">暂无举报记录</view>
+    </block>
+    <block wx:else>
     <view class="batch-bar"><text>已选 {{selectedPostIds.length}} 项</text><button hover-class="press-spring" size="mini" class="plain-btn spring-btn" bindtap="batchPostAction" hover-stay-time="120">批量操作</button></view>
     <checkbox-group bindchange="selectPosts"><view wx:for="{{posts}}" wx:key="id" class="list-card post-row anim-stagger" style="--i: {{index < 6 ? index : 0}};"><checkbox value="{{item.id}}" checked="{{item.checked}}" color="#315CFF"/><view class="post-main"><view class="post-user-row"><image wx:if="{{item.avatarUrl}}" class="post-avatar" src="{{item.avatarUrl}}" mode="aspectFill"/><view wx:else class="post-avatar post-avatar-fallback">{{item.nickName ? item.nickName[0] : '同'}}</view><text class="post-nick">{{item.nickName || '未知用户'}}</text><text class="status s{{item.status}}">{{item.status === 1 ? '已发布' : item.status === 2 ? '待审核' : item.status === 3 ? '已隐藏' : '已删除'}}</text></view><text class="post-content">{{item.content}}</text><text class="meta">{{item.publisherPhone || '未绑定手机号'}} · {{item.category || '未选择主题'}} · 赞 {{item.likeCount || 0}} · 评论 {{item.commentCount || 0}}</text><view class="actions"><text wx:if="{{item.status !== 1}}" data-id="{{item.id}}" data-action="approve" bindtap="doPostAction">通过</text><text wx:if="{{item.status !== 3}}" data-id="{{item.id}}" data-action="hide" bindtap="doPostAction">隐藏</text><text data-id="{{item.id}}" bindtap="beginPostEdit">编辑</text><text data-id="{{item.id}}" data-action="{{item.pinned ? 'unpin' : 'pin'}}" bindtap="doPostAction">{{item.pinned ? '取消置顶' : '置顶'}}</text><text class="danger" data-id="{{item.id}}" data-action="delete" bindtap="doPostAction">删除</text></view></view></view></checkbox-group>
     <view wx:if="{{!posts.length}}" class="empty">没有符合条件的帖子</view>
+    </block>
   </view>
 
   <view wx:if="{{activeTab === 'content'}}">
-    <view class="section-head"><view class="mini-tabs"><text class="{{contentType === 'notice' ? 'on' : ''}}" data-type="notice" bindtap="chooseContentType">公告</text><text class="{{contentType === 'tag' ? 'on' : ''}}" data-type="tag" bindtap="chooseContentType">标签</text><text class="{{contentType === 'banner' ? 'on' : ''}}" data-type="banner" bindtap="chooseContentType">轮播</text><text class="{{contentType === 'publish_banner' ? 'on' : ''}}" data-type="publish_banner" bindtap="chooseContentType">发布横幅</text><text class="{{contentType === 'app_version_notes' ? 'on' : ''}}" data-type="app_version_notes" bindtap="chooseContentType">更新说明</text></view><button hover-class="press-spring" size="mini" class="primary-mini spring-btn" bindtap="beginContentCreate" hover-stay-time="120">{{contentType === 'app_version_notes' ? '发布新公告' : '新增'}}</button></view>
+    <view class="section-head"><view class="mini-tabs"><text class="{{contentType === 'notice' ? 'on' : ''}}" data-type="notice" bindtap="chooseContentType">公告</text><text class="{{contentType === 'tag' ? 'on' : ''}}" data-type="tag" bindtap="chooseContentType">标签</text><text class="{{contentType === 'banner' ? 'on' : ''}}" data-type="banner" bindtap="chooseContentType">轮播</text><text class="{{contentType === 'publish_banner' ? 'on' : ''}}" data-type="publish_banner" bindtap="chooseContentType">发布横幅</text><text class="{{contentType === 'app_version_notes' ? 'on' : ''}}" data-type="app_version_notes" bindtap="chooseContentType">更新说明</text><text class="{{contentType === 'broadcast_footer' ? 'on' : ''}}" data-type="broadcast_footer" bindtap="chooseContentType">群播报</text></view><button wx:if="{{contentType !== 'broadcast_footer'}}" hover-class="press-spring" size="mini" class="primary-mini spring-btn" bindtap="beginContentCreate" hover-stay-time="120">{{contentType === 'app_version_notes' ? '发布新公告' : '新增'}}</button></view>
     <view class="config-hint" wx:if="{{contentType === 'banner'}}">首页轮播图：启用中的轮播按排序展示在首页顶部；未配置时显示默认轮播。</view>
     <view class="config-hint" wx:elif="{{contentType === 'notice'}}">首页公告：取排序最前的启用条目；「链接图片」在用户点击右侧链接文字后弹出。</view>
     <view class="config-hint" wx:elif="{{contentType === 'tag'}}">帖子标签：启用后的标签会展示在发帖页的标签选项中，供发帖时选择；未配置时发帖页不展示标签栏。</view>
@@ -74,6 +362,8 @@
       <view class="config-hint">当前编辑：{{publishBannerScope === 'errand' ? '「发布跑腿」页顶部横幅' : (publishBannerScope === 'hall' ? '「接单大厅」页顶部横幅' : '「发布帖子」页顶部横幅')}}，保存后只影响这一处。</view>
     </block>
     <view class="config-hint" wx:elif="{{contentType === 'app_version_notes'}}">版本更新说明：「标题」填版本号。每次发版点「发布新公告」新增一条（历史公告全部保留在「关于-更新说明」列表里），弹窗只展示排序最前的一条。</view>
+    <view class="config-hint" wx:elif="{{contentType === 'broadcast_footer'}}">微信群「论坛广播」横线（分隔线）下方的内容，分「帖子播报」「跑腿播报」两块独立配置，点下方按钮切换编辑，保存后下一条播报生效。</view>
+    <block wx:if="{{contentType !== 'broadcast_footer'}}">
     <view wx:for="{{contentList}}" wx:key="id" class="list-card compact-row anim-stagger" style="--i: {{index < 6 ? index : 0}};"><view><view wx:if="{{contentType === 'tag'}}" class="tag-chip" style="background: {{item.tagBg || '#eef4ff'}}; color: {{item.tagFg || '#4a6b9c'}};">{{item.title}}</view><text wx:else class="row-title">{{item.title}}</text><text class="row-sub">{{item.status ? '启用' : '已停用'}} · 排序 {{item.sortOrder}}</text></view><view class="row-actions"><text data-id="{{item.id}}" bindtap="beginContentEdit">编辑</text><text class="danger" data-id="{{item.id}}" bindtap="deleteContent">删除</text></view></view>
     <view wx:if="{{contentType === 'publish_banner' && !contentList.length}}" class="empty">该区域还没有横幅，点右上「新增」创建</view>
     <view class="section-head feature-head"><text class="section-title-inline">页面横幅</text></view>
@@ -88,6 +378,29 @@
       <view class="config-hint">首页悬浮「微信」按钮打开的「信息推送群」页面在这里维护：每张卡片 = 图标 + 标题 + 描述 + 配色，可再填「卡片正文」（富文本，可加样式、可插图）和「配图」，其中「配图」的第 1 张会作为该卡片的二维码展示。用户点卡片会弹出二维码弹窗（长按图片可识别），弹窗里的「点击此处即可跳转」按下面的「跳转链接」跳转，没填跳转链接时按「复制文本」复制。首次打开时已自动内置 5 张默认卡片，可直接编辑、停用或删除。</view>
       <view wx:for="{{pushGroups}}" wx:key="id" class="list-card compact-row anim-stagger" style="--i: {{index < 6 ? index : 0}};"><view><text class="row-title"><image wx:if="{{item.iconPath}}" class="row-icon-thumb" src="{{item.iconPath}}" mode="aspectFill"></image>{{item.icon}} {{item.title}}</text><text class="row-sub">{{item.status ? '已启用' : '已停用'}} · 排序 {{item.sortOrder}}<text wx:if="{{item.iconPath}}"> · 图片图标</text><text wx:if="{{item.desc}}"> · {{item.desc}}</text></text></view><view class="row-actions"><text data-id="{{item.id}}" bindtap="beginPushGroupEdit">编辑</text><text data-id="{{item.id}}" bindtap="togglePushGroup">{{item.status ? '停用' : '启用'}}</text><text class="danger" data-id="{{item.id}}" bindtap="deletePushGroup">删除</text></view></view>
       <view wx:if="{{!pushGroups.length}}" class="empty">暂无卡片，点右上「新增卡片」创建</view>
+    </block>
+    </block>
+    <block wx:if="{{contentType === 'broadcast_footer'}}">
+      <view class="banner-entry-row publish-scope-row">
+        <button hover-class="press-spring" size="mini" class="plain-btn spring-btn {{broadcastFooterScope === 'post' ? 'active' : ''}}" data-scope="post" bindtap="chooseBroadcastFooterScope" hover-stay-time="120">帖子播报</button>
+        <button hover-class="press-spring" size="mini" class="plain-btn spring-btn {{broadcastFooterScope === 'errand' ? 'active' : ''}}" data-scope="errand" bindtap="chooseBroadcastFooterScope" hover-stay-time="120">跑腿播报</button>
+      </view>
+      <view class="config-hint">当前编辑：{{broadcastFooterScope === 'errand' ? '「跑腿播报」横线（分隔线）下方内容' : '「帖子播报」横线（分隔线）下方内容'}}，两块独立保存、互不影响。每条 = 文字 + 链接：文字可留空；链接可填小程序页面路径（如 pages/index/index、pages/errand/index，会自动生成群内可点的小程序短链）、#小程序:// 现成短链或 https 链接。最后一条是固定入口（始终显示在最下方），点「添加一条」新增的内容会插在它上面。</view>
+      <view wx:for="{{broadcastFooterItems}}" wx:key="index" class="list-card">
+        <view class="form-item"><view class="form-label">文字（选填，最多 100 字）<text wx:if="{{index === broadcastFooterItems.length - 1}}" class="row-sub"> · 固定入口（始终显示在最下方）</text></view><input data-index="{{index}}" data-key="text" value="{{item.text}}" maxlength="100" placeholder="例如：{{broadcastFooterScope === 'errand' ? '最新代拿跑腿广轻工发/接单入口：' : '最新投稿广轻工论坛入口：'}}" bindinput="onBroadcastFooterInput"/></view>
+        <view class="form-item"><view class="form-label">链接（选填：填页面路径即可，播报发出时会自动转成 #小程序:// 短链；也可直接填 #小程序:// 短链或 https 链接）</view><input data-index="{{index}}" data-key="link" value="{{item.link}}" maxlength="500" placeholder="例如：{{broadcastFooterScope === 'errand' ? 'pages/errand/index' : 'pages/index/index'}}" bindinput="onBroadcastFooterInput"/></view>
+        <view class="row-actions" wx:if="{{index < broadcastFooterItems.length - 1}}"><text class="danger" data-index="{{index}}" bindtap="removeBroadcastFooterItem">删除这条</text></view>
+      </view>
+      <view wx:if="{{!broadcastFooterItems.length}}" class="empty">暂无内容，点下方「添加一条」新增</view>
+      <view wx:if="{{broadcastFooterIsDefault}}" class="config-hint">当前展示的是默认内容（尚未在后台保存过），点「保存」后以这里为准。</view>
+      <view class="form-buttons">
+        <button hover-class="press-spring" size="mini" class="plain-btn spring-btn" bindtap="addBroadcastFooterItem" hover-stay-time="120">添加一条</button>
+        <button hover-class="press-spring" size="mini" class="primary-mini spring-btn" loading="{{broadcastFooterSaving}}" disabled="{{broadcastFooterSaving}}" bindtap="saveBroadcastFooter" hover-stay-time="120">保存</button>
+      </view>
+      <text class="row-sub" wx:if="{{broadcastFooterUpdatedAtText}}">上次更新 {{broadcastFooterUpdatedAtText}}</text>
+      <view class="section-head feature-head"><text class="section-title-inline">实时预览（发到群里的横线下方内容）</text></view>
+      <view class="config-hint">按当前编辑内容实时更新，无需保存；页面路径发送时会由服务端自动转成 #小程序:// 短链（已生成过的直接显示短链，未生成过的会标注「发送时自动转成短链」），#小程序:// 短链与 https 链接原样显示。</view>
+      <view class="bc-preview"><text class="bc-preview-text" user-select>{{broadcastFooterPreview}}</text></view>
     </block>
   </view>
 
@@ -346,7 +659,13 @@
     </view>
   </view>
 
-  <view wx:if="{{activeTab === 'activities'}}">
+  <view wx:if="{{activeTab === 'clubGroup' && activeSubTab === 'activities'}}">
+    <!-- 「活动」下的两个功能区：活动信息（活动列表与上下架）/ 活动审核（自原「审核」菜单迁移） -->
+    <view class="view-tabs">
+      <view class="view-tab {{activityView === 'info' ? 'active' : ''}}" data-view="info" bindtap="switchActivityView">活动信息</view>
+      <view class="view-tab {{activityView === 'audit' ? 'active' : ''}}" data-view="audit" bindtap="switchActivityView">活动审核<text wx:if="{{pendingBadges.activityAudit > 0}}" class="tab-badge">{{pendingBadges.activityAudit > 99 ? '99+' : pendingBadges.activityAudit}}</text></view>
+    </view>
+    <block wx:if="{{activityView === 'info'}}">
     <view class="toolbar"><input placeholder="搜索活动标题、位置或发起人" value="{{activityKeyword}}" bindinput="onActivityKeywordInput" confirm-type="search" bindconfirm="searchActivities"/><text bindtap="searchActivities">搜索</text></view>
     <view class="config-hint">用户在小程序「校园活动」页发布的活动在此统一管理；下架后用户端立即不可见，删除为软删除（数据保留）。</view>
     <view wx:for="{{activities}}" wx:key="id" class="list-card act-admin-row anim-stagger" style="--i: {{index < 6 ? index : 0}};">
@@ -374,6 +693,36 @@
       </view>
     </view>
     <view wx:if="{{!activities.length}}" class="empty">暂无活动</view>
+    </block>
+
+    <!-- ===== 活动审核：普通用户发布的活动需审核通过后才公开（原「审核」菜单下的子页，功能与数据保持原样迁移至此） ===== -->
+    <block wx:if="{{activityView === 'audit'}}">
+      <view class="section-head"><text class="section-title-inline">活动审核（{{activityAudits.length}}）</text></view>
+      <view class="config-hint">普通用户发布的活动需审核通过后才会在用户端展示；管理员发布免审。支持查看详情、通过与驳回（驳回必填意见，发起人可见），支持改判。</view>
+      <scroll-view class="filters" scroll-x="true"><view class="filters-inner">
+        <view class="filter {{activityAuditStatus === '' ? 'selected' : ''}}" data-status="" bindtap="chooseActivityAuditStatus">全部</view>
+        <view class="filter {{activityAuditStatus === 'pending' ? 'selected' : ''}}" data-status="pending" bindtap="chooseActivityAuditStatus">待审核</view>
+        <view class="filter {{activityAuditStatus === 'approved' ? 'selected' : ''}}" data-status="approved" bindtap="chooseActivityAuditStatus">已通过</view>
+        <view class="filter {{activityAuditStatus === 'rejected' ? 'selected' : ''}}" data-status="rejected" bindtap="chooseActivityAuditStatus">已驳回</view>
+      </view></scroll-view>
+      <view wx:for="{{activityAudits}}" wx:key="id" class="list-card compact-row act-admin-row anim-stagger" style="--i: {{index < 6 ? index : 0}};">
+        <image wx:if="{{item.coverUrl}}" class="act-admin-cover" src="{{item.coverUrl}}" mode="aspectFill"/>
+        <view wx:else class="act-admin-cover act-admin-cover--fallback"><text>活动</text></view>
+        <view class="act-admin-main">
+          <text class="row-title">{{item.title}}<text class="chat-apply-status cs-{{item.auditStatus}}">{{item.auditStatusText}}</text><text wx:if="{{!item.status}}" class="chat-apply-status cs-rejected">已下架</text></text>
+          <text class="row-sub">发起人：{{item.nickName || '用户'}} · {{item.campus || '全部校区'}} · 已报名 {{item.signupCount}} 人</text>
+          <text class="row-sub">活动时间：{{item.activityStart || '未设置'}}</text>
+          <text class="row-sub">发布于 {{item.createdAtText}}<text wx:if="{{item.auditTimeText}}"> · 审核于 {{item.auditTimeText}}</text></text>
+          <text class="row-sub" wx:if="{{item.auditNote}}">审核意见：{{item.auditNote}}</text>
+        </view>
+        <view class="row-actions act-admin-actions">
+          <text data-id="{{item.id}}" bindtap="viewActivityAudit">详情</text>
+          <text wx:if="{{item.auditStatus !== 'approved'}}" data-id="{{item.id}}" bindtap="approveActivityAudit">通过</text>
+          <text wx:if="{{item.auditStatus !== 'rejected'}}" class="danger" data-id="{{item.id}}" bindtap="rejectActivityAudit">驳回</text>
+        </view>
+      </view>
+      <view wx:if="{{!activityAudits.length}}" class="empty">暂无活动</view>
+    </block>
   </view>
 
   <view wx:if="{{activeTab === 'userAdmin' && subTabs.userAdmin.length > 1}}" class="sub-tabs">
@@ -718,33 +1067,7 @@
     </view>
   </view>
 
-  <view wx:if="{{activeTab === 'review' && activeSubTab === 'activityAudit'}}">
-    <view class="section-head"><text class="section-title-inline">活动审核（{{activityAudits.length}}）</text></view>
-    <view class="config-hint">普通用户发布的活动需审核通过后才会在用户端展示；管理员发布免审。支持查看详情、通过与驳回（驳回必填意见，发起人可见），支持改判。</view>
-    <scroll-view class="filters" scroll-x="true"><view class="filters-inner">
-      <view class="filter {{activityAuditStatus === '' ? 'selected' : ''}}" data-status="" bindtap="chooseActivityAuditStatus">全部</view>
-      <view class="filter {{activityAuditStatus === 'pending' ? 'selected' : ''}}" data-status="pending" bindtap="chooseActivityAuditStatus">待审核</view>
-      <view class="filter {{activityAuditStatus === 'approved' ? 'selected' : ''}}" data-status="approved" bindtap="chooseActivityAuditStatus">已通过</view>
-      <view class="filter {{activityAuditStatus === 'rejected' ? 'selected' : ''}}" data-status="rejected" bindtap="chooseActivityAuditStatus">已驳回</view>
-    </view></scroll-view>
-    <view wx:for="{{activityAudits}}" wx:key="id" class="list-card compact-row act-admin-row anim-stagger" style="--i: {{index < 6 ? index : 0}};">
-      <image wx:if="{{item.coverUrl}}" class="act-admin-cover" src="{{item.coverUrl}}" mode="aspectFill"/>
-      <view wx:else class="act-admin-cover act-admin-cover--fallback"><text>活动</text></view>
-      <view class="act-admin-main">
-        <text class="row-title">{{item.title}}<text class="chat-apply-status cs-{{item.auditStatus}}">{{item.auditStatusText}}</text><text wx:if="{{!item.status}}" class="chat-apply-status cs-rejected">已下架</text></text>
-        <text class="row-sub">发起人：{{item.nickName || '用户'}} · {{item.campus || '全部校区'}} · 已报名 {{item.signupCount}} 人</text>
-        <text class="row-sub">活动时间：{{item.activityStart || '未设置'}}</text>
-        <text class="row-sub">发布于 {{item.createdAtText}}<text wx:if="{{item.auditTimeText}}"> · 审核于 {{item.auditTimeText}}</text></text>
-        <text class="row-sub" wx:if="{{item.auditNote}}">审核意见：{{item.auditNote}}</text>
-      </view>
-      <view class="row-actions act-admin-actions">
-        <text data-id="{{item.id}}" bindtap="viewActivityAudit">详情</text>
-        <text wx:if="{{item.auditStatus !== 'approved'}}" data-id="{{item.id}}" bindtap="approveActivityAudit">通过</text>
-        <text wx:if="{{item.auditStatus !== 'rejected'}}" class="danger" data-id="{{item.id}}" bindtap="rejectActivityAudit">驳回</text>
-      </view>
-    </view>
-    <view wx:if="{{!activityAudits.length}}" class="empty">暂无活动</view>
-  </view>
+  <!-- 活动审核列表已迁移至「活动 → 活动审核」，此处仅保留共用详情弹窗 -->
 
   <!-- 活动审核详情弹窗 -->
   <view wx:if="{{activityAuditDetail}}" class="form-mask" bindtap="closeActivityAuditDetail">
@@ -889,6 +1212,47 @@
       <view class="confirm-buttons">
         <button hover-class="press-spring" class="cancel-btn spring-btn" bindtap="closeRunnerConfirm" hover-stay-time="120">取消</button>
         <button hover-class="press-spring" class="save-btn spring-btn" loading="{{runnerConfirm.loading}}" disabled="{{runnerConfirm.loading}}" bindtap="submitRunnerConfirm" hover-stay-time="120">确认解除</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 编辑参赛者信息：展示昵称 + 联系方式（自定义弹窗） -->
+  <view wx:if="{{contestParticipantEdit.show}}" class="confirm-mask" bindtap="closeContestParticipantEdit">
+    <view class="confirm-card" catchtap="noop">
+      <view class="confirm-title">编辑参赛信息（No.{{contestParticipantEdit.entryNoText}}）</view>
+      <text class="confirm-note">展示昵称会公开展示在作品与投票记录里；真实姓名、联系方式、邮箱仅管理后台可见（用于领奖联系），留空表示清除该项。</text>
+      <view class="pe-field">
+        <text class="pe-label">展示昵称（必填）</text>
+        <input class="ce-input" value="{{contestParticipantEdit.displayName}}" maxlength="16" data-key="displayName" bindinput="onContestParticipantInput" placeholder="例如：欧阳志鑫" />
+      </view>
+      <view class="pe-field">
+        <text class="pe-label">真实姓名（选填）</text>
+        <input class="ce-input" value="{{contestParticipantEdit.realName}}" maxlength="32" data-key="realName" bindinput="onContestParticipantInput" placeholder="领奖联系用，仅后台可见" />
+      </view>
+      <view class="pe-field">
+        <text class="pe-label">微信号或手机号（选填）</text>
+        <input class="ce-input" value="{{contestParticipantEdit.phone}}" maxlength="20" data-key="phone" bindinput="onContestParticipantInput" placeholder="手机 11 位，或微信号 6-20 位字母开头" />
+      </view>
+      <view class="pe-field">
+        <text class="pe-label">邮箱（选填）</text>
+        <input class="ce-input" value="{{contestParticipantEdit.email}}" maxlength="128" data-key="email" bindinput="onContestParticipantInput" placeholder="例如：name@example.com" />
+      </view>
+      <view class="confirm-buttons">
+        <button hover-class="press-spring" class="cancel-btn spring-btn" bindtap="closeContestParticipantEdit" hover-stay-time="120">取消</button>
+        <button hover-class="press-spring" class="save-btn spring-btn" loading="{{contestParticipantEdit.saving}}" disabled="{{contestParticipantEdit.saving}}" bindtap="submitContestParticipantEdit" hover-stay-time="120">保存</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 复制新建一期：管理员填写新一期标题（自定义弹窗，避免 wx.showModal 多行正文 + 输入截断） -->
+  <view wx:if="{{contestCreate.show}}" class="confirm-mask" bindtap="closeContestCreate">
+    <view class="confirm-card" catchtap="noop">
+      <view class="confirm-title">复制新建一期</view>
+      <text class="confirm-text">以「{{contestCreate.sourceTitle}}」的说明、奖项方案与规则为模板创建新一期草稿（不含作品、票数与获奖名单）。请填写新一期标题，前台所有位置按此标题展示：</text>
+      <input class="ce-input contest-create-input" value="{{contestCreate.title}}" maxlength="64" placeholder="请输入新一期标题（如：2026 秋季摄影大赛）" bindinput="onContestCreateTitleInput" />
+      <view class="confirm-buttons">
+        <button hover-class="press-spring" class="cancel-btn spring-btn" bindtap="closeContestCreate" hover-stay-time="120">取消</button>
+        <button hover-class="press-spring" class="save-btn spring-btn" loading="{{contestCreate.saving}}" disabled="{{contestCreate.saving}}" bindtap="submitContestCreate" hover-stay-time="120">创建草稿</button>
       </view>
     </view>
   </view>

@@ -271,6 +271,76 @@ exports.phoneLogin = async (req, res) => {
   }
 };
 
+// 游客静默登录（2026-12-17）：摄影大赛「投票 / 参赛」免登录使用。
+// 前端 wx.login 拿 code 即可，不弹登录页、不需要手机号授权；服务端用 openid 找/建基础账号（phone 留 NULL），
+// 后续用户再用手机号登录时，phoneLogin 会按 openid 找到该账号并补上手机号，自然完成升级合并。
+exports.guestLogin = async (req, res) => {
+  const code = String((req.body && req.body.code) || '').trim();
+  if (!code) return fail(res, "缺少登录code");
+  try {
+    const isDev = wechatConfig.appId === "your_appid";
+    if (isDev && process.env.NODE_ENV === "production") {
+      return fail(res, "微信配置未完成", 500);
+    }
+    let openid;
+    if (!isDev) {
+      const wxRes = await axios.get(
+        `https://api.weixin.qq.com/sns/jscode2session?appid=${wechatConfig.appId}&secret=${wechatConfig.appSecret}&js_code=${code}&grant_type=authorization_code`,
+      );
+      if (wxRes.data.errcode) return fail(res, "微信登录失败: " + wxRes.data.errmsg, 400);
+      openid = wxRes.data.openid;
+      if (!openid) return fail(res, "微信登录失败: 未返回 openid", 400);
+    } else {
+      openid = "dev_" + code.slice(0, 16);
+    }
+    let [rows] = await pool.query("SELECT * FROM sys_user WHERE openid = ? LIMIT 1", [openid]);
+    let user;
+    if (rows.length) {
+      user = rows[0];
+      if (Number(user.status) !== 1) return fail(res, "账号不可用", 403);
+    } else {
+      const defaultProfile = buildDefaultProfile();
+      // phone 不写入（保持 NULL）：uk_phone 唯一索引允许多个 NULL，不影响后续手机号登录绑定
+      const [result] = await pool.query(
+        "INSERT INTO sys_user (openid, nick_name, avatar_url) VALUES (?, ?, ?)",
+        [openid, defaultProfile.nickName, defaultProfile.avatarUrl],
+      );
+      user = {
+        id: result.insertId,
+        openid,
+        nick_name: defaultProfile.nickName,
+        avatar_url: defaultProfile.avatarUrl,
+        phone: null,
+      };
+    }
+    const token = jwt.sign({ userId: user.id }, jwtConfig.secret, {
+      expiresIn: jwtConfig.expiresIn,
+    });
+    success(res, {
+      id: user.id,
+      nickName: user.nick_name,
+      avatarUrl: normalizeLegacyAvatarUrl(user.avatar_url),
+      phone: user.phone || "",
+      wechatId: user.wechat_id || "",
+      gender: Number(user.gender) || 0,
+      campus: user.campus || "",
+      ...levelFields(user.exp, user.display_title_level, user.extra_title_levels, user.display_custom_title_id),
+      extraTitleLevels: extraLevelsOf(user.extra_title_levels),
+      extraCustomTitles: extraCustomTitlesOf(user.extra_custom_titles),
+      customTitleList: customTitleListOf(user.extra_custom_titles, user.display_custom_title_id),
+      displayTitleLevel: wornTitleLevelOf(user.exp, user.display_title_level, user.extra_title_levels),
+      displayTitleColor: wornColorIndexOf(user.exp, user.display_title_color),
+      titleVisible: Number(user.title_visible) === 0 ? 0 : 1,
+      role: user.role || "user",
+      // 游客身份标记（前端无需特殊处理，仅便于排查）
+      guest: !user.phone,
+      token,
+    });
+  } catch (e) {
+    fail(res, safeMessage(e), 500);
+  }
+};
+
 exports.getInfo = async (req, res) => {
   try {
     const [rows] = await pool.query(

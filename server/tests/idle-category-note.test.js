@@ -55,10 +55,14 @@ const indexWxml = read('pages/index/index.wxml')
 // 演进（2026-11-08）：发布页分类宫格不再提供「校园交易」（交易发布统一走独立页），
 // 原分类说明条随之移除。
 check(() => {
-  assert.ok(publishWxml.indexOf(NOTE_TEXT) === -1, '发布页弹层不应再有校园交易说明条（发布入口已收拢到发布交易页）')
-  assert.ok(publishWxml.indexOf('class="category-grid"') > -1, '分类宫格必须在位')
-  assert.ok(/吃瓜爆料/.test(read('pkg-post/pages/post-publish/index.js')), '发布页分类应提供「吃瓜爆料」')
-}, 'A1. 发布页：说明条已移除，宫格在位并提供吃瓜爆料')
+  assert.ok(publishWxml.indexOf(NOTE_TEXT) === -1, '发布页不应有校园交易说明条')
+  // 2026-12-17：主题分类统一固定为「树洞消息」，发布页取消主题分类选择
+  assert.ok(publishWxml.indexOf('class="category-grid"') === -1, '主题分类选择已取消：发布页不应再有分类宫格')
+  assert.ok(publishWxml.indexOf('openTagPicker') === -1 && publishWxml.indexOf('主题分类') === -1, '发布页不应再有主题分类设置行/弹层')
+  const publishJs = read('pkg-post/pages/post-publish/index.js')
+  assert.ok(publishJs.indexOf("const FIXED_CATEGORY = '树洞消息'") >= 0, '发布页主题固定为「树洞消息」')
+  assert.ok(publishJs.indexOf('吃瓜爆料') === -1, '发布页不应再提供旧主题分类')
+}, 'A1. 发布页：已取消主题分类选择，固定「树洞消息」')
 
 check(() => {
   assert.ok(!/class="category-note"/.test(publishWxml), '发布页不应残留 category-note 节点')
@@ -68,8 +72,10 @@ check(() => {
 check(() => {
   const indexJs = read('pages/index/index.js')
   assert.ok(indexWxml.indexOf('category-note') === -1, '首页说明行已随「二手闲置」tab 收拢而移除')
+  assert.ok(indexJs.indexOf("categories: ['树洞消息', '校园摄影', '校园交易']") >= 0,
+    '首页主题分类仅保留「树洞消息」「校园摄影」「校园交易」三项，并按此顺序排列')
   assert.ok(!/categories:\s*\[[^\]]*'二手闲置'/.test(indexJs), '首页 categories 不应再含「二手闲置」（改为独立交易页）')
-}, 'B1. 首页：旧分类 tab 与说明行已移除')
+}, 'B1. 首页：分类收敛为树洞消息 / 校园摄影 / 校园交易三项')
 
 // ===== C. 校园交易页 =====
 check(() => {
@@ -88,18 +94,16 @@ check(() => {
 // ===== D. 前后端分类常量对齐 =====
 check(() => {
   const publishJs = read('pkg-post/pages/post-publish/index.js')
-  assert.ok(publishJs.indexOf("'吃瓜爆料'") > -1, '发布页分类必须提供「吃瓜爆料」')
   assert.ok(publishJs.indexOf("'校园交易'") === -1, '发布页不应再提供「校园交易」分类（交易发布走独立页）')
   assert.ok(publishJs.indexOf("'二手闲置'") === -1, '发布页不得残留旧名「二手闲置」')
   const indexJs = read('pages/index/index.js')
-  assert.ok(indexJs.indexOf("'吃瓜爆料'") > -1, '首页 tab 应提供「吃瓜爆料」')
+  assert.ok(indexJs.indexOf("categories: ['树洞消息', '校园摄影', '校园交易']") >= 0, '首页 tab 仅保留三项主题分类')
   const apiJs = read('utils/api.js')
   assert.ok(/"二手闲置":\s*"校园交易"/.test(apiJs), '前端分类映射必须把历史「二手闲置」归一到「校园交易」')
-  // 「吃瓜爆料」是独立分类：前后端都不得再把它归并到「树洞吐槽」
-  assert.ok(!/"吃瓜爆料":\s*"树洞吐槽"/.test(apiJs), '前端映射不得再把「吃瓜爆料」归并到「树洞吐槽」')
+  assert.ok(/"日常话题":\s*"树洞消息"/.test(apiJs) && /"吃瓜爆料":\s*"树洞消息"/.test(apiJs), '前端映射必须把旧主题统一归一到「树洞消息」')
   const ctrl = read('server/controllers/postController.js')
-  assert.ok(!/'吃瓜爆料':\s*'树洞吐槽'/.test(ctrl), '服务端映射不得再把「吃瓜爆料」归并到「树洞吐槽」')
-}, 'D1. 分类常量对齐：吃瓜爆料独立成类，交易发布走独立页')
+  assert.ok(/'日常话题':\s*'树洞消息'/.test(ctrl) && /'吃瓜爆料':\s*'树洞消息'/.test(ctrl), '服务端映射必须把旧主题统一归一到「树洞消息」')
+}, 'D1. 分类常量对齐：普通主题统一树洞消息，交易发布走独立页')
 
 // ===== E. 服务端行为与文案对齐 =====
 check(() => {
@@ -118,6 +122,8 @@ check(() => {
   const migrations = read('server/utils/migrations.js')
   assert.ok(/UPDATE forum_post SET category = '校园交易' WHERE category = '二手闲置'/.test(migrations),
     '迁移必须把历史「二手闲置」帖子改名为「校园交易」')
+  assert.ok(/UPDATE forum_post SET category = '树洞消息' WHERE category IS NULL OR \(category <> '校园交易' AND category <> '树洞消息'\)/.test(migrations),
+    '迁移必须把除校园交易外的历史主题帖子全部改为「树洞消息」')
 }, 'E. 服务端行为对齐：「最新」包含校园交易（含旧名归一），交易分类页正常出帖且迁移在位')
 
 console.log(testCount + ' tests passed.')

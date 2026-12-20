@@ -53,4 +53,8 @@ router.post('/push-group', auth, requireAdmin('config.manage'), controller.creat
 router.put('/push-group/:id', auth, requireAdmin('config.manage'), controller.savePushGroup)
 router.delete('/push-group/:id', auth, requireAdmin('config.manage'), controller.deletePushGroup)
 
+// 微信群播报「横线下方内容」（2026-12-20）：管理后台「配置 → 群播报」维护
+router.get('/broadcast-footer', optionalAuth, controller.broadcastFooter)
+router.put('/broadcast-footer', auth, requireAdmin('config.manage'), controller.saveBroadcastFooter)
+
 module.exports = router

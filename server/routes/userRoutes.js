@@ -7,6 +7,8 @@ const { auth, optionalAuth } = require('../middleware/auth')
 const contentSecurity = require('../middleware/contentSecurity')
 
 router.post('/phone-login', userController.phoneLogin)
+// 游客静默登录（摄影大赛投票 / 参赛免登录）：仅凭 wx.login code 换 openid 获取基础身份
+router.post('/guest-login', userController.guestLogin)
 router.post('/content-check', auth, contentSecurity, userController.contentCheck)
 router.get('/info', auth, userController.getInfo)
 // 头衔经验明细（仅本人）：等级进度 + 今日各动作已获次数（主页可展开面板用）

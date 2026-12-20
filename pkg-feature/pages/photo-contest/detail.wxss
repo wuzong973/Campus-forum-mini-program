@@ -1,0 +1,568 @@
+@import "../../styles/forum-ui.wxss";
+
+.pd-page {
+  min-height: 100vh;
+  /* 底部留出固定评论栏高度（同首页帖子详情底栏），避免最后一条评论被遮挡 */
+  padding: 24rpx 24rpx calc(190rpx + env(safe-area-inset-bottom));
+  background: #f7f7f7;
+  box-sizing: border-box;
+}
+
+.pd-loading {
+  padding: 100rpx 0;
+  color: #8a94a6;
+  font-size: 26rpx;
+  text-align: center;
+}
+
+.pd-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 60rpx;
+  padding: 80rpx 40rpx;
+  border-radius: 24rpx;
+  background: #ffffff;
+}
+
+.pd-missing-title {
+  color: #1a1a1a;
+  font-size: 32rpx;
+  font-weight: 600;
+}
+
+.pd-missing-desc {
+  margin-top: 12rpx;
+  color: #8a94a6;
+  font-size: 25rpx;
+  line-height: 1.6;
+  text-align: center;
+}
+
+/* ===== 获奖横幅（活动结束结算后） ===== */
+.pd-award-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-bottom: 20rpx;
+  padding: 22rpx 26rpx;
+  border-radius: 20rpx;
+  background: #1f2a44;
+  color: #ffffff;
+}
+
+.pd-award-name {
+  flex-shrink: 0;
+  padding: 8rpx 22rpx;
+  border-radius: 999rpx;
+  background: #e8a020;
+  color: #ffffff;
+  font-size: 26rpx;
+  font-weight: 700;
+}
+
+.pd-award-sub {
+  flex: 1;
+  min-width: 0;
+  font-size: 23rpx;
+  line-height: 1.5;
+  opacity: 0.92;
+  text-align: right;
+}
+
+/* ===== 大图 ===== */
+.pd-cover-wrap {
+  position: relative;
+  width: 100%;
+  height: 760rpx;
+  overflow: hidden;
+  border-radius: 26rpx;
+  background: #eef1f5;
+}
+
+.pd-cover {
+  display: block;
+  width: 100%;
+  height: 760rpx;
+}
+
+.pd-cover-swiper {
+  display: block;
+  width: 100%;
+  height: 760rpx;
+}
+
+/* 多图作品页码指示（如 2/6），与左上角参赛号胶囊同款半透明底 */
+.pd-cover-count {
+  position: absolute;
+  right: 22rpx;
+  bottom: 22rpx;
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.pd-no {
+  position: absolute;
+  left: 22rpx;
+  top: 22rpx;
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.pd-more {
+  position: absolute;
+  right: 22rpx;
+  top: 22rpx;
+  width: 72rpx;
+  height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.5);
+  box-sizing: border-box;
+}
+
+.pd-more-dot {
+  width: 8rpx;
+  height: 8rpx;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.pd-more--hover {
+  opacity: 0.85;
+  transform: scale(0.96);
+}
+
+/* ===== 信息卡 ===== */
+.pd-card {
+  margin-top: 22rpx;
+  padding: 26rpx 26rpx 28rpx;
+  border-radius: 22rpx;
+  background: #ffffff;
+  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.04);
+}
+
+.pd-author {
+  display: flex;
+  align-items: center;
+}
+
+.pd-avatar {
+  width: 72rpx;
+  height: 72rpx;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #eef2f8;
+}
+
+.pd-avatar--fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #4a6b9c;
+  font-size: 30rpx;
+  font-weight: 600;
+}
+
+.pd-author-main {
+  flex: 1;
+  min-width: 0;
+  margin-left: 18rpx;
+  display: flex;
+  flex-direction: column;
+}
+
+.pd-nick {
+  color: #1a1a1a;
+  font-size: 29rpx;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pd-author-sub {
+  margin-top: 4rpx;
+  color: #8a94a6;
+  font-size: 22rpx;
+}
+
+.pd-phase {
+  flex-shrink: 0;
+  margin-left: 16rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: #f5f8ff;
+  color: #2e6bff;
+  font-size: 21rpx;
+}
+
+.pd-title {
+  margin-top: 24rpx;
+  color: #1a1a1a;
+  font-size: 36rpx;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.pd-desc {
+  margin-top: 14rpx;
+  color: #5b6676;
+  font-size: 27rpx;
+  line-height: 1.7;
+  word-break: break-word;
+}
+
+/* ===== 投票区 ===== */
+.pd-vote-head {
+  display: flex;
+  align-items: center;
+}
+
+.pd-votes-box {
+  flex-shrink: 0;
+  width: 170rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14rpx 0;
+  border-radius: 18rpx;
+  background: #f5f8ff;
+}
+
+.pd-votes-num {
+  color: #2e6bff;
+  font-size: 48rpx;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.pd-votes-label {
+  margin-top: 2rpx;
+  color: #7a869a;
+  font-size: 22rpx;
+}
+
+/* 当前排名块（在「当前票数」左侧，淡橙底 + 橙色名次，与活动页作品排名同色系） */
+.pd-rank-box {
+  margin-right: 16rpx;
+  background: #fff6ec;
+}
+
+.pd-rank-num {
+  color: #ff8a00;
+  font-size: 36rpx;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.pd-vote-info {
+  flex: 1;
+  min-width: 0;
+  margin-left: 22rpx;
+  display: flex;
+  flex-direction: column;
+}
+
+.pd-vote-tip {
+  color: #5b6676;
+  font-size: 22rpx;
+  line-height: 1.55;
+}
+
+.pd-vote-mine {
+  margin-top: 8rpx;
+  color: #2e6bff;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.pd-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18rpx;
+  margin-top: 24rpx;
+}
+
+.pd-quick-btn {
+  flex: 1;
+  min-width: 180rpx;
+  height: 84rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 20rpx;
+  border-radius: 42rpx;
+  background: #2e6bff;
+  color: #ffffff;
+  font-size: 28rpx;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pd-quick-btn--hover {
+  opacity: 0.86;
+ transform: scale(0.96); box-shadow: inset 0 2rpx 6rpx rgba(16, 32, 64, 0.16), inset 0 -1rpx 2rpx rgba(255, 255, 255, 0.08); }
+
+.pd-quick-btn--disabled {
+  background: #c9d4ea;
+  color: #ffffff;
+}
+
+.pd-quota {
+  margin-top: 18rpx;
+  color: #8a94a6;
+  font-size: 24rpx;
+  text-align: center;
+}
+
+/* 作者可见的拉票海报按钮 */
+.pd-poster-btn {
+  margin-top: 24rpx;
+  height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  padding: 0 24rpx;
+  border-radius: 44rpx;
+  background: linear-gradient(90deg, #ff5fa2 0%, #6b8cff 100%);
+  color: #ffffff;
+  box-shadow: 0 10rpx 22rpx rgba(107, 116, 255, 0.24);
+}
+
+.pd-poster-btn-main {
+  font-size: 28rpx;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.pd-poster-btn-sub {
+  font-size: 22rpx;
+  opacity: 0.92;
+  line-height: 1.2;
+}
+
+.pd-poster-btn--hover {
+  opacity: 0.9;
+  transform: scale(0.96);
+}
+
+/* 非作者显式分享入口（open-type=share）：与作者拉票海报按钮同款胶囊，重置 button 原生样式 */
+.pd-share-btn {
+  margin-top: 24rpx;
+  width: 100%;
+  height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  padding: 0 24rpx;
+  border-radius: 44rpx;
+  background: linear-gradient(90deg, #ff5fa2 0%, #6b8cff 100%);
+  color: #ffffff;
+  box-shadow: 0 10rpx 22rpx rgba(107, 116, 255, 0.24);
+  border: none;
+  line-height: normal;
+  box-sizing: border-box;
+}
+
+.pd-share-btn::after {
+  border: none;
+}
+
+.pd-share-btn-main {
+  font-size: 28rpx;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.pd-share-btn-sub {
+  font-size: 22rpx;
+  opacity: 0.92;
+  line-height: 1.2;
+}
+
+.pd-share-btn--hover {
+  opacity: 0.9;
+  transform: scale(0.96);
+}
+
+/* 今日票用完后的引导块（替代空的快捷票档） */
+.pd-exhaust {
+  margin-top: 24rpx;
+  padding: 24rpx 22rpx;
+  border-radius: 20rpx;
+  background: #f5f7fb;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.pd-exhaust-title {
+  color: #1a1a1a;
+  font-size: 28rpx;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.pd-exhaust-desc {
+  margin-top: 8rpx;
+  color: #7a869a;
+  font-size: 23rpx;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.pd-exhaust-actions {
+  display: flex;
+  gap: 16rpx;
+  width: 100%;
+  margin-top: 20rpx;
+}
+
+.pd-exhaust-btn {
+  flex: 1;
+  height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 36rpx;
+  background: #2e6bff;
+  color: #ffffff;
+  font-size: 25rpx;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pd-exhaust-btn--ghost {
+  background: #ffffff;
+  color: #2e6bff;
+  border: 1rpx solid #c9dbff;
+  box-sizing: border-box;
+}
+
+.pd-exhaust-btn--hover {
+  opacity: 0.86;
+  transform: scale(0.96);
+}
+
+.pd-vote-card {
+  padding-bottom: 26rpx;
+}
+
+/* ===== 评论区容器：与帖子详情 .comments-section 完全同尺寸（距屏幕左右 14rpx / padding 24rpx 22rpx / 圆角 12rpx / 无阴影）。
+   pd-page 自身有 24rpx 左右内边距，比帖子详情的 14rpx 多 10rpx，用左右 -10rpx 抵消，评论区宽度与帖子详情一致 ===== */
+.comments-section {
+  margin: 22rpx -10rpx 0;
+  padding: 24rpx 22rpx;
+  border-radius: 12rpx;
+  background: #ffffff;
+}
+
+/* 底栏右侧操作区 + 收藏图标与高亮色（与帖子详情逐值一致） */
+.bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  flex: 0 0 auto;
+}
+
+.bar-action {
+  display: flex;
+  align-items: center;
+  gap: 4rpx;
+  color: #8995a3;
+  font-size: 22rpx;
+  position: relative;
+  transition: transform 0.35s cubic-bezier(0.34, 1.42, 0.6, 1), box-shadow 0.35s cubic-bezier(0.34, 1.42, 0.6, 1);
+}
+
+.active-follow {
+  color: #6d9eeb;
+}
+
+.pa-bookmark { background-size: 86%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%238995a3' stroke-width='1.8' stroke-linejoin='round' d='M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z'/%3E%3C/svg%3E"); }
+.pa-bookmark.on { background-size: 94%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%236d9eeb' d='M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z'/%3E%3C/svg%3E"); }
+
+.comments-tag-hover { background: #f1f3f6;  transform: scale(0.96); box-shadow: inset 0 2rpx 6rpx rgba(16, 32, 64, 0.16), inset 0 -1rpx 2rpx rgba(255, 255, 255, 0.08); }
+.sort-hover { opacity: 0.6;  transform: scale(0.96); box-shadow: inset 0 2rpx 6rpx rgba(16, 32, 64, 0.16), inset 0 -1rpx 2rpx rgba(255, 255, 255, 0.08); }
+.like-hover { opacity: 0.6;  transform: scale(0.96); box-shadow: inset 0 2rpx 6rpx rgba(16, 32, 64, 0.16), inset 0 -1rpx 2rpx rgba(255, 255, 255, 0.08); }
+.post-action-pressed { transform: scale(0.96);  box-shadow: inset 0 2rpx 6rpx rgba(16, 32, 64, 0.16), inset 0 -1rpx 2rpx rgba(255, 255, 255, 0.08); }
+
+.pd-foot-tip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 28rpx;
+  padding: 0 12rpx;
+  color: #a3acba;
+  font-size: 22rpx;
+  line-height: 1.65;
+  text-align: center;
+}
+
+.pd-report-link {
+  color: #e64340;
+  font-size: 22rpx;
+  padding: 6rpx 10rpx;
+}
+
+/* 评论区列表与作者标签（与帖子详情同名规则一致；forum-ui 未含的部分补在页内） */
+.comment-list {
+  margin-top: 0;
+}
+
+.author-comment-label {
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  height: 34rpx;
+  flex: 0 0 auto;
+  border-radius: 9rpx;
+  background: #f34e72;
+  color: #ffffff;
+  font-size: 22rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* 官方号评论：同一枚标签只换底色（黑），与首页帖子详情 .author-comment-label.is-official 一致 */
+.author-comment-label.is-official {
+  background: #1a1c20;
+}
+
+.author-comment-main {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 11rpx;
+}
+
+.author-comment-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 6rpx;
+  background: #f6d84a;
+  color: #4c5b22;
+  font-size: 16rpx;
+  line-height: 1;
+}

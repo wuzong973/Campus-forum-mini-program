@@ -18,6 +18,8 @@ const fs = require("fs");
 const path = require("path");
 
 const ROOT = path.join(__dirname, "..", "..");
+// 评论区 WXML 已抽到共享模板 templates/comment-shared.wxml
+const { composeWxml } = require("./_wxml-compose");
 const CARD_WXSS = path.join(ROOT, "components", "post-card", "post-card.wxss");
 const DETAIL_WXSS = path.join(ROOT, "pkg-post", "pages", "post-detail", "index.wxss");
 const DETAIL_WXML = path.join(ROOT, "pkg-post", "pages", "post-detail", "index.wxml");
@@ -80,7 +82,7 @@ function visualDiff(target, current) {
 
 const cardCss = fs.readFileSync(CARD_WXSS, "utf8");
 const detailCss = fs.readFileSync(DETAIL_WXSS, "utf8");
-const detailWxml = fs.readFileSync(DETAIL_WXML, "utf8");
+const detailWxml = composeWxml("pkg-post/pages/post-detail/index.wxml");
 
 // 首页目标样式：外框负责背景/圆角/高度，内层 .post-anonymous-main 负责水平内边距
 const TARGET = Object.assign({}, extractRule(cardCss, ".post-anonymous-label"), {

@@ -82,11 +82,12 @@ assert.ok(typeof pageDefinition.initChat === 'function', 'initChat 缺失')
 // 每次用例都基于页面原始 data 生成一个独立实例，避免用例之间互相污染
 const baseData = JSON.parse(JSON.stringify(pageDefinition.data))
 
-function runCase({ stack, options, cachePostId }) {
+function runCase({ stack, options, cachePostId, cacheContestEntryId }) {
   storage = {}
   lastHistoryArgs = null
   historyResponse = null
   if (cachePostId) storage['pm_src_post_9'] = cachePostId
+  if (cacheContestEntryId) storage['pm_src_contest_9'] = cacheContestEntryId
   currentStack = stack.map((item) => ({ route: item.route, options: item.options || {} }))
   const instance = Object.assign({}, pageDefinition, { data: JSON.parse(JSON.stringify(baseData)) })
   instance.setData = function (patch) { Object.assign(this.data, patch) }
@@ -95,6 +96,7 @@ function runCase({ stack, options, cachePostId }) {
     delta: instance._backToPostDelta,
     url: instance._backToPostUrl,
     show: instance.data.showBackToPost,
+    label: instance.data.backToPostLabel,
     cache: Object.assign({}, storage),
     historyPostId: lastHistoryArgs ? lastHistoryArgs[7] : undefined
   }
@@ -296,6 +298,54 @@ result = runCase({
 })
 assert.strictEqual(result.cache['pm_src_post_9'], 12, '栈内解析出的来源帖子也应写入缓存')
 assert.strictEqual(result.historyPostId, 12, '栈内解析出的来源帖子也应上报服务端')
+
+// 13) 校园摄影作品详情 → 作者头像 → 分身私信 → 聊天：入口不带 postId，
+//     「回到帖子」必须返回页面栈中的作品详情原实例，而不是退回首页（图三）
+result = runCase({
+  stack: [
+    { route: 'pages/index/index', options: {} },
+    { route: 'pkg-feature/pages/photo-contest/detail', options: { id: '7' } },
+    { route: 'pages/chat/index' }
+  ],
+  options: { anonymous: '1', personaKey: '/assets/avatar1/3.png' }
+})
+assertCase(result, { delta: 1, url: '', show: true }, '作品详情→聊天 应返回作品详情原实例')
+assert.strictEqual(result.label, '回到作品', '来源为作品详情时按钮文案应为「回到作品」')
+assert.strictEqual(result.cache['pm_src_contest_9_p__assets_avatar1_3_png'], 7, '应按 personaKey 写入来源作品缓存')
+assert.strictEqual(result.historyPostId, 0, '作品来源不应误报为来源帖子')
+
+// 13.1) 作品详情 → 个人主页 → 聊天：同样跨层回到作品详情（跳过个人主页）
+result = runCase({
+  stack: [
+    { route: 'pages/index/index', options: {} },
+    { route: 'pkg-feature/pages/photo-contest/detail', options: { id: '7' } },
+    { route: 'pages/profile/index', options: { id: '9' } },
+    { route: 'pages/chat/index' }
+  ],
+  options: {}
+})
+assertCase(result, { delta: 2, url: '', show: true }, '作品详情→个人主页→聊天 应跨 2 层返回作品详情')
+assert.strictEqual(result.label, '回到作品')
+
+// 13.2) 从「我的消息」等无作品详情页的入口进入：用本地缓存跳回作品详情
+result = runCase({
+  stack: [{ route: 'pages/my-messages/index', options: {} }, { route: 'pages/chat/index' }],
+  options: {},
+  cacheContestEntryId: 7
+})
+assertCase(result, { delta: 0, url: '/pkg-feature/pages/photo-contest/detail?id=7', show: true }, '缓存来源作品应跳回作品详情')
+assert.strictEqual(result.label, '回到作品')
+
+// 14) 同时存在帖子与首页兜底时，作品详情仍优于首页列表（不能退回图三首页）
+result = runCase({
+  stack: [
+    { route: 'pages/index/index', options: {} },
+    { route: 'pkg-feature/pages/photo-contest/detail', options: { id: '3' } },
+    { route: 'pages/chat/index' }
+  ],
+  options: {}
+})
+assertCase(result, { delta: 1, url: '', show: true }, '作品详情应优于首页列表兜底')
 
 // ===== 静态断言：入口两侧的参数透传 =====
 const postDetailSource = fs.readFileSync(path.join(MINI_PROGRAM_ROOT, 'pkg-post', 'pages', 'post-detail', 'index.js'), 'utf8')

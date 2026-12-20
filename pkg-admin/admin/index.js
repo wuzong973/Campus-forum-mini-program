@@ -23,18 +23,18 @@ const REVIEW_CATEGORY_TEXT = { course: '课程', canteen: '食堂', business: '�
 
 const TAB_PERMISSIONS = {
   overview: 'stats.view',
-  reports: 'content.manage',
+  // 校园摄影大赛管理（2026-12-16）：跟在「概览」之后
+  contest: 'content.manage',
   posts: 'content.manage',
   content: 'config.manage',
   items: 'item.manage',
   services: 'config.manage',
-  clubGroup: 'config.manage',
-  activities: 'content.manage',
   // 合并父级菜单：拥有任一子页权限即可见（数组=或关系）
+  clubGroup: ['config.manage', 'content.manage'],
   userAdmin: ['user.manage', 'admin.manage'],
-  // 「群聊审核」已迁移到「群聊/社团 → 群聊 → 群聊审核」，不再作为本菜单的子页，
-  // 因此本菜单只需剩余三个子页的权限（提现/活动/认证）
-  review: ['payment.manage', 'user.manage', 'content.manage'],
+  // 「群聊审核」已迁移到「群聊/社团 → 群聊 → 群聊审核」，「活动审核」已迁移到「活动 → 活动审核」，
+  // 本菜单只需剩余两个子页的权限（提现/认证）
+  review: ['payment.manage', 'user.manage'],
   logs: 'admin.manage'
 }
 
@@ -42,14 +42,15 @@ const TAB_PERMISSIONS = {
 const SUB_TABS = {
   clubGroup: [
     { key: 'groupChat', name: '群聊', perm: 'config.manage' },
-    { key: 'clubs', name: '社团', perm: 'config.manage' }
+    { key: 'clubs', name: '社团', perm: 'config.manage' },
+    // 「活动」已并入「群聊/社团/活动」作为第三个子页（位于「社团」之后）
+    { key: 'activities', name: '活动', perm: 'content.manage' }
   ],
   userAdmin: [
     { key: 'users', name: '用户', perm: 'user.manage' },
     { key: 'admins', name: '管理员', perm: 'admin.manage' }
   ],
   review: [
-    { key: 'activityAudit', name: '活动审核', perm: 'content.manage' },
     { key: 'studentVerify', name: '认证审核', perm: 'user.manage' },
     { key: 'withdrawals', name: '提现审核', perm: 'payment.manage' }
   ]
@@ -107,7 +108,9 @@ const TARGET_TYPE_NAMES = {
   content_report: '举报', rider_verification: '骑手认证', wallet_withdrawal: '提现申请', admin: '管理员',
   club_category: '社团分类', club: '社团', club_apply: '社团申请', group_chat_apply: '建群申请', group_chat: '群聊',
   group_category: '群聊类别',
-  campus_activity: '校园活动'
+  campus_activity: '校园活动',
+  photo_contest: '校园摄影大赛',
+  photo_contest_entry: '摄影参赛作品'
 }
 const ACTION_TEXT_MAP = {
   'content.create': '新增内容配置',
@@ -279,6 +282,12 @@ function fmtDateTime(value) {
   return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds())
 }
 
+// 校园摄影大赛：参赛号补零展示（1 → 001）
+function padNo(n) {
+  const s = String(Number(n) || 0)
+  return s.length >= 3 ? s : ('000' + s).slice(-3)
+}
+
 // 接单完成率行：状态文案 + 冻结到期时间。
 // 冻结是「冷却期」而不是永久封禁，所以必须把到期时间显示出来，
 // 否则管理员看到一个孤零零的「已冻结」无法判断该不该介入。
@@ -350,6 +359,51 @@ Page({
     stats: null,
     statsUpdatedAt: '',
     reports: [],
+    // ===== 校园摄影大赛管理（2026-12-16）=====
+    // 与前台作品展示页共用 photo_contest_* 表：作品列表 / 参赛信息两个视图 + 赛事统计
+    // 多期次（2026-12-17）：期次列表 + 当前管理的期次（contestActiveId）
+    contestView: 'entries',
+    contestEditions: [],
+    contestActiveId: 0,
+    contestActiveLabel: '',
+    contestEditionBusy: false,
+    // 复制新建一期弹窗（自定义弹窗：管理员填写新一期标题）
+    contestCreate: { show: false, saving: false, title: '', sourceId: 0, sourceTitle: '' },
+    // 编辑参赛者信息弹窗（自定义弹窗：展示昵称 + 联系方式）
+    contestParticipantEdit: { show: false, saving: false, id: 0, entryNoText: '', displayName: '', realName: '', phone: '', email: '' },
+    contestOverview: null,
+    contestEntries: [],
+    contestParticipants: [],
+    contestKeyword: '',
+    contestStatus: 'all',
+    // 作品排序（默认 hot 票数最高，可切 latest 最新发布 / reported 待处理举报最多优先）与批量勾选项
+    contestSort: 'hot',
+    contestSelectedIds: [],
+    contestPage: 1,
+    contestMore: false,
+    contestLoading: false,
+    contestLoaded: false,
+    // 奖项设置（默认方案兜底；实际展示以服务端 contestOverview.contest.awardScheme 为准，后台可编辑）
+    contestAwardScheme: [
+      { level: 1, name: '第一名', prize: '800元银准创意园消费代金券' },
+      { level: 2, name: '第二名', prize: '500元银准创意园消费代金券' },
+      { level: 3, name: '第三名', prize: '300元银准创意园消费代金券' },
+      { level: 4, name: '第4—50名', prize: '20元银准创意园消费代金券' },
+      { level: 5, name: '第51—100名', prize: '10元银准创意园消费代金券' }
+    ],
+    // 奖项编辑：名称 + 奖品文案（保存后同步前台活动页奖品展示与获奖公示）
+    awardEditOpen: false,
+    awardEditSaving: false,
+    awardEdit: [],
+    // 活动信息与截止时间编辑：文字（标题 / 副标题 / 说明）+ 投稿 / 投票起止日期 + 每日票数
+    contestEditOpen: false,
+    contestEditSaving: false,
+    contestCoverUploading: false,
+    contestEdit: {
+      coverUrl: '', title: '', subtitle: '', intro: '',
+      entryOpenDate: '', entryCloseDate: '', voteOpenDate: '', voteCloseDate: '',
+      dailyVoteLimit: '10'
+    },
     posts: [],
     postStatus: '',
     postKeyword: '',
@@ -358,6 +412,17 @@ Page({
     // 发布横幅分两个独立区域（发布帖子 / 发布跑腿），各自一套数据，切换只影响列表来源
     publishBannerScope: 'post',
     contentList: [],
+    // 微信群播报「横线下方内容」（2026-12-20）：帖子播报 / 跑腿播报两块独立配置，
+    // 条目列表 [{ text, link }]；最后一条固定为入口条目（始终显示在最下方），新增条目插在它上面
+    broadcastFooterScope: 'post',
+    broadcastFooterItems: [],
+    // 页面路径 → 已缓存短链（服务端只读查询返回），供底部实时预览展示真实短链
+    broadcastFooterShortLinks: {},
+    // 底部「实时预览」文本：按当前编辑条目实时渲染的横线下方最终排版
+    broadcastFooterPreview: '',
+    broadcastFooterSaving: false,
+    broadcastFooterIsDefault: false,
+    broadcastFooterUpdatedAtText: '',
     items: [],
     // 头衔兑换码（2026-11-25）：本页只负责「看 / 复制 / 作废」。
     // 生成入口已合并到「头衔管理 → 编辑 → 发布并生成兑换码」（2026-11-25d），本页不再有生成表单。
@@ -419,6 +484,8 @@ Page({
     activityAudits: [],
     activityAuditStatus: '',
     activityAuditDetail: null,
+    // 活动模块内的两个功能区：活动信息（活动列表与上下架）/ 活动审核（自原「审核」菜单迁移）
+    activityView: 'info',
     userKeyword: '',
     admins: [],
     roleLabels: ROLE_LABELS,
@@ -507,13 +574,12 @@ Page({
       this.meId = Number(access.id || 0)
       const tabs = [
         { key: 'overview', name: '概览' },
-        { key: 'reports', name: '举报' },
+        { key: 'contest', name: '校园摄影' },
         { key: 'posts', name: '帖子' },
         { key: 'content', name: '配置' },
         { key: 'items', name: '物品' },
         { key: 'services', name: '服务' },
-        { key: 'clubGroup', name: '群聊/社团' },
-        { key: 'activities', name: '活动' },
+        { key: 'clubGroup', name: '群聊/社团/活动' },
         { key: 'userAdmin', name: '用户管理' },
         { key: 'review', name: '审核' },
         { key: 'logs', name: '日志' }
@@ -601,8 +667,12 @@ Page({
     this.loadPendingCount()
     try {
       if (tab === 'overview') await this.refreshStats(silent)
-      if (tab === 'reports') await this.loadReports()
-      if (tab === 'posts') await this.loadPosts()
+      if (tab === 'contest') await this.loadContest(true)
+      if (tab === 'posts') {
+        // 「举报」已并入「帖子」页的筛选条（位于「已删除」之后），选中时只拉举报列表
+        if (this.data.postStatus === 'reports') await this.loadReports()
+        else await this.loadPosts()
+      }
       if (tab === 'content') { await this.loadContent(); this.loadPushGroups() }
       if (tab === 'items') {
         const items = await admin.items()
@@ -626,11 +696,13 @@ Page({
         if (this.data.clubAuditView === 'audit') await this.loadClubApplies()
         else await this.loadClubCategories()
       }
-      if (tab === 'activities') await this.loadActivities()
+      if (tab === 'clubGroup' && this.data.activeSubTab === 'activities') {
+        if (this.data.activityView === 'audit') await this.loadActivityAudits()
+        else await this.loadActivities()
+      }
       if (tab === 'userAdmin' && this.data.activeSubTab === 'users') await this.loadUsers()
       if (tab === 'review' && this.data.activeSubTab === 'studentVerify') await this.loadStudentVerify()
       if (tab === 'userAdmin' && this.data.activeSubTab === 'admins') await this.loadAdmins()
-      if (tab === 'review' && this.data.activeSubTab === 'activityAudit') await this.loadActivityAudits()
       if (tab === 'review' && this.data.activeSubTab === 'withdrawals') await this.loadWithdrawals()
       if (tab === 'logs') {
         if (this.data.logScope === 'subscribe') await this.loadSubscribeLogs(1)
@@ -679,8 +751,9 @@ Page({
         pendingBadges: {
           reports: Number(b.reports) || 0,
           posts: Number(b.posts) || 0,
-          review: sum('activities', 'withdrawals', 'studentVerify'),
-          clubGroup: sum('chatApplies', 'clubApplies'),
+          review: sum('withdrawals', 'studentVerify'),
+          activities: Number(b.activities) || 0,
+          clubGroup: sum('chatApplies', 'clubApplies', 'activities'),
           activityAudit: Number(b.activities) || 0,
           withdrawals: Number(b.withdrawals) || 0,
           groupChat: Number(b.chatApplies) || 0,
@@ -741,10 +814,58 @@ Page({
     } catch (err) {}
   },
 
+  // 举报一键处理：下架被举报的摄影作品，并把举报标记为已解决（不再需要跑去「校园摄影」标签手动下架）
+  async reportRemoveContestEntry(e) {
+    const reportId = Number(e.currentTarget.dataset.id)
+    const entryId = Number(e.currentTarget.dataset.targetId)
+    if (!reportId || !entryId) return
+    if (!await this.confirm('下架作品并解决举报', '将下架该摄影作品（前台不再可见），并把此举报标记为已解决。确定继续吗？')) return
+    try {
+      try {
+        await admin.auditContestEntry(entryId, { action: 'remove', note: '举报核实下架' })
+      } catch (err) {
+        // 作品已被下架 / 状态已变化：仍继续把举报标记为已解决
+        const msg = String((err && err.message) || '')
+        if (msg.indexOf('状态') < 0 && msg.indexOf('已下架') < 0 && msg.indexOf('不存在') < 0) throw err
+      }
+      await admin.updateReport(reportId, 'resolved', '已下架被举报作品')
+      wx.showToast({ title: '已下架作品并解决举报', icon: 'success' })
+      this.loadReports()
+      if (typeof this.loadPendingCount === 'function') this.loadPendingCount()
+    } catch (err) {}
+  },
+
+  // 举报一键处理：删除被举报的摄影评论（顶层连带其下回复），并把举报标记为已解决
+  async reportDeleteContestComment(e) {
+    const reportId = Number(e.currentTarget.dataset.id)
+    const commentId = Number(e.currentTarget.dataset.targetId)
+    if (!reportId || !commentId) return
+    if (!await this.confirm('删除评论并解决举报', '将删除该摄影评论（顶层评论连带其下回复），并把此举报标记为已解决。确定继续吗？')) return
+    try {
+      try {
+        await admin.deleteContestComment(commentId)
+      } catch (err) {
+        // 评论已被删除：仍继续把举报标记为已解决
+        const msg = String((err && err.message) || '')
+        if (msg.indexOf('不存在') < 0 && msg.indexOf('已删除') < 0) throw err
+      }
+      await admin.updateReport(reportId, 'resolved', '已删除被举报评论')
+      wx.showToast({ title: '已删除评论并解决举报', icon: 'success' })
+      this.loadReports()
+      if (typeof this.loadPendingCount === 'function') this.loadPendingCount()
+    } catch (err) {}
+  },
+
   onPostKeyword(e) { this.setData({ postKeyword: e.detail.value }) },
   searchPosts() { this.loadPosts() },
   choosePostStatus(e) {
     const value = e.currentTarget.dataset.status
+    // 「举报」筛选与状态筛选互斥：选中时改拉举报列表，切回其它状态恢复帖子列表
+    if (value === 'reports') {
+      this.setData({ postStatus: 'reports', selectedPostIds: [] })
+      this.loadReports()
+      return
+    }
     this.setData({ postStatus: value === '' ? '' : Number(value) })
     this.loadPosts()
   },
@@ -811,6 +932,8 @@ Page({
   },
 
   async loadContent() {
+    // 群播报横线下方内容不是 system_content 列表式条目，走独立配置接口
+    if (this.data.contentType === 'broadcast_footer') return this.loadBroadcastFooter()
     const data = await admin.content(this.contentRequestType())
     const list = ((data && data.list) || []).map((row) => {
       if (row.type !== 'tag') return row
@@ -838,6 +961,140 @@ Page({
     }
     return null
   },
+  // ===== 微信群播报「横线下方内容」（2026-12-20）=====
+  // 分「帖子播报」(scope=post) / 「跑腿播报」(scope=errand) 两块独立配置，各自维护条目。
+  // 条目 = 文字 + 链接：链接填小程序页面路径（播报生成时自动 genwxashortlink 短链）、
+  // #小程序:// 现成短链或 https 外链；未保存过时展示服务端默认（帖子：论坛入口；跑腿：跑腿入口）。
+  // 最后一条固定为入口条目（始终显示在最下方），「添加一条」插在入口上面。
+  // 页面底部实时预览：按当前编辑条目渲染「横线下方」最终发到群里的排版（纯前端，不触发短链生成）。
+  // 页面路径：已有缓存短链则直接显示短链（如 pages/index/index → #小程序://帕云校园/60bcVGlvSGLExnH），
+  // 没有缓存则显示「路径 → 发送时自动转成 #小程序:// 短链」；#小程序:// 短链与 http(s) 链接原样显示。
+  buildBroadcastFooterPreview(items, shortLinks) {
+    const map = shortLinks || {}
+    // 分隔线与服务端 groupBroadcastService.SEPARATOR 保持一致（连续 U+2501 粗横线，渲染成一条直线）；
+    // 条目之间不留空行，和服务端实际发出的排版一致
+    const lines = ['━━━━━━━━━━']
+    ;(items || []).forEach((it) => {
+      const text = String((it && it.text) || '').trim()
+      const rawLink = String((it && it.link) || '').trim()
+      if (!text && !rawLink) return
+      let linkText = ''
+      if (rawLink) {
+        if (rawLink.indexOf('#小程序://') === 0 || /^https?:\/\//i.test(rawLink)) {
+          linkText = rawLink
+        } else {
+          const key = rawLink.replace(/^\/+/, '')
+          linkText = map[key] || (key + ' → 发送时自动转成 #小程序:// 短链')
+        }
+      }
+      if (text) lines.push(text)
+      if (linkText) lines.push(linkText)
+    })
+    return lines.join('\n')
+  },
+  setBroadcastFooterItems(items, shortLinks) {
+    const map = shortLinks === undefined ? (this.data.broadcastFooterShortLinks || {}) : shortLinks
+    this.setData({
+      broadcastFooterItems: items,
+      broadcastFooterShortLinks: map,
+      broadcastFooterPreview: this.buildBroadcastFooterPreview(items, map)
+    })
+  },
+  chooseBroadcastFooterScope(e) {
+    const raw = e.currentTarget.dataset.scope
+    const scope = raw === 'errand' ? 'errand' : 'post'
+    if (scope === this.data.broadcastFooterScope) return
+    if (wx.vibrateShort) wx.vibrateShort({ type: 'light' })
+    this.setData({
+      broadcastFooterScope: scope,
+      broadcastFooterItems: [],
+      broadcastFooterShortLinks: {},
+      broadcastFooterPreview: '',
+      broadcastFooterIsDefault: false,
+      broadcastFooterUpdatedAtText: ''
+    })
+    this.loadBroadcastFooter()
+  },
+  async loadBroadcastFooter() {
+    const scope = this.data.broadcastFooterScope === 'errand' ? 'errand' : 'post'
+    try {
+      const data = await admin.broadcastFooter(scope)
+      // 切换区域期间旧请求返回则丢弃，避免帖子/跑腿数据串区
+      if (scope !== this.data.broadcastFooterScope) return
+      const items = ((data && data.items) || []).map((it) => ({
+        text: String((it && it.text) || ''),
+        link: String((it && it.link) || '')
+      }))
+      const shortLinks = (data && data.shortLinks) || {}
+      this.setData({
+        contentList: [],
+        broadcastFooterItems: items,
+        broadcastFooterShortLinks: shortLinks,
+        broadcastFooterPreview: this.buildBroadcastFooterPreview(items, shortLinks),
+        broadcastFooterIsDefault: !!(data && data.isDefault),
+        broadcastFooterUpdatedAtText: data && data.updatedAt ? fmtDateTime(data.updatedAt) : ''
+      })
+    } catch (err) {}
+  },
+  addBroadcastFooterItem() {
+    const items = (this.data.broadcastFooterItems || []).slice()
+    if (items.length >= 10) {
+      wx.showToast({ title: '最多 10 条', icon: 'none' })
+      return
+    }
+    // 插在最后一条（固定入口条目）之前：新增内容显示在入口上面，入口始终在最下方
+    const insertAt = items.length ? items.length - 1 : 0
+    items.splice(insertAt, 0, { text: '', link: '' })
+    this.setBroadcastFooterItems(items)
+  },
+  removeBroadcastFooterItem(e) {
+    const index = Number(e.currentTarget.dataset.index)
+    const items = this.data.broadcastFooterItems || []
+    if (!Number.isInteger(index) || index < 0 || index >= items.length) return
+    if (index === items.length - 1) {
+      wx.showToast({ title: '入口条目固定在最后，不能删除', icon: 'none' })
+      return
+    }
+    this.setBroadcastFooterItems(items.filter((_, i) => i !== index))
+  },
+  onBroadcastFooterInput(e) {
+    const index = Number(e.currentTarget.dataset.index)
+    const key = e.currentTarget.dataset.key
+    if (!Number.isInteger(index) || ['text', 'link'].indexOf(key) < 0) return
+    const value = e.detail.value
+    // 单字段 setData（避免整数组重设打断输入框光标）+ 同步重算底部实时预览
+    const nextItems = (this.data.broadcastFooterItems || []).map((it, i) => {
+      if (i !== index) return it
+      const patchItem = Object.assign({}, it)
+      patchItem[key] = value
+      return patchItem
+    })
+    this.setData({
+      ['broadcastFooterItems[' + index + '].' + key]: value,
+      broadcastFooterPreview: this.buildBroadcastFooterPreview(nextItems, this.data.broadcastFooterShortLinks || {})
+    })
+  },
+  async saveBroadcastFooter() {
+    if (this.data.broadcastFooterSaving) return
+    const scope = this.data.broadcastFooterScope === 'errand' ? 'errand' : 'post'
+    const items = (this.data.broadcastFooterItems || [])
+      .map((it) => ({ text: String(it.text || '').trim(), link: String(it.link || '').trim() }))
+      .filter((it) => it.text || it.link)
+    if (!items.length) {
+      wx.showToast({ title: '至少保留一条内容', icon: 'none' })
+      return
+    }
+    this.setData({ broadcastFooterSaving: true })
+    try {
+      await admin.saveBroadcastFooter(scope, items)
+      wx.showToast({ title: '已保存，下一条播报生效', icon: 'none' })
+      await this.loadBroadcastFooter()
+    } catch (err) {
+    } finally {
+      this.setData({ broadcastFooterSaving: false })
+    }
+  },
+
   // ===== 内容配置弹窗颜色选择：背景颜色 / 文字颜色 / 轮播主题色 / 社团分类主题色 =====
   beginContentCreate() {
     wx.navigateTo({ url: '/pkg-admin/admin/edit/index?scope=content&type=' + this.contentRequestType() })
@@ -2006,7 +2263,679 @@ Page({
     try { await admin.deleteGroupChatCategory(category.id); wx.showToast({ title: '已删除', icon: 'success' }); this.loadGcCategories() } catch (err) {}
   },
 
+  // ===== 校园摄影大赛管理 tab（2026-12-16） =====
+  // 前台「校园活动 → 校园摄影」的作品展示页与本页读同一套 photo_contest_* 表：
+  // 本页下架 / 恢复会立即改变前台可见性与可投票状态；两处状态文案共用同一口径。
+  onContestKeywordInput(e) { this.setData({ contestKeyword: e.detail.value }) },
+  searchContest() { this.loadContest(true) },
+
+  switchContestView(e) {
+    const view = e.currentTarget.dataset.view === 'participants' ? 'participants' : 'entries'
+    if (view === this.data.contestView) return
+    this.setData({ contestView: view, contestPage: 1, contestMore: false, contestEntries: [], contestParticipants: [] })
+    this.loadContest(true)
+  },
+
+  chooseContestStatus(e) {
+    const status = e.currentTarget.dataset.status || 'all'
+    if (status === this.data.contestStatus) return
+    this.setData({ contestStatus: status })
+    this.loadContest(true)
+  },
+
+  loadMoreContest() {
+    if (this.data.contestLoading || !this.data.contestMore) return
+    this.loadContest(false)
+  },
+
+  chooseContestSort(e) {
+    const sort = e.currentTarget.dataset.sort || 'latest'
+    if (sort === this.data.contestSort) return
+    this.setData({ contestSort: sort, contestSelectedIds: [] })
+    this.loadContest(true)
+  },
+
+  selectContestEntries(e) {
+    const ids = (e.detail.value || []).map(Number)
+    const entries = this.data.contestEntries.map((row) => Object.assign({}, row, { checked: ids.indexOf(Number(row.id)) >= 0 }))
+    this.setData({ contestSelectedIds: ids, contestEntries: entries })
+  },
+
+  clearContestSelection() {
+    const entries = this.data.contestEntries.map((row) => Object.assign({}, row, { checked: false }))
+    this.setData({ contestSelectedIds: [], contestEntries: entries })
+  },
+
+  async batchAuditContestEntries(e) {
+    const action = e.currentTarget.dataset.action === 'restore' ? 'restore' : 'remove'
+    const ids = this.data.contestSelectedIds
+    if (!ids.length) { wx.showToast({ title: '请先勾选作品', icon: 'none' }); return }
+    const label = action === 'remove' ? '下架' : '恢复'
+    if (!await this.confirm('批量' + label + '作品', '将' + label + '已选中的 ' + ids.length + ' 件作品，确定继续吗？')) return
+    try {
+      const res = await admin.batchAuditContestEntries(ids, action, '批量' + label, this.data.contestActiveId)
+      wx.showToast({ title: '已' + label + ' ' + (Number(res && res.updated) || 0) + ' 件', icon: 'success' })
+      this.setData({ contestSelectedIds: [] })
+      this.loadContest(true)
+    } catch (err) {}
+  },
+
+  // ===== 参赛信息：编辑 / 删除（多期次后台，2026-12-18） =====
+  openContestParticipantEdit(e) {
+    const id = Number(e.currentTarget.dataset.id) || 0
+    const p = (this.data.contestParticipants || []).find((row) => Number(row.id) === id)
+    if (!id || !p) return
+    this.setData({
+      contestParticipantEdit: {
+        show: true,
+        saving: false,
+        id,
+        entryNoText: padNo(p.entryNo),
+        displayName: p.displayName || '',
+        realName: p.realName || '',
+        phone: p.phone || '',
+        email: p.email || ''
+      }
+    })
+  },
+
+  closeContestParticipantEdit() {
+    if (this.data.contestParticipantEdit && this.data.contestParticipantEdit.saving) return
+    this.setData({ 'contestParticipantEdit.show': false })
+  },
+
+  onContestParticipantInput(e) {
+    const key = e.currentTarget.dataset.key
+    if (!key) return
+    const patch = {}
+    patch['contestParticipantEdit.' + key] = e.detail.value
+    this.setData(patch)
+  },
+
+  async submitContestParticipantEdit() {
+    const f = this.data.contestParticipantEdit || {}
+    if (f.saving || !f.id) return
+    const displayName = String(f.displayName || '').trim()
+    if (!displayName) { wx.showToast({ title: '请填写展示昵称', icon: 'none' }); return }
+    if (displayName.length > 16) { wx.showToast({ title: '展示昵称不能超过16个字', icon: 'none' }); return }
+    const realName = String(f.realName || '').trim()
+    if (realName && (realName.length < 2 || realName.length > 32)) { wx.showToast({ title: '真实姓名需为 2-32 个字', icon: 'none' }); return }
+    const phone = String(f.phone || '').trim()
+    const email = String(f.email || '').trim()
+    this.setData({ 'contestParticipantEdit.saving': true })
+    try {
+      await admin.updateContestParticipant(f.id, { displayName, realName, phone, email })
+      wx.showToast({ title: '参赛信息已保存', icon: 'success' })
+      this.setData({ 'contestParticipantEdit.show': false, 'contestParticipantEdit.saving': false })
+      this.loadContest(true)
+    } catch (err) {
+      this.setData({ 'contestParticipantEdit.saving': false })
+    }
+  },
+
+  // 删除参赛者信息：需确认；已有作品记录时服务端拒绝（提示改用作品管理）
+  async deleteContestParticipant(e) {
+    const id = Number(e.currentTarget.dataset.id) || 0
+    const p = (this.data.contestParticipants || []).find((row) => Number(row.id) === id)
+    if (!id || !p) return
+    if (!await this.confirm('删除参赛人员', '确定删除 No.' + padNo(p.entryNo) + '「' + (p.displayName || '参赛选手') + '」的参赛信息吗？会同时清除其展示昵称与联系方式，删除后不可恢复；已有作品的参赛者不可删除。')) return
+    try {
+      await admin.deleteContestParticipant(id)
+      wx.showToast({ title: '已删除', icon: 'success' })
+      this.loadContest(true)
+    } catch (err) {}
+  },
+
+  // 获奖名单导出：按表格（CSV）格式复制到剪贴板（含领奖联系方式），可直接粘贴到 Excel / 在线表格线下发奖
+  async exportContestAwards() {
+    if (this._exportingAwards) return
+    this._exportingAwards = true
+    try {
+      const res = await admin.contestAwardExport(this.data.contestActiveId)
+      const rows = (res && res.list) || []
+      if (!rows.length) { wx.showToast({ title: '暂无获奖名单可导出', icon: 'none' }); return }
+      const esc = (v) => '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"'
+      const header = ['奖项', '名次', '参赛号', '作品标题', '展示昵称', '真实姓名', '微信号或手机号', '邮箱', '票数', '奖品']
+      const lines = [header.map(esc).join(',')]
+      rows.forEach((r) => {
+        lines.push([
+          r.awardText, r.rankNo, 'No.' + padNo(r.entryNo), r.title, r.authorName, r.realName,
+          r.phone, r.email, r.voteCount, r.awardPrize
+        ].map(esc).join(','))
+      })
+      const csv = '\uFEFF' + lines.join('\r\n')
+      wx.setClipboardData({
+        data: csv,
+        success: () => {
+          wx.showModal({
+            title: '获奖名单已复制',
+            content: '已按表格（CSV）格式复制 ' + rows.length + ' 条获奖记录（含领奖联系方式），可直接粘贴到 Excel 或在线表格用于线下发奖。',
+            showCancel: false,
+            confirmText: '知道了'
+          })
+        }
+      })
+    } catch (err) {} finally { this._exportingAwards = false }
+  },
+
+  // 获奖公示海报：进入独立生成页（管理端 canvas 绘制后保存到相册）
+  goContestAwardPoster() {
+    const cid = Number(this.data.contestActiveId) || 0
+    wx.navigateTo({ url: '/pkg-admin/admin/award-poster/index' + (cid ? '?contestId=' + cid : '') })
+  },
+
+  // ===== 期次管理（多期次，2026-12-17）：列表 / 切换 / 复制新建草稿 / 发布或重新开启 / 归档 =====
+  async loadContestEditions() {
+    try {
+      const res = await admin.contestList()
+      // 期次展示完全按管理员填写的标题（不再自动拼「第N期」前缀）
+      const list = ((res && res.list) || []).map((item) => Object.assign({}, item))
+      const picked = Number(this.data.contestActiveId) || 0
+      const exists = picked && list.some((item) => Number(item.id) === picked)
+      const activeId = exists ? picked : (Number(res && res.currentId) || (list[0] && Number(list[0].id)) || 0)
+      const active = list.find((item) => Number(item.id) === activeId) || null
+      this.setData({
+        contestEditions: list,
+        contestActiveId: activeId,
+        contestActiveLabel: active ? (active.title || '校园摄影大赛') : ''
+      })
+    } catch (e) {
+      // 期次列表失败不阻断主流程（按默认期次继续）
+    }
+  },
+
+  // 切换当前管理的期次：清空该期列表与概览后重新加载
+  chooseContestEdition(e) {
+    const id = Number(e.currentTarget.dataset.id) || 0
+    if (!id || id === Number(this.data.contestActiveId)) return
+    wx.vibrateShort({ type: 'light' })
+    this.setData({
+      contestActiveId: id,
+      contestOverview: null,
+      contestEntries: [],
+      contestParticipants: [],
+      contestSelectedIds: [],
+      contestPage: 1,
+      contestMore: false,
+      contestLoaded: false,
+      contestEditOpen: false
+    })
+    this.loadContest(true)
+  },
+
+  // 复制新建一期：打开自定义弹窗，由管理员填写新一期标题；以当前选中期次为模板建草稿（不含作品 / 票数 / 获奖）
+  createContestEdition() {
+    if (this.data.contestEditionBusy) return
+    const sourceId = Number(this.data.contestActiveId) || 0
+    const source = (this.data.contestEditions || []).find((item) => Number(item.id) === sourceId)
+    const sourceTitle = source ? (source.title || '校园摄影大赛') : '当前期'
+    this.setData({
+      contestCreate: { show: true, saving: false, title: '', sourceId, sourceTitle }
+    })
+  },
+
+  closeContestCreate() {
+    if (this.data.contestCreate && this.data.contestCreate.saving) return
+    this.setData({ 'contestCreate.show': false })
+  },
+
+  onContestCreateTitleInput(e) {
+    this.setData({ 'contestCreate.title': e.detail.value })
+  },
+
+  async submitContestCreate() {
+    const cfg = this.data.contestCreate || {}
+    if (cfg.saving) return
+    const newTitle = String(cfg.title || '').trim()
+    if (!newTitle) { wx.showToast({ title: '请填写新一期标题', icon: 'none' }); return }
+    if (newTitle.length > 64) { wx.showToast({ title: '标题不能超过64个字', icon: 'none' }); return }
+    const ok = await this.confirm('创建新一期草稿', '将以「' + (cfg.sourceTitle || '当前期') + '」的说明、奖项方案与规则为模板，创建标题为「' + newTitle + '」的新一期草稿（不含作品、票数与获奖名单），创建后可在期次列表中点「发布」开启。确定创建吗？')
+    if (!ok) return
+    this.setData({ 'contestCreate.saving': true, contestEditionBusy: true })
+    try {
+      const created = await admin.createContest({ copyFromId: cfg.sourceId || undefined, title: newTitle })
+      const contest = (created && created.contest) || null
+      const patch = { 'contestCreate.show': false, 'contestCreate.saving': false, contestEditionBusy: false }
+      if (contest && contest.id) patch.contestActiveId = Number(contest.id) || cfg.sourceId
+      this.setData(patch)
+      wx.showToast({ title: '已创建新一期草稿', icon: 'success' })
+      await this.loadContestEditions()
+      this.loadContest(true)
+    } catch (err) {
+      this.setData({ 'contestCreate.saving': false, contestEditionBusy: false })
+    }
+  },
+
+  // 发布新一期草稿 / 重新开启已结束的往期（全局同一时间只允许一期进行中）
+  async publishContestEdition(e) {
+    const id = Number(e.currentTarget.dataset.id) || 0
+    const item = (this.data.contestEditions || []).find((it) => Number(it.id) === id)
+    if (!id || !item || this.data.contestEditionBusy) return
+    const isDraft = !!item.isDraft
+    const title = isDraft ? '发布新一期' : '重新开启往期'
+    const content = isDraft
+      ? '发布后「' + (item.title || '校园摄影大赛') + '」立即进行中，前台默认展示这一期。确定发布吗？'
+      : '重新开启后该期恢复为进行中，已公布的获奖名单将清空（下次结束时重新评奖），前台默认展示这一期。确定重新开启吗？'
+    if (!await this.confirm(title, content)) return
+    this.setData({ contestEditionBusy: true })
+    try {
+      await admin.publishContest(id)
+      wx.showToast({ title: isDraft ? '已发布' : '已重新开启', icon: 'success' })
+      this.setData({ contestActiveId: id, contestEditionBusy: false })
+      await this.loadContestEditions()
+      this.loadContest(true)
+    } catch (err) {
+      this.setData({ contestEditionBusy: false })
+    }
+  },
+
+  // 删除期次：仅草稿或空白期次可删；二次确认后彻底删除
+  async deleteContestEdition(e) {
+    const id = Number(e.currentTarget.dataset.id) || 0
+    const item = (this.data.contestEditions || []).find((it) => Number(it.id) === id)
+    if (!id || !item || this.data.contestEditionBusy) return
+    const label = item.title || '校园摄影大赛'
+    const first = await this.confirm('删除期次', '确定删除「' + label + '」吗？仅草稿或没有任何参赛 / 作品 / 票数 / 获奖记录的空白期次可删除，已有数据的往期请用「归档」保留。')
+    if (!first) return
+    const second = await this.confirm('再次确认删除', '删除后该期配置将彻底清除且不可恢复（无法通过「重新开启」找回）。确认删除「' + (item.title || '校园摄影大赛') + '」吗？')
+    if (!second) return
+    this.setData({ contestEditionBusy: true })
+    try {
+      await admin.deleteContest(id)
+      wx.showToast({ title: '已删除', icon: 'success' })
+      const patch = { contestEditionBusy: false }
+      if (Number(this.data.contestActiveId) === id) {
+        patch.contestActiveId = 0
+        patch.contestOverview = null
+        patch.contestEntries = []
+        patch.contestParticipants = []
+        patch.contestSelectedIds = []
+        patch.contestEditOpen = false
+      }
+      this.setData(patch)
+      await this.loadContestEditions()
+      this.loadContest(true)
+    } catch (err) {
+      this.setData({ contestEditionBusy: false })
+    }
+  },
+
+  // 取消归档：恢复可编辑（保持原已结束状态，不会自动重新开启）
+  async unarchiveContestEdition(e) {
+    const id = Number(e.currentTarget.dataset.id) || 0
+    const item = (this.data.contestEditions || []).find((it) => Number(it.id) === id)
+    if (!id || !item || this.data.contestEditionBusy) return
+    if (!await this.confirm('取消归档', '取消归档后「' + (item.title || '校园摄影大赛') + '」恢复为可编辑（仍保持已结束状态，可修改信息、奖项或手动「重新开启」）。确定取消归档吗？')) return
+    this.setData({ contestEditionBusy: true })
+    try {
+      await admin.unarchiveContest(id)
+      wx.showToast({ title: '已取消归档', icon: 'success' })
+      this.setData({ contestEditionBusy: false })
+      await this.loadContestEditions()
+      this.loadContest(true)
+    } catch (err) {
+      this.setData({ contestEditionBusy: false })
+    }
+  },
+
+  // 归档往期：归档后只读，前台仍可在往期回顾中查看
+  async archiveContestEdition(e) {
+    const id = Number(e.currentTarget.dataset.id) || 0
+    const item = (this.data.contestEditions || []).find((it) => Number(it.id) === id)
+    if (!id || !item || this.data.contestEditionBusy) return
+    if (!await this.confirm('归档往期', '归档后「' + (item.title || '校园摄影大赛') + '」只读（不能再编辑或重新开启），前台仍可在往期回顾中查看。确定归档吗？')) return
+    this.setData({ contestEditionBusy: true })
+    try {
+      await admin.archiveContest(id)
+      wx.showToast({ title: '已归档', icon: 'success' })
+      this.setData({ contestEditionBusy: false })
+      await this.loadContestEditions()
+      this.loadContest(true)
+    } catch (err) {
+      this.setData({ contestEditionBusy: false })
+    }
+  },
+
+  async loadContest(reset) {
+    const view = this.data.contestView
+    const page = reset ? 1 : this.data.contestPage + 1
+    // 请求令牌：快速切视图 / 搜索时丢弃过期响应，避免旧数据覆盖新列表
+    const seq = (this._contestSeq = (this._contestSeq || 0) + 1)
+    this.setData({ contestLoading: true, contestLoaded: false })
+    if (reset) this.setData({ contestSelectedIds: [] })
+    try {
+      if (reset) {
+        await this.loadContestEditions()
+        if (seq !== this._contestSeq) return
+      }
+      const cid = Number(this.data.contestActiveId) || 0
+      let overview = this.data.contestOverview
+      if (reset) {
+        const data = await admin.contestOverview(cid)
+        if (seq !== this._contestSeq) return
+        overview = {
+          contest: (data && data.contest) || {},
+          stats: (data && data.stats) || {},
+          awards: ((data && data.awards) || []).map((row) => Object.assign({}, row, { entryNoText: padNo(row.entryNo) }))
+        }
+        // 奖项设置以服务端返回为准（后台可编辑，NULL 时服务端回退默认方案）
+        const scheme = (overview.contest && Array.isArray(overview.contest.awardScheme) && overview.contest.awardScheme.length)
+          ? overview.contest.awardScheme.map((item) => ({
+            level: Number(item.level) || 0,
+            name: item.name || '',
+            prize: item.prize || ''
+          }))
+          : this.data.contestAwardScheme
+        this.setData({ contestAwardScheme: scheme })
+      }
+      const params = { page, pageSize: 50, keyword: this.data.contestKeyword }
+      if (cid) params.contestId = cid
+      if (view === 'entries') {
+        params.status = this.data.contestStatus
+        params.sort = this.data.contestSort
+        const res = await admin.contestEntries(params)
+        if (seq !== this._contestSeq) return
+        const selectedIds = reset ? [] : this.data.contestSelectedIds
+        const rows = ((res && res.list) || []).map((row) => {
+          const imageUrls = (Array.isArray(row.imageUrls) && row.imageUrls.length ? row.imageUrls : [row.imageUrl]).filter((url) => !!url)
+          return Object.assign({}, row, {
+            entryNoText: padNo(row.entryNo),
+            createdAtText: fmtDateTime(row.createdAt),
+            reportCount: Number(row.reportCount) || 0,
+            // 多图作品：imageUrls 为全部图片（第一张封面），列表展示其余缩略图，点任意一张进大图预览
+            imageUrls,
+            checked: selectedIds.indexOf(Number(row.id)) >= 0,
+            author: Object.assign({}, row.author, {
+              nickName: (row.author && (row.author.displayName || row.author.nickName)) || '参赛选手'
+            })
+          })
+        })
+        this.setData({
+          contestOverview: overview,
+          contestEntries: reset ? rows : this.data.contestEntries.concat(rows),
+          contestPage: page,
+          contestMore: !!(res && res.hasMore),
+          contestLoading: false,
+          contestLoaded: true
+        })
+      } else {
+        const res = await admin.contestParticipants(params)
+        if (seq !== this._contestSeq) return
+        const rows = ((res && res.list) || []).map((row) => Object.assign({}, row, {
+          entryNoText: padNo(row.entryNo),
+          createdAtText: fmtDateTime(row.createdAt)
+        }))
+        this.setData({
+          contestOverview: overview,
+          contestParticipants: reset ? rows : this.data.contestParticipants.concat(rows),
+          contestPage: page,
+          contestMore: !!(res && res.hasMore),
+          contestLoading: false,
+          contestLoaded: true
+        })
+      }
+    } catch (err) {
+      if (seq !== this._contestSeq) return
+      this.setData({ contestLoading: false, contestLoaded: true })
+      wx.showToast({ title: (err && err.message) || '加载失败，请重试', icon: 'none' })
+    }
+  },
+
+  // 重新结算：按当前合法作品与固定奖项方案重算获奖名单（同奖项已通知过的不重复通知）
+  async resettleContest() {
+    if (!await this.confirm('重新结算获奖名单', '将按当前合法作品（已通过且未下架）的最终票数与固定奖项方案（第1名至第100名）重新评奖，并补发新获奖者通知。确定重新结算吗？')) return
+    try {
+      const res = await admin.settleContest({ force: true, contestId: this.data.contestActiveId || undefined })
+      wx.showToast({ title: '已重新结算' + (res && res.awardsCount ? '（' + res.awardsCount + ' 件获奖）' : ''), icon: 'success' })
+      this.loadContest(true)
+    } catch (err) {}
+  },
+
+  previewContestImage(e) {
+    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {}
+    const id = Number(ds.id) || 0
+    const entry = id ? (this.data.contestEntries || []).find((row) => Number(row.id) === id) : null
+    // 优先用该作品的全部图片（3-6 张，可左右滑）；旧数据 / 兜底用单张 data-url
+    let urls = entry && Array.isArray(entry.imageUrls) && entry.imageUrls.length ? entry.imageUrls.slice() : []
+    if (!urls.length) {
+      const single = String(ds.url || (entry && entry.imageUrl) || '')
+      if (single) urls = [single]
+    }
+    if (!urls.length) return
+    const index = Math.max(0, Math.min(urls.length - 1, Number(ds.index) || 0))
+    const current = urls[index] || urls[0]
+    wx.previewImage({ urls, current, showmenu: true })
+  },
+
+  // 作品审核：下架（前台立即不可见、停止投票）/ 恢复
+  async toggleContestEntry(e) {
+    const id = Number(e.currentTarget.dataset.id)
+    const entry = this.data.contestEntries.find((row) => Number(row.id) === id)
+    if (!entry) return
+    const action = entry.status === 1 ? 'remove' : 'restore'
+    const title = action === 'remove' ? '下架作品' : '恢复作品'
+    const content = action === 'remove'
+      ? '下架后该作品在前台立即不可见、不能再被投票（已获得的票数保留）。确定下架吗？'
+      : '恢复后该作品在前台重新展示并可继续被投票。确定恢复吗？'
+    if (!await this.confirm(title, content)) return
+    try {
+      await admin.auditContestEntry(id, { action, note: action === 'remove' ? '管理员审核下架' : '', contestId: this.data.contestActiveId || undefined })
+      wx.showToast({ title: action === 'remove' ? '已下架' : '已恢复', icon: 'success' })
+      this.loadContest(true)
+    } catch (err) {}
+  },
+
+  // 活动开关：结束活动后前台不能继续投稿 / 投票，已有作品与票数保留
+  async toggleContestStatus() {
+    const overview = this.data.contestOverview
+    const contest = overview && overview.contest
+    if (!contest) return
+    const next = Number(contest.status) === 1 ? 0 : 1
+    const title = next === 1 ? '重新开启活动' : '结束活动'
+    const content = next === 1
+      ? '重新开启后将清空已公布的获奖名单（已获通知不会撤回），用户可以继续投稿与投票，下次结束时重新评奖。确定开启吗？'
+      : '结束后用户不能继续投稿与投票，系统将立即按当前票数与固定奖项方案（第1名至第100名）自动评奖并公布、通知获奖者（已有作品与票数保留）。确定结束吗？'
+    if (!await this.confirm(title, content)) return
+    try {
+      await admin.updateContest({ status: next, contestId: this.data.contestActiveId || undefined })
+      wx.showToast({ title: next === 1 ? '活动已开启' : '活动已结束', icon: 'success' })
+      this.loadContest(true)
+    } catch (err) {}
+  },
+
+  // ===== 校园摄影大赛：活动文字与截止时间编辑 =====
+  // 'YYYY-MM-DD HH:mm:ss' → 'YYYY-MM-DD'（骨架屏/日期选择器只认日期）
+  contestDateOf(text) {
+    const m = String(text || '').match(/^(\d{4}-\d{2}-\d{2})/)
+    return m ? m[1] : ''
+  },
+
+  buildContestEdit(contest) {
+    const c = contest || {}
+    return {
+      coverUrl: c.coverUrl || '',
+      title: c.title || '',
+      subtitle: c.subtitle || '',
+      intro: c.intro || '',
+      entryOpenDate: this.contestDateOf(c.entryOpenAt),
+      entryCloseDate: this.contestDateOf(c.entryCloseAt),
+      voteOpenDate: this.contestDateOf(c.voteOpenAt),
+      voteCloseDate: this.contestDateOf(c.voteCloseAt),
+      dailyVoteLimit: String(c.dailyVoteLimit || 10)
+    }
+  },
+
+  openContestEdit() {
+    const overview = this.data.contestOverview
+    const contest = (overview && overview.contest) || {}
+    this.setData({ contestEditOpen: true, contestEdit: this.buildContestEdit(contest) })
+  },
+
+  closeContestEdit() {
+    this.setData({ contestEditOpen: false })
+  },
+
+  onContestEditInput(e) {
+    const key = e.currentTarget.dataset.key
+    if (!key) return
+    const patch = {}
+    patch['contestEdit.' + key] = e.detail.value
+    this.setData(patch)
+  },
+
+  onContestEditDate(e) {
+    const key = e.currentTarget.dataset.key
+    if (!key) return
+    const patch = {}
+    patch['contestEdit.' + key] = e.detail.value
+    this.setData(patch)
+  },
+
+  clearContestEditDate(e) {
+    const key = e.currentTarget.dataset.key
+    if (!key) return
+    const patch = {}
+    patch['contestEdit.' + key] = ''
+    this.setData(patch)
+  },
+
+  // 活动封面图：选图后立即上传，保存修改时才落库生效（与标题/时间同一次保存）
+  chooseContestCover() {
+    if (this.data.contestCoverUploading) return
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ['image'],
+      sizeType: ['compressed'],
+      success: (res) => {
+        const file = (res.tempFiles || [])[0]
+        if (!file || !file.tempFilePath) return
+        this.setData({ contestCoverUploading: true })
+        wx.showLoading({ title: '上传中...', mask: true })
+        wechat.uploadImages([file.tempFilePath]).then((urls) => {
+          wx.hideLoading()
+          const url = (urls || [])[0]
+          if (!url || !/^https:\/\//.test(url)) throw new Error('upload failed')
+          this.setData({ contestCoverUploading: false, 'contestEdit.coverUrl': url })
+          wx.showToast({ title: '封面已上传，保存后生效', icon: 'none' })
+        }).catch(() => {
+          wx.hideLoading()
+          this.setData({ contestCoverUploading: false })
+          wx.showToast({ title: '封面上传失败，请重试', icon: 'none' })
+        })
+      }
+    })
+  },
+
+  clearContestCover() {
+    this.setData({ 'contestEdit.coverUrl': '' })
+  },
+
+  async saveContestEdit() {
+    if (this.data.contestEditSaving) return
+    if (this.data.contestCoverUploading) { wx.showToast({ title: '封面上传中，请稍候', icon: 'none' }); return }
+    const f = this.data.contestEdit || {}
+    const title = String(f.title || '').trim()
+    if (!title) { wx.showToast({ title: '请填写活动标题', icon: 'none' }); return }
+    const dailyVoteLimit = Number(f.dailyVoteLimit)
+    if (!Number.isInteger(dailyVoteLimit) || dailyVoteLimit < 1 || dailyVoteLimit > 100) {
+      wx.showToast({ title: '每人每天票数需为 1-100 的整数', icon: 'none' })
+      return
+    }
+    if (f.entryOpenDate && f.entryCloseDate && f.entryOpenDate > f.entryCloseDate) {
+      wx.showToast({ title: '投稿截止日期不能早于开始日期', icon: 'none' })
+      return
+    }
+    if (f.voteOpenDate && f.voteCloseDate && f.voteOpenDate > f.voteCloseDate) {
+      wx.showToast({ title: '投票截止日期不能早于开始日期', icon: 'none' })
+      return
+    }
+    // 开始日期 00:00:00 生效 / 截止日期 23:59:59 结束（与前台 phaseOf 口径一致）；空值 = 不限制
+    const buildTime = (date, suffix) => (date ? date + ' ' + suffix : null)
+    const payload = {
+      contestId: this.data.contestActiveId || undefined,
+      coverUrl: String(f.coverUrl || '').trim(),
+      title,
+      subtitle: String(f.subtitle || '').trim(),
+      intro: String(f.intro || '').trim(),
+      entryOpenAt: buildTime(f.entryOpenDate, '00:00:00'),
+      entryCloseAt: buildTime(f.entryCloseDate, '23:59:59'),
+      voteOpenAt: buildTime(f.voteOpenDate, '00:00:00'),
+      voteCloseAt: buildTime(f.voteCloseDate, '23:59:59'),
+      dailyVoteLimit
+    }
+    this.setData({ contestEditSaving: true })
+    try {
+      await admin.updateContest(payload)
+      wx.showToast({ title: '活动信息已保存', icon: 'success' })
+      this.setData({ contestEditSaving: false, contestEditOpen: false })
+      this.loadContest(true)
+    } catch (err) {
+      this.setData({ contestEditSaving: false })
+    }
+  },
+
+  // ===== 奖项设置编辑（各档名称 / 奖品文案；保存后同步前台活动页奖品展示、获奖公示与结算） =====
+  openAwardEdit() {
+    const rows = (this.data.contestAwardScheme || []).map((item) => ({
+      level: Number(item.level) || 0,
+      name: item.name || '',
+      prize: item.prize || ''
+    }))
+    this.setData({ awardEditOpen: true, awardEdit: rows })
+  },
+
+  closeAwardEdit() {
+    if (this.data.awardEditSaving) return
+    this.setData({ awardEditOpen: false })
+  },
+
+  onAwardEditInput(e) {
+    const index = Number(e.currentTarget.dataset.index)
+    const key = e.currentTarget.dataset.key
+    if (!Number.isInteger(index) || !key) return
+    const patch = {}
+    patch['awardEdit[' + index + '].' + key] = e.detail.value
+    this.setData(patch)
+  },
+
+  async saveAwardEdit() {
+    if (this.data.awardEditSaving) return
+    const rows = (this.data.awardEdit || []).map((item) => ({
+      level: Number(item.level) || 0,
+      name: String(item.name || '').trim(),
+      prize: String(item.prize || '').trim()
+    }))
+    for (let i = 0; i < rows.length; i++) {
+      if (!rows[i].name) { wx.showToast({ title: '请填写第' + (i + 1) + '档奖项名称', icon: 'none' }); return }
+      if (rows[i].name.length > 20) { wx.showToast({ title: '奖项名称不能超过20个字', icon: 'none' }); return }
+      if (!rows[i].prize) { wx.showToast({ title: '请填写第' + (i + 1) + '档奖品', icon: 'none' }); return }
+      if (rows[i].prize.length > 60) { wx.showToast({ title: '奖品内容不能超过60个字', icon: 'none' }); return }
+    }
+    this.setData({ awardEditSaving: true })
+    try {
+      const payload = { awardScheme: rows }
+      if (Number(this.data.contestActiveId) > 0) payload.contestId = Number(this.data.contestActiveId)
+      const data = await admin.updateContest(payload)
+      const scheme = (data && data.contest && Array.isArray(data.contest.awardScheme) && data.contest.awardScheme.length)
+        ? data.contest.awardScheme
+        : rows
+      wx.showToast({ title: '奖项设置已保存', icon: 'success' })
+      this.setData({ awardEditSaving: false, awardEditOpen: false, contestAwardScheme: scheme })
+      this.loadContest(true)
+    } catch (err) {
+      this.setData({ awardEditSaving: false })
+    }
+  },
+
   // ===== 活动管理 tab =====
+  // 活动模块内的两个功能区切换：活动信息（活动列表与上下架）/ 活动审核（用户发布的活动审核）
+  switchActivityView(e) {
+    const view = e.currentTarget.dataset.view === 'audit' ? 'audit' : 'info'
+    if (view === this.data.activityView) return
+    wx.vibrateShort({ type: 'light' })
+    this.setData({ activityView: view, activityAuditDetail: null })
+    this.loadCurrent()
+  },
   onActivityKeywordInput(e) { this.setData({ activityKeyword: e.detail.value }) },
   searchActivities() { this.loadActivities() },
   async loadActivities() {

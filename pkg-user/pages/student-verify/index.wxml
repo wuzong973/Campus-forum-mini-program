@@ -41,7 +41,7 @@
     </view>
 
     <block wx:if="{{tab === 'jw'}}">
-      <view class="tip"> 通过学校教务系统验证你的学生身份，密码仅用于本次验证、不会被保存！</view>
+      <!-- <view class="tip"> 通过学校教务系统验证你的学生身份，密码仅用于本次验证、不会被保存！</view> -->
       <view class="form">
         <view class="form-row">
           <text class="form-label">学号</text>

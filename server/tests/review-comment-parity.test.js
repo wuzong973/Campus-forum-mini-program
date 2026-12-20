@@ -21,6 +21,8 @@ const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+// 评论 WXML 已抽到共享模板 templates/comment-shared.wxml（帖子详情 / 作品详情共用）
+const { composeWxml } = require("./_wxml-compose");
 
 const ROOT = path.join(__dirname, "..", "..");
 const WXML = fs.readFileSync(path.join(ROOT, "pkg-feature", "pages", "review", "target.wxml"), "utf8");
@@ -497,7 +499,7 @@ check(() => {
 //   两态后，这段收尾逻辑搬到了 closeComposer（点空白 / 「完成」都走它）。
 //   评价页仍保留自己的提示条。这里锁住分叉后的两页状态。
 // ============================================================
-const PD_WXML = fs.readFileSync(path.join(ROOT, "pkg-post", "pages", "post-detail", "index.wxml"), "utf8");
+const PD_WXML = composeWxml("pkg-post/pages/post-detail/index.wxml");
 const PD_WXSS = fs.readFileSync(path.join(ROOT, "pkg-post", "pages", "post-detail", "index.wxss"), "utf8");
 const PD_JS = fs.readFileSync(path.join(ROOT, "pkg-post", "pages", "post-detail", "index.js"), "utf8");
 
@@ -540,7 +542,7 @@ check(() => {
 const AS_JS = fs.readFileSync(path.join(ROOT, "components", "avatar-sheet", "index.js"), "utf8");
 const AS_WXML = fs.readFileSync(path.join(ROOT, "components", "avatar-sheet", "index.wxml"), "utf8");
 const AS_JSON = JSON.parse(fs.readFileSync(path.join(ROOT, "components", "avatar-sheet", "index.json"), "utf8"));
-const PD_WXML_F = fs.readFileSync(path.join(ROOT, "pkg-post", "pages", "post-detail", "index.wxml"), "utf8");
+const PD_WXML_F = composeWxml("pkg-post/pages/post-detail/index.wxml");
 const PD_JS_F = fs.readFileSync(path.join(ROOT, "pkg-post", "pages", "post-detail", "index.js"), "utf8");
 const PD_JSON_F = JSON.parse(fs.readFileSync(path.join(ROOT, "pkg-post", "pages", "post-detail", "index.json"), "utf8"));
 const RT_JSON_F = JSON.parse(fs.readFileSync(path.join(ROOT, "pkg-feature", "pages", "review", "target.json"), "utf8"));

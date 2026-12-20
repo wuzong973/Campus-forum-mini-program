@@ -1,0 +1,38 @@
+<view class="pe-page">
+  <view class="pe-loading" wx:if="{{loading}}">正在加载…</view>
+
+  <block wx:else>
+    <!-- 作品图片：固定不可更改（仅展示） -->
+    <view class="pe-card">
+      <view class="pe-cover-wrap">
+        <image class="pe-cover" src="{{imageUrl}}" mode="aspectFill" />
+        <view class="pe-lock">图片不可修改</view>
+      </view>
+      <text class="pe-cover-tip">作品图片提交后不可更换；如需换图，请删除作品后重新上传</text>
+    </view>
+
+    <!-- 标题 / 说明 可编辑 -->
+    <view class="pe-card">
+      <view class="pe-field">
+        <view class="pe-label-row">
+          <text class="pe-label">作品标题<text class="pe-req">*</text></text>
+          <text class="pe-count">{{title.length}}/{{TITLE_MAX}}</text>
+        </view>
+        <input class="pe-input" value="{{title}}" maxlength="{{TITLE_MAX}}" placeholder="给作品起一个标题（最多20字）" placeholder-class="pe-placeholder" bindinput="onTitleInput" />
+      </view>
+      <view class="pe-field">
+        <view class="pe-label-row">
+          <text class="pe-label">作品说明<text class="pe-label-optional">（选填）</text></text>
+          <text class="pe-count">{{description.length}}/{{DESC_MAX}}</text>
+        </view>
+        <textarea class="pe-textarea" value="{{description}}" maxlength="{{DESC_MAX}}" placeholder="写下拍摄背景、灵感或想说的话（最多200字）" placeholder-class="pe-placeholder" bindinput="onDescInput" auto-height />
+      </view>
+    </view>
+
+    <view class="pe-actions">
+      <view class="pe-btn pe-btn--ghost spring-btn" hover-class="press-spring pe-btn--hover" hover-stay-time="80" bindtap="onCancel">取消</view>
+      <view class="pe-btn pe-btn--primary spring-btn {{saving ? 'pe-btn--disabled' : ''}}" hover-class="press-spring pe-btn--hover" hover-stay-time="80" bindtap="onSave">{{saving ? '保存中…' : '保存修改'}}</view>
+    </view>
+  </block>
+</view>
+<update-dialog auto />

@@ -189,6 +189,8 @@ async function main() {
     const pages = [
       'components/post-card/post-card.wxml',
       'pkg-post/pages/post-detail/index.wxml',
+      // 帖子详情 + 作品详情评论区共用同一份评论模板（评论里的头衔芯片只维护这一处）
+      'templates/comment-shared.wxml',
       'pkg-feature/pages/feedback/index.wxml',
       'pkg-feature/pages/review/target.wxml',
       'pages/index/index.wxml',

@@ -20,7 +20,40 @@
   </view>
 
   <!-- 活动列表（图二：封面左图 + 状态徽标 + 标题/时间/地点/名额 + 查看） -->
-  <view class="act-list" wx:if="{{list.length}}">
+  <view class="act-list" wx:if="{{list.length || activeTab !== 'mine' || contestJoined}}">
+    <!-- 校园摄影大赛多期次（2026-12-17）：每一期一张独立卡片（最新期在前），复用普通活动卡样式；
+         全部活动显示所有已发布期次；报名中只显示进行中的期；我的参与只显示本人参加过的期。
+         封面优先用该期后台上传的自定义封面（coverUrl），留空回退默认海报插画；点击进入对应期次展示页 -->
+    <block wx:for="{{contestCards}}" wx:key="contestId">
+      <view
+        wx:if="{{activeTab === 'all' || (activeTab === 'signing' && item.active) || (activeTab === 'mine' && item.joined)}}"
+        class="act-card fx-card anim-stagger is-entry {{fxOff ? 'fx-off' : ''}} spring-btn"
+        style="--i: {{index < 6 ? index : 0}};"
+        hover-class="act-card--hover press-spring"
+        hover-stay-time="80"
+        data-id="{{item.contestId}}"
+        bindtap="onPhotoContestTap"
+      >
+        <view class="fx-ring"><view class="fx-ring-spin"></view></view>
+        <view class="fx-body">
+          <view class="act-campus-chip">全部校区</view>
+          <view wx:if="{{activeTab === 'mine' && item.joined}}" class="act-joined-chip">已参与</view>
+          <view class="act-cover-wrap">
+            <image class="act-cover" src="{{item.contestCover || '/pkg-feature/assets/photo-contest-cover.jpg'}}" mode="aspectFill" lazy-load="{{true}}" />
+            <view class="act-badge badge-{{item.contestBadgeClass}}">{{item.contestBadgeText}}</view>
+          </view>
+          <view class="act-body">
+            <view class="act-title">{{item.contestTitle}}</view>
+            <view class="act-meta"><text class="meta-icon">📅</text><text class="meta-text">{{item.contestMetaText}}</text></view>
+            <view class="act-meta"><text class="meta-icon">📍</text><text class="meta-text">校园内拍摄 · 线上投稿</text></view>
+            <view class="act-foot">
+              <text class="act-quota">{{item.contestQuotaText}}</text>
+              <view class="act-view-btn spring-btn" hover-class="act-view-btn--hover press-spring" hover-stay-time="80">查看</view>
+            </view>
+          </view>
+        </view>
+      </view>
+    </block>
     <view
       class="act-card fx-card anim-stagger {{index < 6 ? 'is-entry' : ''}} {{fxOff ? 'fx-off' : ''}} spring-btn"
       style="--i: {{index < 6 ? index : 0}};"
@@ -57,8 +90,8 @@
     <view wx:if="{{hasMore}}" class="list-more"><text>上拉加载更多</text></view>
   </view>
 
-  <!-- 空状态（图三：虚线框占位） -->
-  <view class="empty-box" wx:if="{{loaded && !list.length}}">
+  <!-- 空状态（图三：虚线框占位）：「我的参与」且未参加摄影大赛、无已报名活动时显示 -->
+  <view class="empty-box" wx:if="{{loaded && !list.length && activeTab === 'mine' && !contestJoined}}">
     <text class="empty-text">{{activeTab === 'mine' ? '你还没有参与的活动，快去报名吧' : '暂无活动，点击右下角发起第一个活动'}}</text>
   </view>
 

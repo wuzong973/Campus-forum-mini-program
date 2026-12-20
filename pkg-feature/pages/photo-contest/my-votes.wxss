@@ -1,0 +1,282 @@
+/* 校园摄影大赛 · 我的投票记录（品牌色 #2E6BFF，动效复用全局类） */
+.mv-page {
+  min-height: 100vh;
+  padding: 24rpx 24rpx calc(60rpx + env(safe-area-inset-bottom));
+  background: #f5f6f9;
+  box-sizing: border-box;
+}
+
+.mv-card {
+  margin-bottom: 22rpx;
+  padding: 28rpx 26rpx;
+  border-radius: 22rpx;
+  background: #ffffff;
+  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.04);
+}
+
+.mv-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 70rpx 40rpx;
+}
+
+.mv-center-title {
+  color: #1a1a1a;
+  font-size: 34rpx;
+  font-weight: 700;
+}
+
+.mv-center-desc {
+  margin-top: 14rpx;
+  color: #8a94a6;
+  font-size: 25rpx;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.mv-loading {
+  padding: 100rpx 0;
+  color: #8a94a6;
+  font-size: 26rpx;
+  text-align: center;
+}
+
+.mv-primary-btn {
+  height: 84rpx;
+  margin-top: 32rpx;
+  padding: 0 56rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 42rpx;
+  background: #2e6bff;
+  color: #ffffff;
+  font-size: 28rpx;
+  font-weight: 600;
+  box-shadow: 0 10rpx 22rpx rgba(46, 107, 255, 0.24);
+}
+
+.mv-btn--hover {
+  opacity: 0.86;
+  transform: scale(0.96);
+  box-shadow: inset 0 2rpx 6rpx rgba(16, 32, 64, 0.16), inset 0 -1rpx 2rpx rgba(255, 255, 255, 0.08);
+}
+
+.mv-summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 14rpx;
+  margin: 8rpx 4rpx 20rpx;
+}
+
+.mv-summary-title {
+  color: #1a1a1a;
+  font-size: 32rpx;
+  font-weight: 700;
+}
+
+.mv-summary-sub {
+  color: #8a94a6;
+  font-size: 23rpx;
+}
+
+.mv-summary-offline {
+  flex: 0 0 100%;
+  color: #b7791f;
+  font-size: 22rpx;
+  line-height: 1.5;
+}
+
+/* 已下架 / 已删除作品占位（2026-12-17）：灰底占位封面 + 提示文案，不显示原图与标题 */
+.mv-item--offline {
+  background: #f8f9fb;
+  box-shadow: none;
+  border: 1rpx dashed #dde2ea;
+  box-sizing: border-box;
+}
+
+.mv-cover--offline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #eceff4;
+}
+
+.mv-offline-mark {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: #dfe3ea;
+  color: #7a869a;
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.mv-title--offline {
+  color: #5b6676;
+}
+
+.mv-total-votes--offline {
+  color: #b0b8c4;
+  font-weight: 500;
+}
+
+.mv-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.mv-item {
+  display: flex;
+  align-items: center;
+  margin-bottom: 18rpx;
+  padding: 18rpx;
+  border-radius: 22rpx;
+  background: #ffffff;
+  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.04);
+}
+
+.mv-item--hover {
+  opacity: 0.9;
+  transform: scale(0.96);
+}
+
+.mv-cover-wrap {
+  position: relative;
+  width: 176rpx;
+  height: 176rpx;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 16rpx;
+  background: #eef1f5;
+}
+
+.mv-cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mv-no {
+  position: absolute;
+  top: 10rpx;
+  left: 10rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: rgba(0, 0, 0, 0.5);
+  color: #ffffff;
+  font-size: 19rpx;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.mv-award {
+  position: absolute;
+  right: 10rpx;
+  bottom: 10rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: #e8a020;
+  color: #ffffff;
+  font-size: 19rpx;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.mv-main {
+  flex: 1;
+  min-width: 0;
+  margin-left: 20rpx;
+  display: flex;
+  flex-direction: column;
+}
+
+.mv-title {
+  color: #1a1a1a;
+  font-size: 29rpx;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mv-author {
+  margin-top: 6rpx;
+  color: #7a869a;
+  font-size: 23rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mv-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 12rpx;
+}
+
+.mv-mine-votes {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: #eaf1ff;
+  color: #2e6bff;
+  font-size: 22rpx;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.mv-total-votes {
+  color: #2e6bff;
+  font-size: 23rpx;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mv-time {
+  margin-top: 8rpx;
+  color: #b0b8c4;
+  font-size: 21rpx;
+}
+
+.mv-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 28rpx;
+  padding: 72rpx 40rpx;
+  border-radius: 24rpx;
+  background: #ffffff;
+  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.04);
+}
+
+.mv-empty-icon {
+  width: 112rpx;
+  height: 112rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 22rpx;
+  border-radius: 50%;
+  background: #eef4ff;
+  font-size: 52rpx;
+  line-height: 1;
+}
+
+.mv-empty-title {
+  color: #1a1a1a;
+  font-size: 32rpx;
+  font-weight: 600;
+}
+
+.mv-empty-desc {
+  margin-top: 12rpx;
+  color: #8a94a6;
+  font-size: 25rpx;
+  line-height: 1.55;
+  text-align: center;
+}

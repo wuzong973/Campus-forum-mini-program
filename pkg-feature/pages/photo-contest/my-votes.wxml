@@ -1,0 +1,69 @@
+<view class="page mv-page">
+  <view class="mv-card mv-center" wx:if="{{needLogin}}">
+    <text class="mv-center-title">登录后查看我的投票记录</text>
+    <text class="mv-center-desc">登录后可回看你给哪些作品投过票</text>
+    <view class="mv-primary-btn spring-btn" hover-class="press-spring mv-btn--hover" hover-stay-time="80" bindtap="goLogin">去登录</view>
+  </view>
+
+  <view class="mv-loading" wx:elif="{{loading}}">正在加载…</view>
+
+  <block wx:else>
+    <view class="mv-summary" wx:if="{{list.length}}">
+      <text class="mv-summary-title">我投过的作品</text>
+      <text class="mv-summary-sub">共 {{list.length}} 件作品 · 已投出 {{totalVotes}} 票</text>
+      <text class="mv-summary-offline" wx:if="{{offlineCount}}">含 {{offlineCount}} 件已下架 / 已删除作品，仍保留占位</text>
+    </view>
+
+    <view class="mv-list" wx:if="{{list.length}}">
+      <view
+        class="mv-item spring-btn anim-stagger {{item.offline ? 'mv-item--offline' : ''}}"
+        style="--i: {{index < 6 ? index : 0}}"
+        wx:for="{{list}}"
+        wx:key="id"
+        hover-class="press-spring mv-item--hover"
+        hover-stay-time="80"
+        data-id="{{item.id}}"
+        bindtap="onEntryTap"
+      >
+        <!-- 已下架 / 已删除作品：保留占位（不展示原图与标题），让「已投出票数」与列表对得上 -->
+        <block wx:if="{{item.offline}}">
+          <view class="mv-cover-wrap">
+            <view class="mv-cover mv-cover--offline"><text class="mv-offline-mark">{{item.status === 2 ? '已下架' : '已删除'}}</text></view>
+          </view>
+          <view class="mv-main">
+            <text class="mv-title mv-title--offline">{{item.offlineText}}</text>
+            <text class="mv-author">作品已不可查看，不再参与展示与投票</text>
+            <view class="mv-meta">
+              <text class="mv-mine-votes">我已投 {{item.myVotes}} 票</text>
+            </view>
+            <text class="mv-time" wx:if="{{item.votedAtText}}">最近投票 {{item.votedAtText}}</text>
+          </view>
+        </block>
+        <block wx:else>
+          <view class="mv-cover-wrap">
+            <image class="mv-cover" src="{{item.imageUrl}}" mode="aspectFill" lazy-load="{{true}}" />
+            <view class="mv-no">No.{{item.noText}}</view>
+            <view class="mv-award" wx:if="{{item.awardText}}">{{item.awardText}}</view>
+          </view>
+          <view class="mv-main">
+            <text class="mv-title">{{item.title || '校园摄影作品'}}</text>
+            <text class="mv-author">{{item.author.nickName}}</text>
+            <view class="mv-meta">
+              <text class="mv-mine-votes">我已投 {{item.myVotes}} 票</text>
+              <text class="mv-total-votes">当前 {{item.voteCount}} 票</text>
+            </view>
+            <text class="mv-time" wx:if="{{item.votedAtText}}">最近投票 {{item.votedAtText}}</text>
+          </view>
+        </block>
+      </view>
+    </view>
+
+    <view class="mv-empty" wx:if="{{!list.length}}">
+      <view class="mv-empty-icon">📷</view>
+      <text class="mv-empty-title">还没有投过票</text>
+      <text class="mv-empty-desc">去作品广场看看同学们的校园摄影作品，把票投给你喜欢的作品</text>
+      <view class="mv-primary-btn spring-btn" hover-class="press-spring mv-btn--hover" hover-stay-time="80" bindtap="onGoVote">去作品广场投票</view>
+    </view>
+  </block>
+</view>
+<update-dialog auto />

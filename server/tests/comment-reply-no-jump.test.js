@@ -20,6 +20,8 @@ const path = require("path");
 const vm = require("vm");
 
 const MINI_PROGRAM_ROOT = path.join(__dirname, "..", "..");
+// 评论区 WXML 已抽到共享模板 templates/comment-shared.wxml
+const { composeWxml } = require("./_wxml-compose");
 const PAGE_FILE = path.join(MINI_PROGRAM_ROOT, "pkg-post", "pages", "post-detail", "index.js");
 const source = fs.readFileSync(PAGE_FILE, "utf8");
 
@@ -284,10 +286,7 @@ async function testRollbackRestoresOrder() {
 
 // ===== 场景5：WXML 回归——评论文本保留 user-select（长文本提示 + 可复制） =====
 function testCommentTextUserSelect() {
-  const wxml = fs.readFileSync(
-    path.join(MINI_PROGRAM_ROOT, "pkg-post", "pages", "post-detail", "index.wxml"),
-    "utf8",
-  );
+  const wxml = composeWxml("pkg-post/pages/post-detail/index.wxml");
   const matches = wxml.match(/<text class="comment-text"[^>]*>/g) || [];
   assert.ok(matches.length >= 2, "评论文本节点应存在（主评论 + 回复）");
   matches.forEach((tag) => {

@@ -167,7 +167,7 @@ async function run() {
     const src = fs.readFileSync(path.join(SERVER, 'services', 'subscribeService.js'), 'utf8')
     const cfg = src.match(/const TPL_CONFIG = \{([\s\S]*?)\n\}/)[1]
     const lines = cfg.split('\n').filter((line) => /envKey:/.test(line))
-    assert.strictEqual(lines.length, 20, '模板应为 20 个')
+    assert.strictEqual(lines.length, 20, '模板应为 20 个（获奖订阅消息 contestAward 已按需求移除）')
     lines.forEach((line) => {
       const m = line.match(/label: '([^']+)'/)
       assert.ok(m, '每个模板都要有 label：' + line.trim().slice(0, 48))

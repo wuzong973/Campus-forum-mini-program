@@ -92,20 +92,31 @@ const SERVICE_FALLBACK_LINKS = {
   '乘车码': { miniAppId: 'wxe9f4a4df3ac90522' }
 }
 
+// 论坛主题统一收敛（2026-12-17）：普通帖子固定为「树洞消息」，仅「校园交易」保留独立分类
+// 历史分类值统一归并：除校园交易相关旧名外，其余旧主题全部归入「树洞消息」
 const FORUM_CATEGORY_MAP = {
-  "推荐": "日常话题",
-  "日常分享": "日常话题",
-  "校园活动": "日常话题",
-  "打听求助": "日常话题",
-  "学习经验": "日常话题",
+  "推荐": "树洞消息",
+  "日常分享": "树洞消息",
+  "校园活动": "树洞消息",
+  "打听求助": "树洞消息",
+  "学习经验": "树洞消息",
+  "日常话题": "树洞消息",
+  "吃瓜爆料": "树洞消息",
+  "表白交友": "树洞消息",
+  "失物寻物": "树洞消息",
+  "树洞吐槽": "树洞消息",
+  "组队拼车": "树洞消息",
+  "树洞消息": "树洞消息",
   "二手": "校园交易",
   "旧书交易": "校园交易",
-  "二手闲置": "校园交易"
-  // 「吃瓜爆料」自 2026-11-08 起是独立分类（发布页分类选项 + 首页 tab），不再归并到「树洞吐槽」
+  "二手闲置": "校园交易",
+  "校园交易": "校园交易"
 };
 
 function normalizeForumCategory(category) {
-  return FORUM_CATEGORY_MAP[category] || category || "日常话题";
+  const value = String(category || "").trim();
+  if (FORUM_CATEGORY_MAP[value]) return FORUM_CATEGORY_MAP[value];
+  return value === "校园交易" ? "校园交易" : "树洞消息";
 }
 
 function parseImages(images) {
@@ -421,6 +432,16 @@ function getPostDetail(id) {
 // （对象存储 https 地址；开发环境可能是 data URL）
 function getPostWxacode(postId) {
   return request.get("/post/wxacode/" + postId, {}, false);
+}
+
+// 作者编辑自己的作品（仅标题、说明；图片不可更改）
+function updateContestEntry(entryId, data) {
+  return request.put("/contest/entry/" + entryId, data || {}, true);
+}
+
+// 摄影作品投票海报用的小程序码（扫码直达作品详情页）
+function getContestEntryWxacode(entryId) {
+  return request.get("/contest/entry/" + entryId + "/wxacode", {}, false);
 }
 
 function searchPosts(keyword, page = 1, pageSize = 50) {
@@ -907,6 +928,117 @@ function deleteReviewComment(id) {
   return request.post("/review/comment/" + id + "/delete", {}, true);
 }
 
+// ===== 校园摄影大赛（2026-12-16；多期次 2026-12-17）=====
+// 期次：参赛请求都带 contestId（缺省由服务端取当前进行中的期次）；作品详情 / 投票 / 评论按作品归属定位
+function contestParams(contestId, extra) {
+  const params = Object.assign({}, extra || {});
+  if (Number(contestId) > 0) params.contestId = Number(contestId);
+  return params;
+}
+// 期次列表（不含草稿）：当前进行中 + 往期回顾
+function getContestEditions() {
+  return request.get("/contest/editions", {}, true, { silent: true });
+}
+// 赛事信息 + 统计 + 我的参赛状态（未登录时 me 为 null）
+function getContestOverview(contestId) {
+  return request.get("/contest/overview", contestParams(contestId), true, { silent: true });
+}
+// 参加活动并领取参赛号（每个用户只能参加一次，重复调用返回原号码）
+function joinContest(displayName, contact, contestId) {
+  const c = contact || {};
+  return request.post("/contest/join", {
+    displayName: displayName || "",
+    realName: c.realName || "",
+    studentNo: c.studentNo || "",
+    phone: c.phone || "",
+    email: c.email || "",
+    contestId: Number(contestId) > 0 ? Number(contestId) : undefined,
+  }, true);
+}
+// 保存 / 修改个人联系方式（真实姓名、学号、微信号或手机号、邮箱四项必填；仅本人与管理员可见）
+function saveContestContact(contact, contestId) {
+  const c = contact || {};
+  // 2026-12-17：学号已去掉，邮箱选填；只提交真实姓名 / 微信号或手机号 / 邮箱
+  return request.put("/contest/contact", {
+    realName: c.realName || "",
+    phone: c.phone || "",
+    email: c.email || "",
+    contestId: Number(contestId) > 0 ? Number(contestId) : undefined,
+  }, true);
+}
+// 提交一张作品（标题必填 + 图片 url 来自 uploadImages）
+function submitContestEntry(data) {
+  return request.post("/contest/entry", data || {}, true);
+}
+// 作品广场（只返回已通过且未下架的作品）：sort = latest | hot；params.contestId 指定期次
+function getContestEntries(params) {
+  return request.get("/contest/entries", params || {}, true, { silent: true });
+}
+// 作品详情（登录后附带 myVotes / remainingToday）
+function getContestEntry(id) {
+  return request.get("/contest/entry/" + id, {}, true, { silent: true });
+}
+// 给作品投票（votes 默认 1，可一次投多票；受每日 10 票额度约束）
+function voteContestEntry(id, votes) {
+  return request.post("/contest/entry/" + id + "/vote", { votes: votes || 1 }, true);
+}
+// 作品点赞 / 取消点赞（底部栏「赞」；与投票独立，不计入获奖票数）
+function likeContestEntry(id) {
+  return request.post("/contest/entry/" + id + "/like", {}, true);
+}
+// 作品收藏 / 取消收藏（底部栏「收藏」；仅个人收藏，不公开展示收藏人）
+function favoriteContestEntry(id) {
+  return request.post("/contest/entry/" + id + "/favorite", {}, true);
+}
+// 作者删除自己的作品（软删，占用名额不返还）
+function removeContestEntry(id) {
+  return request.del("/contest/entry/" + id, {}, true);
+}
+// 我的参赛信息与作品（指定期次）
+function getMyContest(contestId) {
+  return request.get("/contest/my", contestParams(contestId), true, { silent: true });
+}
+// 我的投票记录（投过的在架作品 + 我投出的票数；指定期次）
+function getMyContestVotes(contestId) {
+  return request.get("/contest/my/votes", contestParams(contestId), true, { silent: true });
+}
+
+// 获奖公示（结算后按名次区间奖项分组；指定期次）
+function getContestAwards(contestId) {
+  return request.get("/contest/awards", contestParams(contestId), true, { silent: true });
+}
+// 作品评论区（论坛同款）：page 按顶层评论分页，sort = time | hot
+function getContestComments(entryId, params) {
+  return request.get("/contest/entry/" + entryId + "/comments", params || {}, true, { silent: true });
+}
+function createContestComment(entryId, data) {
+  return request.post("/contest/entry/" + entryId + "/comments", data || {}, true);
+}
+function likeContestComment(commentId) {
+  return request.post("/contest/comment/" + commentId + "/like", {}, true);
+}
+function updateContestComment(commentId, content) {
+  return request.put("/contest/comment/" + commentId, { content: content || "" }, true);
+}
+function deleteContestComment(commentId) {
+  return request.del("/contest/comment/" + commentId, {}, true);
+}
+// 举报摄影作品 / 评论（复用 /feedback/report，新增对象类型 contest_entry / contest_comment）
+function reportContestEntry(entryId, reason) {
+  return request.post("/feedback/report", {
+    targetType: "contest_entry",
+    targetId: Number(entryId),
+    reason: reason || "用户举报：摄影作品可能违反活动规则",
+  }, true);
+}
+function reportContestComment(commentId, reason) {
+  return request.post("/feedback/report", {
+    targetType: "contest_comment",
+    targetId: Number(commentId),
+    reason: reason || "用户举报：摄影评论可能违反社区规则",
+  }, true);
+}
+
 module.exports = {
   SERVICE_ICON_MAP,
   getBlacklist,
@@ -919,6 +1051,7 @@ module.exports = {
   getPublishBanner,
   getPostDetail,
   getPostWxacode,
+  getContestEntryWxacode,
   searchPosts,
   getServiceList,
   getClubCategories,
@@ -935,6 +1068,28 @@ module.exports = {
   createActivity,
   updateActivity,
   signupActivity,
+  getContestEditions,
+  getContestOverview,
+  joinContest,
+  saveContestContact,
+  submitContestEntry,
+  updateContestEntry,
+  getContestEntries,
+  getContestEntry,
+  voteContestEntry,
+  likeContestEntry,
+  favoriteContestEntry,
+  removeContestEntry,
+  getMyContest,
+  getMyContestVotes,
+  getContestAwards,
+  getContestComments,
+  createContestComment,
+  likeContestComment,
+  updateContestComment,
+  deleteContestComment,
+  reportContestEntry,
+  reportContestComment,
   getCoupleCurrent,
   submitCoupleSignup,
   getCoupleMatch,

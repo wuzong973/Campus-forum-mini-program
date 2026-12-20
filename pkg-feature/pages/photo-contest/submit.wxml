@@ -1,0 +1,168 @@
+<view class="page ps-page">
+  <!-- 静默获取身份失败（弱网等）兜底：重试即可，投票与参赛均无需登录 -->
+  <view class="ps-card ps-center" wx:if="{{needLogin}}">
+    <text class="ps-center-title">进入摄影大赛失败</text>
+    <text class="ps-center-desc">网络开小差了，请点击下方按钮重试；投票与参赛均无需登录</text>
+    <view class="ps-primary-btn spring-btn" hover-class="press-spring ps-btn--hover" hover-stay-time="80" bindtap="retryEnter">重新加载</view>
+  </view>
+
+  <view class="ps-loading" wx:elif="{{loading}}">正在加载…</view>
+
+  <block wx:elif="{{me && !me.joined}}">
+    <!-- 第一步：只填展示昵称 + 同意规则即可领取参赛号（不设联系方式门槛；投稿前再补全联系方式） -->
+    <view class="ps-card">
+      <view class="ps-card-title">参加「{{contest.title}}」</view>
+      <view class="ps-rule-list">
+        <text class="ps-rule-item">· 每个账号只能参加一次，参加后立即分配一个专属参赛号</text>
+        <text class="ps-rule-item">· 每人只能上传 {{contest.maxEntriesPerUser}} 件作品（每件需上传 3-6 张图片，第一张为封面），可独立被投票；上传后本人可删除</text>
+        <text class="ps-rule-item">· 其他同学每天有 {{contest.dailyVoteLimit}} 票可投给喜欢的作品，不能给自己的作品投票</text>
+        <text class="ps-rule-item">· 图片上传时自动完成内容安全检测，通过后即公开展示</text>
+        <text class="ps-rule-item">· 先领取参赛号，投稿前再补全联系方式即可</text>
+      </view>
+      <view class="ps-field">
+        <text class="ps-label">展示昵称<text class="ps-req">*</text></text>
+        <input class="ps-input" value="{{displayName}}" maxlength="16" placeholder="填写公开展示的昵称，如：校园小张（最多16字）" placeholder-class="ps-placeholder" bindinput="onNameInput" />
+      </view>
+
+      <view class="ps-agree" bindtap="toggleAgree">
+        <view class="ps-check {{agreed ? 'ps-check--on' : ''}}">
+          <text wx:if="{{agreed}}" class="ps-check-mark">✓</text>
+        </view>
+        <text class="ps-agree-text">{{agreeText}}</text>
+      </view>
+      <view class="spring-btn ps-primary-btn {{joining ? 'ps-btn--disabled' : ''}}" hover-class="press-spring ps-btn--hover" hover-stay-time="80" bindtap="onJoin">{{joining ? '正在分配参赛号…' : '领取参赛号'}}</view>
+    </view>
+  </block>
+
+  <block wx:elif="{{me && me.joined}}">
+    <!-- 我的参赛卡：参赛号（仅保留参赛号与展示昵称） -->
+    <view class="ps-card ps-no-card">
+      <view class="ps-no-main">
+        <text class="ps-no-label">我的参赛号</text>
+        <text class="ps-no-value">No.{{noText}}</text>
+        <text class="ps-no-nick">{{me.displayName}}</text>
+      </view>
+    </view>
+
+    <!-- 领号成功 / 参赛流程引导：按完成度提示下一步（① 完善联系方式 → ② 上传作品），两步都完成后自动隐藏 -->
+    <view class="ps-guide" wx:if="{{contest.entryOpen && (!contactComplete || !me.entries.length)}}">
+      <text class="ps-guide-title">{{justJoined ? '🎉 领号成功，还差两步完成参赛' : '参赛还差两步'}}</text>
+      <view class="ps-guide-step {{contactComplete ? 'ps-guide-step--done' : ''}}">
+        <view class="ps-guide-num">{{contactComplete ? '✓' : '1'}}</view>
+        <view class="ps-guide-body">
+          <text class="ps-guide-step-title">完善个人联系方式</text>
+          <text class="ps-guide-step-desc">{{contactComplete ? '已完善，可随时在下方更新' : '在下方填写真实姓名、微信号或手机号、邮箱（选填）并保存'}}</text>
+        </view>
+        <view wx:if="{{!contactComplete}}" class="ps-guide-btn spring-btn" hover-class="press-spring ps-btn--hover" hover-stay-time="80" bindtap="onGuideContact">去填写</view>
+      </view>
+      <view class="ps-guide-step {{me.entries.length ? 'ps-guide-step--done' : ''}}">
+        <view class="ps-guide-num">{{me.entries.length ? '✓' : '2'}}</view>
+        <view class="ps-guide-body">
+          <text class="ps-guide-step-title">上传参赛作品</text>
+          <text class="ps-guide-step-desc">{{me.entries.length ? '已提交作品，接下来可以生成海报邀请好友投票' : '需选择 3-6 张照片（第一张为封面）'}}</text>
+        </view>
+        <view wx:if="{{!me.entries.length && contactComplete}}" class="ps-guide-btn spring-btn" hover-class="press-spring ps-btn--hover" hover-stay-time="80" bindtap="onGuideUpload">去上传</view>
+      </view>
+    </view>
+
+    <!-- 个人联系方式：真实姓名 / 微信号或手机号（必填）+ 邮箱（选填），投稿前完善并保存，仅本人与管理员可见 -->
+    <view class="ps-card" id="contactCard">
+      <view class="ps-card-title">个人联系方式<text class="ps-card-sub">{{contactComplete ? '已完善' : '必填 · 完善后才能提交作品'}}</text></view>
+      <text class="ps-contact-tip">真实姓名、微信号或手机号为必填，邮箱选填；仅用于大赛结果联系与领奖，不在前台公开展示</text>
+      <text class="ps-prefill-tip" wx:if="{{contactPrefilled}}">已为你自动填入小程序里已有的手机号 / 微信号，如有误可直接修改</text>
+      <view class="ps-field">
+        <text class="ps-label">真实姓名<text class="ps-req">*</text></text>
+        <input class="ps-input" placeholder="请填写真实姓名，如：张三" placeholder-class="ps-placeholder" value="{{contact.realName}}" maxlength="32" data-key="realName" bindinput="onContactInput" />
+      </view>
+      <view class="ps-field">
+        <text class="ps-label">微信号或手机号<text class="ps-req">*</text></text>
+        <input class="ps-input" placeholder="如：13800138000 或 wx_abc123" placeholder-class="ps-placeholder" value="{{contact.phone}}" maxlength="20" data-key="phone" bindinput="onContactInput" />
+      </view>
+      <view class="ps-field">
+        <text class="ps-label">邮箱<text class="ps-label-optional">（选填）</text></text>
+        <input class="ps-input" placeholder="如：name@example.com" placeholder-class="ps-placeholder" value="{{contact.email}}" maxlength="128" data-key="email" bindinput="onContactInput" />
+      </view>
+      <view class="spring-btn ps-primary-btn {{contactSaving ? 'ps-btn--disabled' : ''}}" hover-class="press-spring ps-btn--hover" hover-stay-time="80" bindtap="saveContact">{{contactSaving ? '正在保存…' : (contactComplete ? '更新联系方式' : '保存联系方式')}}</view>
+    </view>
+
+    <!-- 投稿表单：还有名额且处于投稿时间内 -->
+    <view class="ps-card" id="uploadCard" wx:if="{{me.remainingSlots > 0 && contest.entryOpen}}">
+      <view class="ps-card-title">上传作品<text class="ps-card-sub">还可上传 {{me.remainingSlots}} 件</text></view>
+      <view class="ps-warn" wx:if="{{!contactComplete}}">请先填写并保存上方「个人联系方式」，再提交作品</view>
+      <view class="ps-upload-tip">需上传 3-6 张图片（至少 3 张），第一张默认为封面图{{imageList.length ? '（已选 ' + imageList.length + '/6）' : ''}}</view>
+      <view class="ps-image-grid">
+        <view class="ps-image-item" wx:for="{{imageList}}" wx:key="key">
+          <image class="ps-image-thumb" src="{{item.path}}" mode="aspectFill" data-index="{{index}}" bindtap="onPreviewPickedImage" />
+          <view class="ps-image-cover-tag" wx:if="{{index === 0}}">封面</view>
+          <view class="ps-image-remove" data-index="{{index}}" catchtap="onRemoveImage">×</view>
+        </view>
+        <view class="ps-image-add" wx:if="{{imageList.length < 6}}" bindtap="onPickImage">
+          <text class="ps-image-add-plus">＋</text>
+          <text class="ps-image-add-text">{{imageList.length ? '继续添加' : '选择照片'}}</text>
+        </view>
+      </view>
+      <view class="ps-field">
+        <text class="ps-label">作品标题</text>
+        <input class="ps-input" value="{{title}}" maxlength="{{titleMax}}" placeholder="给作品起个标题（最多{{titleMax}}字）" bindinput="onTitleInput" />
+      </view>
+      <view class="ps-field">
+        <text class="ps-label">作品说明<text class="ps-label-optional">（选填）</text></text>
+        <textarea class="ps-textarea" value="{{description}}" maxlength="{{descMax}}" placeholder="说说这张照片的拍摄想法（最多{{descMax}}字）" auto-height="true" bindinput="onDescInput"></textarea>
+      </view>
+      <view class="spring-btn ps-primary-btn {{submitting ? 'ps-btn--disabled' : ''}}" hover-class="press-spring ps-btn--hover" hover-stay-time="80" bindtap="onSubmit">{{submitting ? '正在提交…' : '提交作品'}}</view>
+    </view>
+    <view class="ps-card ps-tip" wx:elif="{{!contest.entryOpen}}">当前不在投稿时间内，无法继续上传或删除作品</view>
+    <view class="ps-card ps-tip" wx:else>{{me.entries.length && me.entries[0].status === 2 ? '你的作品已被下架，可在下方「删除并重新上传」后重新投稿；如有疑问请联系管理员' : '每人只能上传 ' + contest.maxEntriesPerUser + ' 件作品，你已上传，可在下方查看或删除后重新上传'}}</view>
+
+    <!-- 我的作品列表：审核状态 / 票数 / 下架原因 + 查看详情 / 编辑 / 生成海报 / 删除 -->
+    <view class="ps-section-title">我的作品（{{me.entries.length}}）</view>
+    <view wx:if="{{!me.entries.length}}" class="ps-card ps-tip">还没有上传作品</view>
+    <view class="ps-entry" wx:for="{{me.entries}}" wx:key="id">
+      <image class="ps-entry-cover" src="{{item.imageUrl}}" mode="aspectFill" lazy-load="{{true}}" />
+      <view class="ps-entry-main">
+        <text class="ps-entry-title">{{item.title}}</text>
+        <view class="ps-entry-meta">
+          <text class="ps-status ps-status--{{item.statusClass}}">{{item.statusText}}</text>
+          <!-- 票数左边显示作品实时排名（仅已通过作品有排名） -->
+          <text class="ps-entry-rank" wx:if="{{item.liveRank > 0}}">第{{item.liveRank}}名</text>
+          <text class="ps-entry-votes">{{item.voteCount}} 票</text>
+          <text class="ps-entry-award" wx:if="{{item.awardText}}">{{item.awardText}}</text>
+        </view>
+        <text class="ps-entry-note" wx:if="{{item.status === 2 && item.auditNote}}">下架原因：{{item.auditNote}}</text>
+        <text class="ps-entry-time">{{item.createdAt}}</text>
+      </view>
+      <view class="ps-entry-actions" wx:if="{{item.status === 1}}">
+        <view class="ps-entry-act spring-btn" hover-class="press-spring ps-entry-act--hover" hover-stay-time="80" data-id="{{item.id}}" bindtap="onViewEntry">查看详情</view>
+        <view wx:if="{{contest.entryOpen}}" class="ps-entry-act spring-btn" hover-class="press-spring ps-entry-act--hover" hover-stay-time="80" data-id="{{item.id}}" bindtap="onEditEntry">编辑</view>
+        <view class="ps-entry-act spring-btn" hover-class="press-spring ps-entry-act--hover" hover-stay-time="80" data-id="{{item.id}}" bindtap="onPosterEntry">生成海报</view>
+        <view wx:if="{{contest.entryOpen}}" class="ps-entry-act ps-entry-act--danger spring-btn" hover-class="press-spring ps-entry-act--hover" hover-stay-time="80" data-id="{{item.id}}" bindtap="onDeleteEntry">{{deletingId === item.id ? '删除中' : '删除'}}</view>
+      </view>
+      <!-- 被下架作品（status=2）：不能进详情 / 编辑，但作者可以删除并重新上传（下架即释放名额） -->
+      <view class="ps-entry-actions" wx:elif="{{item.status === 2 && contest.entryOpen}}">
+        <text class="ps-entry-offline-tip">作品已下架，删除后可重新上传</text>
+        <view class="ps-entry-act ps-entry-act--danger spring-btn" hover-class="press-spring ps-entry-act--hover" hover-stay-time="80" data-id="{{item.id}}" bindtap="onDeleteEntry">{{deletingId === item.id ? '删除中' : '删除并重新上传'}}</view>
+      </view>
+      <view class="ps-entry-actions" wx:elif="{{item.status === 2}}">
+        <text class="ps-entry-offline-tip">活动已结束，无法删除或重新上传</text>
+      </view>
+    </view>
+  </block>
+
+  <view class="ps-rules">
+    <text class="ps-rules-text">温馨提示：作品需为本人原创并拍摄于校园内，请勿上传含他人清晰正脸且未获授权的照片；一经发现刷票或侵权，将取消作品资格。联系方式仅用于大赛联系与领奖。</text>
+  </view>
+</view>
+
+<!-- 投稿成功弹窗：直接引导查看作品或生成拉票海报 -->
+<view class="ps-success-mask" wx:if="{{successVisible}}" catchtap="onSuccessClose"></view>
+<view class="ps-success" wx:if="{{successVisible}}" catchtap="noop">
+  <view class="ps-success-icon">🎉</view>
+  <text class="ps-success-title">作品提交成功</text>
+  <text class="ps-success-desc">作品已进入作品广场，快去邀请同学为你的作品投票吧</text>
+  <view class="ps-success-actions">
+    <view class="ps-success-btn ps-success-btn--ghost spring-btn" hover-class="press-spring ps-btn--hover" hover-stay-time="80" bindtap="onSuccessView">查看我的作品</view>
+    <view class="ps-success-btn ps-success-btn--primary spring-btn" hover-class="press-spring ps-btn--hover" hover-stay-time="80" bindtap="onSuccessPoster">生成拉票海报</view>
+  </view>
+  <text class="ps-success-skip" catchtap="onSuccessClose">稍后再说</text>
+</view>
+<update-dialog auto />

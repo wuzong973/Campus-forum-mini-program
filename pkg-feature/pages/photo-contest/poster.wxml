@@ -1,0 +1,33 @@
+<view class="pc-poster-page">
+  <view class="pc-poster-stage">
+    <view class="pc-poster-container" wx:if="{{posterTempPath}}">
+      <image class="pc-poster-image" src="{{posterTempPath}}" mode="aspectFit" style="width:{{previewW}}px;height:{{previewH}}px;" show-menu-by-longpress="{{true}}" bindtap="onPreviewPoster" />
+    </view>
+
+    <view class="pc-poster-loading" wx:if="{{generating}}">
+      <view class="pc-poster-spinner"></view>
+      <text class="pc-poster-loading-text">海报生成中...</text>
+    </view>
+
+    <view class="pc-poster-loading" wx:if="{{loadError && !generating}}">
+      <text class="pc-poster-loading-text">{{loadError}}</text>
+      <view class="pc-poster-btn pc-poster-retry spring-btn" hover-class="press-spring pc-poster-btn--hover" hover-stay-time="80" bindtap="retry">重新生成</view>
+    </view>
+  </view>
+
+  <canvas id="posterCanvas" type="2d" style="width:{{canvasWidth}}px;height:{{canvasHeight}}px;position:fixed;left:-9999px;top:-9999px;"></canvas>
+
+  <view class="pc-poster-actions" wx:if="{{posterTempPath}}">
+    <text class="pc-poster-tip">点击海报可放大查看 · 长按可识别二维码或保存</text>
+    <view class="pc-poster-btns">
+      <view class="pc-poster-btn spring-btn" hover-class="press-spring pc-poster-btn--hover" hover-stay-time="80" bindtap="onSharePosterImage">
+        <image class="pc-poster-icon-img" src="/assets/icons/wechat.jpg" mode="aspectFit"></image>
+        <text>微信好友</text>
+      </view>
+      <view class="pc-poster-btn pc-poster-btn--primary spring-btn" hover-class="press-spring pc-poster-btn--hover" hover-stay-time="80" bindtap="onSaveToAlbum">
+        <text>保存到相册</text>
+      </view>
+    </view>
+  </view>
+</view>
+<update-dialog auto />

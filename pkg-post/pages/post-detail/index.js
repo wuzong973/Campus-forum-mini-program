@@ -29,6 +29,8 @@ Page({
     statusBarHeight: 20,
     navBarHeight: 44,
     post: null,
+    // 头像加载失败时记录的地址：地址不变就展示包内默认头像，换了新地址自动恢复加载（2026-12-20）
+    avatarFailedUrl: '',
     // 展示标题/正文：交易帖 = 第一行默认为标题（标题行取描述首行，正文只显示剩余内容）
     titleText: '',
     contentText: '',
@@ -1775,6 +1777,13 @@ Page({
           });
       },
     });
+  },
+
+  // 帖主头像加载失败兜底：记录失败地址，模板切到包内默认头像（同一地址不重复 setData）
+  onAvatarError() {
+    const url = (this.data.post && this.data.post.avatarUrl) || '';
+    if (!url || url === this.data.avatarFailedUrl) return;
+    this.setData({ avatarFailedUrl: url });
   },
 
   // 帖主头像：同样走共享的 avatar-sheet 组件

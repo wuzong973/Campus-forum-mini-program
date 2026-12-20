@@ -1,0 +1,52 @@
+<view class="page history-page {{fxOff ? 'fx-off' : ''}}">
+  <!-- 筛选 tab（样式与校园活动页一致）：全部期次 / 已结束 / 我参与的 -->
+  <view class="tab-track">
+    <view
+      wx:for="{{tabs}}"
+      wx:key="key"
+      class="tab-item {{activeTab === item.key ? 'tab-item--active' : ''}}"
+      data-key="{{item.key}}"
+      bindtap="chooseTab"
+    >{{item.name}}</view>
+  </view>
+
+  <!-- 仅展示摄影大赛各期卡片（样式参照校园活动页活动卡），不含任何其他校园活动 -->
+  <view class="act-list" wx:if="{{visibleCards.length}}">
+    <view
+      wx:for="{{visibleCards}}"
+      wx:key="contestId"
+      class="act-card fx-card anim-stagger is-entry {{fxOff ? 'fx-off' : ''}} spring-btn"
+      style="--i: {{index < 6 ? index : 0}};"
+      hover-class="act-card--hover press-spring"
+      hover-stay-time="80"
+      data-id="{{item.contestId}}"
+      bindtap="onCardTap"
+    >
+      <view class="fx-ring"><view class="fx-ring-spin"></view></view>
+      <view class="fx-body">
+        <view class="act-campus-chip">全部校区</view>
+        <view wx:if="{{activeTab === 'mine' && item.joined}}" class="act-joined-chip">已参与</view>
+        <view class="act-cover-wrap">
+          <image class="act-cover" src="{{item.contestCover || '/pkg-feature/assets/photo-contest-cover.jpg'}}" mode="aspectFill" lazy-load="{{true}}" />
+          <view class="act-badge badge-{{item.contestBadgeClass}}">{{item.contestBadgeText}}</view>
+        </view>
+        <view class="act-body">
+          <view class="act-title">{{item.contestTitle}}</view>
+          <view class="act-meta"><text class="meta-icon">📅</text><text class="meta-text">{{item.contestMetaText}}</text></view>
+          <view class="act-meta"><text class="meta-icon">📍</text><text class="meta-text">校园内拍摄 · 线上投稿</text></view>
+          <view class="act-foot">
+            <text class="act-quota">{{item.contestQuotaText}}</text>
+            <view class="act-view-btn spring-btn" hover-class="act-view-btn--hover press-spring" hover-stay-time="80">查看</view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 空态 / 加载中 -->
+  <view class="empty-box" wx:elif="{{loaded && !visibleCards.length}}">
+    <text class="empty-text">{{emptyText}}</text>
+  </view>
+  <view class="list-more" wx:elif="{{loading}}">加载中…</view>
+</view>
+<update-dialog auto />

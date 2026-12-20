@@ -5,6 +5,7 @@ const walletController = require('../controllers/walletController')
 const clubController = require('../controllers/clubController')
 const groupChatController = require('../controllers/groupChatController')
 const activityController = require('../controllers/activityController')
+const contestController = require('../controllers/contestController')
 const coupleController = require('../controllers/coupleController')
 const repairController = require('../controllers/repairController')
 const drivingSchoolController = require('../controllers/drivingSchoolController')
@@ -128,6 +129,30 @@ router.delete('/activities/:id', requireAdmin('content.manage'), activityControl
 // 活动审核（普通用户发布的活动需审核通过后才公开）
 router.get('/activity-audits', requireAdmin('content.manage'), activityController.adminAuditList)
 router.post('/activities/:id/audit', requireAdmin('content.manage'), activityController.adminAudit)
+
+// 校园摄影大赛管理（content.manage 权限）：与前台作品展示页读同一套表、同一状态口径
+// 多期次（2026-12-17）：各教学接口按 ?contestId= 操作指定期次，缺省为当前默认期次（attachContest）
+router.get('/contest/list', requireAdmin('content.manage'), contestController.adminListContests)
+router.post('/contest/create', requireAdmin('content.manage'), contestController.adminCreateContest)
+router.post('/contest/:id/publish', requireAdmin('content.manage'), contestController.adminPublishContest)
+router.post('/contest/:id/archive', requireAdmin('content.manage'), contestController.adminArchiveContest)
+router.post('/contest/:id/unarchive', requireAdmin('content.manage'), contestController.adminUnarchiveContest)
+router.delete('/contest/:id', requireAdmin('content.manage'), contestController.adminDeleteContest)
+router.get('/contest/overview', requireAdmin('content.manage'), contestController.attachContest, contestController.adminOverview)
+router.get('/contest/entries', requireAdmin('content.manage'), contestController.attachContest, contestController.adminEntries)
+router.post('/contest/entries/:id/audit', requireAdmin('content.manage'), contestController.attachContest, contestController.adminAuditEntry)
+// 批量下架 / 恢复作品
+router.post('/contest/entries/batch-audit', requireAdmin('content.manage'), contestController.attachContest, contestController.adminBatchAuditEntries)
+router.get('/contest/participants', requireAdmin('content.manage'), contestController.attachContest, contestController.adminParticipants)
+router.put('/contest/participants/:id', requireAdmin('content.manage'), contestController.adminUpdateParticipant)
+router.delete('/contest/participants/:id', requireAdmin('content.manage'), contestController.adminDeleteParticipant)
+router.put('/contest', requireAdmin('content.manage'), contestController.attachContest, contestController.adminUpdateContest)
+router.put('/contest/:id', requireAdmin('content.manage'), contestController.attachContest, contestController.adminUpdateContest)
+// 获奖名单导出（含领奖联系方式）+ 获奖公示海报（分组 + 活动页小程序码）
+router.get('/contest/awards/export', requireAdmin('content.manage'), contestController.attachContest, contestController.adminAwardExport)
+router.get('/contest/award-poster', requireAdmin('content.manage'), contestController.attachContest, contestController.adminAwardPoster)
+// 立即结算 / 重新结算（换名额或下架违规作品后重算获奖名单，并补发新获奖者通知）
+router.post('/contest/settle', requireAdmin('content.manage'), contestController.attachContest, contestController.adminSettle)
 
 // 一周CP（content.manage 权限）：功能配置、参与名单、匹配预览/执行
 router.get('/couple/feature', requireAdmin('content.manage'), coupleController.adminActivity)

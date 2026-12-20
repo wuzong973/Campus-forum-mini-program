@@ -16,6 +16,8 @@ const path = require('path')
 
 const ROOT = path.resolve(__dirname, '..', '..')
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8')
+// 评论胶囊 / 评论面板已抽到共享模板 templates/comment-shared.wxml（与作品详情页共用），读组合内容断言
+const { composeWxml } = require('./_wxml-compose')
 
 let testCount = 0
 function check(fn, message) {
@@ -30,7 +32,7 @@ function cssRule(css, selector) {
   return m ? m[1] : ''
 }
 
-const WXML = read('pkg-post/pages/post-detail/index.wxml')
+const WXML = composeWxml('pkg-post/pages/post-detail/index.wxml')
 const WXSS = read('pkg-post/pages/post-detail/index.wxss')
 const JS = read('pkg-post/pages/post-detail/index.js')
 

@@ -9,6 +9,8 @@ const path = require('path')
 
 const root = path.join(__dirname, '..', '..')
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8')
+// 评论区 WXML 已抽到共享模板 templates/comment-shared.wxml，需读页面 + 模板组合内容
+const { composeWxml } = require('./_wxml-compose')
 // 注释不参与断言：解释「为什么不用 xx」的散文会被整文件扫描误判成违规
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '')
 
@@ -83,7 +85,7 @@ const SURFACES = [
 ]
 
 SURFACES.forEach((s) => {
-  const wxml = read(s.file + '.wxml')
+  const wxml = composeWxml(s.file + '.wxml')
   const label = s.file + '(' + s.name + ')'
 
   assert.ok(wxml.indexOf('anim-stagger') >= 0, label + ' 没挂 anim-stagger，入场交错整块不生效')

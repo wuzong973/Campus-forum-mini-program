@@ -22,6 +22,8 @@ Page = function (pageOptions) {
 
 App({
   onLaunch() {
+    // 冷启动时微信会直接打开小程序码上的页面，onShow 里的扫码兜底跳转只在后台唤起时处理
+    this._justLaunched = true
     this.installRouteGuards()
     this.installPrivacyGuards()
     // 尽早注册微信更新包事件，避免首页 onLoad 时已经错过 onUpdateReady。
@@ -194,6 +196,10 @@ App({
   },
 
   onShow() {
+    // 扫码进入兜底：小程序已在后台时扫摄影大赛投票海报的小程序码，微信只触发 onShow、
+    // 不会自动打开码上的页面，这里统一跳到对应作品详情页（冷启动由微信直接打开，跳过）
+    if (this._justLaunched) this._justLaunched = false
+    else if (typeof wx.getEnterOptionsSync === 'function') this.handleContestEntryScan(wx.getEnterOptionsSync())
     // 应用回到前台时刷新活跃时间戳
     loginExpiry.recordActiveTime()
     // 刷新微信侧「总是允许」缓存：弹窗节流层要在 tap 的**同步**调用链里判定
@@ -216,6 +222,32 @@ App({
   onHide() {
     // 应用进入后台时断开连接以节省资源
     messageStore.disconnect()
+    // 允许下一次「后台扫码」重新触发作品详情跳转
+    this._lastContestEntryScan = ''
+  },
+
+  // 扫描摄影大赛作品投票海报（小程序码 scene=id=<作品id>）后跳到该作品详情页。
+  // 普通前后台切换也会带着启动参数触发 onShow，用 _lastContestEntryScan 去重（onHide 时重置）。
+  handleContestEntryScan(options) {
+    try {
+      const query = (options && options.query) || {}
+      if (!query.scene) return
+      let scene = String(query.scene)
+      try { scene = decodeURIComponent(scene) } catch (e) { /* 保留原始串继续解析 */ }
+      const m = scene.match(/(?:^|&)id=(\d+)/)
+      const entryId = m ? (Number(m[1]) || 0) : 0
+      if (!entryId) return
+      const token = 'contest-entry:' + entryId
+      if (this._lastContestEntryScan === token) return
+      this._lastContestEntryScan = token
+      const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
+      const cur = pages.length ? pages[pages.length - 1] : null
+      const curId = cur && cur.options ? Number(cur.options.id) || 0 : 0
+      if (cur && cur.route === 'pkg-feature/pages/photo-contest/detail' && curId === entryId) return
+      const url = '/pkg-feature/pages/photo-contest/detail?id=' + entryId
+      if (cur && cur.route === 'pkg-feature/pages/photo-contest/detail') wx.redirectTo({ url })
+      else wx.navigateTo({ url })
+    } catch (e) { /* 兜底跳转失败不影响前台恢复流程 */ }
   },
 
   // 登录成功后调用：建立 WebSocket 连接并拉取未读数

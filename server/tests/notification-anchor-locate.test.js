@@ -22,6 +22,8 @@ const vm = require('vm')
 
 const ROOT = path.join(__dirname, '..', '..')
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8')
+// 评论区 WXML 已抽到共享模板 templates/comment-shared.wxml
+const { composeWxml } = require('./_wxml-compose')
 
 let testCount = 0
 function check(fn, message) {
@@ -217,7 +219,7 @@ async function main() {
   // =====================================================================
   const PD_FILE = path.join(ROOT, 'pkg-post', 'pages', 'post-detail', 'index.js')
   const pdSource = fs.readFileSync(PD_FILE, 'utf8')
-  const pdWxml = read('pkg-post/pages/post-detail/index.wxml')
+  const pdWxml = composeWxml('pkg-post/pages/post-detail/index.wxml')
   const pdWxss = read('pkg-post/pages/post-detail/index.wxss')
 
   check(() => {

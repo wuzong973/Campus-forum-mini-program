@@ -585,6 +585,9 @@
 }
 
 .category-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
   font-size: 27rpx;
   color: #7f8a98;
   padding: 8rpx 0 16rpx;
@@ -594,8 +597,31 @@
   white-space: nowrap;
 }
 
+/* 分类图标：AI 原创软萌贴纸图标（白底 PNG，与分类栏白底无缝融合） */
+.category-icon {
+  width: 40rpx;
+  height: 40rpx;
+  flex: 0 0 auto;
+  display: block;
+  transition: transform 0.25s ease-out;
+}
+
+.category-item.active .category-icon {
+  transform: scale(1.1);
+}
+
 .category-item.active {
   color: #1f3148;
+  font-weight: 700;
+}
+
+/* 「树洞消息」分类常驻蓝色：与树洞图标主色、液态指示条同色系，作为分类视觉锚点。
+   选中态用更深的蓝 + 加粗（指示条仍是全局液态条，不额外加下划线） */
+.category-item.is-treehole {
+  color: #2e6bff;
+}
+.category-item.is-treehole.active {
+  color: #1d4ed8;
   font-weight: 700;
 }
 
@@ -607,6 +633,407 @@
 .category-item.is-trade.active {
   color: #1f7a46;
   font-weight: 700;
+}
+
+/* 「校园摄影」分类常驻粉蓝渐变字：粉 → 紫 → 蓝，作为大赛入口的视觉锚点。
+   用背景裁切到文字实现（先给纯色兜底，不支持 background-clip 时仍能看清文字）；
+   选中态保持同一渐变并加粗，指示条仍是全局液态条。 */
+.category-item.is-photo {
+  color: #6b7cff;
+}
+/* 渐变字只作用于文字节点：分类项内现在还有 <image> 图标，
+   若把 background-clip: text 留在父容器上会波及图标渲染 */
+.category-item.is-photo .category-label {
+  background: linear-gradient(90deg, #ff5fa2 0%, #a56bff 48%, #2e6bff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.category-item.is-photo.active {
+  font-weight: 700;
+}
+
+/* ===== 校园摄影分类：作品双列网格 ===== */
+.photo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin: 0 24rpx 20rpx;
+  padding: 22rpx 24rpx;
+  border-radius: 20rpx;
+  background: linear-gradient(120deg, #eef3ff 0%, #f6f1ff 52%, #fff0f7 100%);
+  box-shadow: 0 8rpx 22rpx rgba(86, 106, 196, 0.1);
+}
+
+.photo-head--hover {
+  opacity: 0.9;
+  transform: scale(0.96);
+}
+
+.photo-head-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.photo-head-title {
+  color: #1f3148;
+  font-size: 29rpx;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-head-sub {
+  margin-top: 6rpx;
+  color: #7f8a98;
+  font-size: 22rpx;
+  line-height: 1.4;
+}
+
+.photo-head-btn {
+  flex-shrink: 0;
+  padding: 10rpx 22rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(90deg, #ff5fa2 0%, #6b8cff 100%);
+  color: #ffffff;
+  font-size: 23rpx;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.photo-grid,
+.photo-skeleton {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 0 24rpx;
+  box-sizing: border-box;
+}
+
+/* 首页摄影分类：今日投票进度条 + 卡片「已投 X 票」角标 */
+.photo-quota {
+  margin: -6rpx 24rpx 20rpx;
+  padding: 0 4rpx;
+}
+
+.photo-quota-bar {
+  height: 10rpx;
+  overflow: hidden;
+  border-radius: 5rpx;
+  background: #eef2f8;
+}
+
+.photo-quota-fill {
+  height: 100%;
+  border-radius: 5rpx;
+  background: linear-gradient(90deg, #ff5fa2 0%, #6b8cff 100%);
+  transition: width 0.25s ease;
+}
+
+.photo-quota-text {
+  display: block;
+  margin-top: 10rpx;
+  color: #7f8a98;
+  font-size: 22rpx;
+  line-height: 1.4;
+}
+
+.photo-voted {
+  position: absolute;
+  right: 14rpx;
+  bottom: 14rpx;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.92);
+  color: #2e6bff;
+  font-size: 20rpx;
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4rpx 12rpx rgba(16, 32, 64, 0.12);
+}
+
+/* 已投徽标与多图角标同处右下角时上移，避免重叠 */
+.photo-voted--up {
+  bottom: 62rpx;
+}
+
+/* 多图作品图片数角标（封面右下角，样式与详情页 .pd-cover-count 一致） */
+.photo-img-count {
+  position: absolute;
+  right: 14rpx;
+  bottom: 14rpx;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  font-size: 20rpx;
+  font-weight: 600;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(6rpx);
+}
+
+.photo-card,
+.photo-sk-card {
+  width: calc(50% - 11rpx);
+  margin-bottom: 22rpx;
+  overflow: hidden;
+  border-radius: 20rpx;
+  background: #ffffff;
+  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.05);
+  box-sizing: border-box;
+}
+
+.photo-card--hover {
+  opacity: 0.9;
+  transform: scale(0.96);
+}
+
+.photo-cover-wrap {
+  position: relative;
+  width: 100%;
+  height: 0;
+  padding-bottom: 100%;
+  overflow: hidden;
+  background: #eef1f5;
+}
+
+.photo-cover {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.photo-no {
+  position: absolute;
+  top: 14rpx;
+  left: 14rpx;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(0, 0, 0, 0.5);
+  color: #ffffff;
+  font-size: 20rpx;
+  font-weight: 600;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.photo-award {
+  position: absolute;
+  top: 14rpx;
+  right: 14rpx;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: #e8a020;
+  color: #ffffff;
+  font-size: 20rpx;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* 作品名次标识（封面右上角，与摄影大赛首页同款）：前三名金银铜奖牌，第 4 名起深色普通「第N名」 */
+.photo-rank-badge {
+  position: absolute;
+  top: 14rpx;
+  right: 14rpx;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  color: #ffffff;
+  font-size: 20rpx;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.5rpx;
+  border: 2rpx solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 4rpx 12rpx rgba(16, 32, 64, 0.24);
+  z-index: 2;
+}
+
+.photo-rank-badge--1 {
+  background: linear-gradient(135deg, #ffd24d 0%, #ff9a1f 100%);
+  color: #5a3600;
+}
+
+.photo-rank-badge--2 {
+  background: linear-gradient(135deg, #e8eef7 0%, #9fb0c8 100%);
+  color: #2c3a52;
+}
+
+.photo-rank-badge--3 {
+  background: linear-gradient(135deg, #f3b98a 0%, #c7743e 100%);
+  color: #4a2408;
+}
+
+.photo-rank-badge--other {
+  background: rgba(15, 23, 42, 0.62);
+  color: #ffffff;
+  font-weight: 600;
+  letter-spacing: 0;
+  border-color: rgba(255, 255, 255, 0.35);
+  box-shadow: 0 4rpx 12rpx rgba(16, 32, 64, 0.2);
+}
+
+.photo-card-body {
+  padding: 18rpx 18rpx 20rpx;
+}
+
+.photo-card-title {
+  color: #1a1a1a;
+  font-size: 28rpx;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-author {
+  display: flex;
+  align-items: center;
+  margin-top: 12rpx;
+}
+
+.photo-avatar {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 50%;
+  background: #eef2f8;
+  flex-shrink: 0;
+}
+
+.photo-avatar--fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #4a6b9c;
+  font-size: 20rpx;
+  font-weight: 600;
+}
+
+.photo-nick {
+  flex: 1;
+  min-width: 0;
+  margin-left: 10rpx;
+  color: #7a869a;
+  font-size: 22rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+  margin-top: 16rpx;
+}
+
+.photo-votes {
+  flex-shrink: 0;
+  color: #2e6bff;
+  font-size: 25rpx;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transform-origin: left center;
+}
+
+.photo-votes--bump {
+  animation: photo-vote-bump 0.45s cubic-bezier(0.34, 1.42, 0.6, 1);
+}
+
+@keyframes photo-vote-bump {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+
+.photo-vote-btn {
+  flex-shrink: 0;
+  height: 54rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24rpx;
+  border-radius: 27rpx;
+  background: linear-gradient(90deg, #ff5fa2 0%, #6b8cff 100%);
+  color: #ffffff;
+  font-size: 23rpx;
+  font-weight: 600;
+  transition: opacity 0.18s ease;
+}
+
+.photo-vote-btn--hover {
+  opacity: 0.85;
+  transform: scale(0.96);
+}
+
+.photo-vote-btn--loading {
+  opacity: 0.65;
+}
+
+/* 今日票已用完：置灰不可投（点击给提示） */
+.photo-vote-btn--disabled {
+  background: #e9edf5;
+  color: #8a94a6;
+  white-space: nowrap;
+}
+
+.photo-mine-tag {
+  flex-shrink: 0;
+  height: 54rpx;
+  display: flex;
+  align-items: center;
+  padding: 0 18rpx;
+  border-radius: 27rpx;
+  background: #f2f4f8;
+  color: #8a94a6;
+  font-size: 22rpx;
+  white-space: nowrap;
+}
+
+.photo-sk-cover {
+  width: 100%;
+  height: 0;
+  padding-bottom: 100%;
+  border-radius: 0;
+}
+
+.photo-sk-line {
+  width: 70%;
+  height: 26rpx;
+  margin: 18rpx 18rpx 0;
+}
+
+.photo-sk-line--short {
+  width: 44%;
+  height: 22rpx;
+  margin: 12rpx 18rpx 20rpx;
+}
+
+.fx-off .photo-votes--bump {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-votes--bump {
+    animation: none;
+  }
+
+  .photo-vote-btn {
+    transition: none;
+  }
 }
 
 /* 分类说明：仅在切到「二手闲置」时出现（该分类帖子不进「最新」列表）。

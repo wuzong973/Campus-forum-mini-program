@@ -60,6 +60,7 @@ const INTERACT_TEXT = {
 function pushCommentSubscribe(notification) {
   // 仅评论/蹲贴/评论回复有对应授权模板（发帖弹窗引导授权）；点赞无专属模板且高频，只留站内信。
   if (!['comment', 'follow', 'reply'].includes(notification.type)) return
+  const isContest = notification.scene === 'contest'
   if (notification.type === 'reply') {
     subscribeService.pushCommentReply(notification.userId, {
       postDigest: notification.postTitle,
@@ -72,11 +73,15 @@ function pushCommentSubscribe(notification) {
     return
   }
   subscribeService.pushComment(notification.userId, {
-    channelText: '校园论坛',
+    channelText: isContest ? '校园摄影大赛' : '校园论坛',
     postDigest: notification.postTitle,
     commentDigest: notification.content,
     postId: notification.relatedId,
-    commentId: notification.sourceCommentId
+    commentId: notification.sourceCommentId,
+    // 摄影大赛作品的 relatedId 是作品 id，订阅消息落地页必须是作品详情页而不是论坛帖子详情
+    page: isContest
+      ? `pkg-feature/pages/photo-contest/detail?id=${notification.relatedId}${notification.sourceCommentId ? '&commentId=' + notification.sourceCommentId : ''}`
+      : ''
   }).catch(() => {})
 }
 

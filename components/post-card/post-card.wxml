@@ -1,6 +1,6 @@
 <view class="post-card {{post.isAnonymous ? 'is-anon' : ''}}" bindtap="onTap">
   <view class="post-header">
-    <image class="post-avatar" src="{{post.avatarUrl || '/assets/icons/avatar.png'}}" mode="aspectFill" lazy-load catchtap="onAvatarTap"></image>
+    <image class="post-avatar" src="{{avatarFailed ? '/assets/icons/avatar.png' : (post.avatarUrl || '/assets/icons/avatar.png')}}" mode="aspectFill" lazy-load catchtap="onAvatarTap" binderror="onAvatarError"></image>
     <view class="post-user-info">
       <view class="post-nick-row">
         <text class="post-nick">{{authorName}}</text>
@@ -14,7 +14,7 @@
         <text class="post-review-note" wx:if="{{post.reviewNote}}">备注：{{post.reviewNote}}</text>
       </view>
       <view class="post-meta">
-        <text class="meta-category">{{post.category || '日常话题'}}</text>
+        <text class="meta-category">{{post.category || '树洞消息'}}</text>
         <text class="meta-dot">·</text>
         <text>{{timeText}}</text>
       </view>

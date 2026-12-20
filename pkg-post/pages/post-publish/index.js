@@ -8,6 +8,8 @@ const subscribe = require('../../../utils/subscribe')
 const expToast = require('../../../utils/exp-toast')
 const { runPullDownRefresh } = require('../../../utils/refresh')
 const PUBLISH_DRAFT_KEY = 'post_publish_draft'
+// 主题分类已取消选择（2026-12-17）：普通帖子统一固定为「树洞消息」（校园交易走独立发布交易页）
+const FIXED_CATEGORY = '树洞消息'
 // 吃瓜选项：开关开启后由发布逻辑自动追加，不占选项输入框
 const MELON_OPTION_TEXT = '吃瓜🍉'
 
@@ -23,8 +25,8 @@ function formatNow() {
 
 Page({
   data: {
-    categories: ['日常话题', '表白交友', '吃瓜爆料', '失物寻物', '树洞吐槽', '组队拼车'], categoryIndex: -1, tempCategoryIndex: -1,
-    title: '', content: '', images: [], mediaList: [], canSubmit: false, showTagPicker: false, showContactSheet: false, showComponentSheet: false, componentEditor: '',
+    categories: [FIXED_CATEGORY], categoryIndex: 0, tempCategoryIndex: 0,
+    title: '', content: '', images: [], mediaList: [], canSubmit: false, showContactSheet: false, showComponentSheet: false, componentEditor: '',
     contactName: '', contactType: '手机号码', contactTypes: ['手机号码', '微信账号', 'QQ账号'], contactValue: '', contactSummary: '方便其他同学联系',
     // 「使用上次」快捷：lastContact 为数据源，useLastSwitch 是行内开关状态
     lastContact: null, useLastSwitch: false,
@@ -36,14 +38,8 @@ Page({
     showCommentSubscribeEntry: false,
     commentSubscribeChecked: false
   },
-  onLoad(options) {
+  onLoad() {
     if (!auth.requirePublishReady()) { setTimeout(() => wx.navigateBack(), 500); return }
-    // 校园交易页的「发布交易」入口带 category 参数：预选分类并跳过首次弹出的分类选择
-    const preset = String((options && options.category) || '').trim()
-    if (preset && this.data.categories.indexOf(preset) > -1) {
-      this.setData({ categoryIndex: this.data.categories.indexOf(preset) })
-      return
-    }
     // 轮播横幅由 onShow 统一拉取（首次进入 onShow 也会触发）
     const restored = this.restoreDraft()
     if (!restored) {
@@ -51,8 +47,7 @@ Page({
       if (settings.postAnonymous) this.setData({ secondIdentity: true, anonymousPreview: anonymousIdentity.generate() })
     }
     this.loadAllowAnonymousPm()
-    // 进入发布页先弹出主题分类选择，可选可不选，关闭后也可在下方"主题分类"里再选
-    this.openTagPicker()
+    // 主题分类已取消选择：普通帖子统一固定为「树洞消息」
   },
 
   onShow() {
@@ -185,24 +180,23 @@ Page({
     // 兼容旧草稿：单投票对象迁移为组件列表
     const polls = Array.isArray(draft.polls) ? draft.polls : (draft.poll ? [draft.poll] : [])
     this.setData({
-      title: draft.title || '', content: draft.content || '', categoryIndex: draft.categoryIndex === undefined ? -1 : draft.categoryIndex, mediaList, images: mediaList.map((item) => item.path),
+      title: draft.title || '', content: draft.content || '', categoryIndex: 0, mediaList, images: mediaList.map((item) => item.path),
       contactName: draft.contactName || '', contactType: draft.contactType || '手机号码', contactValue: draft.contactValue || '', contactSummary: draft.contactName && draft.contactValue ? draft.contactName + ' · ' + (draft.contactType || '手机号码') : '方便其他同学联系',
       secondIdentity: !!draft.secondIdentity, anonymousPreview: draft.anonymousPreview || null, polls, poll: null,
-      canSubmit: (!!((draft.content || '').trim()) || mediaList.length > 0) && draft.categoryIndex >= 0
+      canSubmit: !!((draft.content || '').trim()) || mediaList.length > 0
     })
     return true
   },
-  // 发布条件：有文字或有图片，且已选主题分类
+  // 发布条件：有文字或有图片（主题固定为树洞消息，无需再选分类）
   refreshCanSubmit() {
     const hasContent = !!this.data.content.trim()
     const hasMedia = this.data.mediaList.length > 0
-    this.setData({ canSubmit: (hasContent || hasMedia) && this.data.categoryIndex >= 0 })
+    this.setData({ canSubmit: hasContent || hasMedia })
   },
   saveDraft() { const { title, content, categoryIndex, mediaList, contactName, contactType, contactValue, secondIdentity, anonymousPreview, polls } = this.data; wx.setStorageSync(PUBLISH_DRAFT_KEY, { title, content, categoryIndex, mediaList, contactName, contactType, contactValue, secondIdentity, anonymousPreview, polls, ts: Date.now() }) },
   goBack() { wx.navigateBack() }, noop() {},
   onTitleInput(e) { this.setData({ title: e.detail.value }); this.saveDraft() },
   onInput(e) { const content = e.detail.value; this.setData({ content }); this.saveDraft(); this.refreshCanSubmit() },
-  openTagPicker() { this.setData({ showTagPicker: true, tempCategoryIndex: this.data.categoryIndex }) }, closeTagPicker() { this.setData({ showTagPicker: false }) },
   openContactSheet() { this.setData({ showContactSheet: true, lastContact: wx.getStorageSync('last_publish_contact') || null }) }, closeContactSheet() { this.setData({ showContactSheet: false }) },
   // 「使用上次」：一键带入最近一次发布成功（发帖/交易发布共用）时留的联系方式
   useLastContact() {
@@ -242,7 +236,7 @@ Page({
     if (this.data.polls.length >= 3) { wx.showToast({ title: '最多可添加3个组件', icon: 'none' }); return }
     this.setData({ showComponentSheet: true })
   }, closeComponentSheet() { this.setData({ showComponentSheet: false }) },
-  closeAllSheets() { this.setData({ showTagPicker: false, showContactSheet: false, showComponentSheet: false, componentEditor: '' }) },
+  closeAllSheets() { this.setData({ showContactSheet: false, showComponentSheet: false, componentEditor: '' }) },
   updateContactSummary() { const { contactName, contactType, contactValue } = this.data; this.setData({ contactSummary: contactName && contactValue ? contactName + ' · ' + contactType : '方便其他同学联系' }) },
   onContactNameInput(e) { this.setData({ contactName: e.detail.value }, () => { this.updateContactSummary(); this.saveDraft() }) },
   onContactTypeSelect(e) { this.setData({ contactType: e.currentTarget.dataset.value }, () => { this.updateContactSummary(); this.saveDraft() }) },
@@ -289,8 +283,7 @@ Page({
   // 吃瓜开关：开启后在发布时追加一个「吃瓜🍉」选项（不占选项输入框，也不算进「至少两个选项」校验）
   togglePollEatMelon(e) { this.setData({ 'poll.eatMelon': !!(e && e.detail && e.detail.value) }) },
   isPollValid() { const poll = this.data.poll || {}; return !!poll.question.trim() && poll.options.filter((item) => item.value.trim()).length >= 2 },
-  openRules() { wx.navigateTo({ url: '/pkg-feature/pages/rules/index' }) }, onTempTagSelect(e) { this.setData({ tempCategoryIndex: e.currentTarget.dataset.index }) },
-  confirmTag() { this.setData({ categoryIndex: this.data.tempCategoryIndex, showTagPicker: false }); this.refreshCanSubmit(); this.saveDraft() },
+  openRules() { wx.navigateTo({ url: '/pkg-feature/pages/rules/index' }) },
   onChooseImage() {
     imageUtil.chooseAndCompress(9 - this.data.mediaList.length).then((files) => {
       let incoming = files
@@ -317,15 +310,12 @@ Page({
     })
   },
   async onSubmit() {
-    // 注意：这里不能因为 canSubmit=false 就直接 return——未选主题分类时 canSubmit 也是 false，
-    // 直接返回会导致「点了发布却没有任何提示」。校验必须逐项执行并给出对应提示。
+    // 注意：这里不能因为 canSubmit=false 就直接 return，校验必须逐项执行并给出对应提示。
     if (this.data.submitting) return
     if (!auth.requirePublishReady()) return
     const content = this.data.content.trim()
     // 纯图片/视频帖子允许无文字内容
     if (!content && !this.data.mediaList.length) { wx.showToast({ title: '请输入内容或上传图片/视频', icon: 'none' }); return }
-    // 未选主题分类：阻止发布并提示（文案与设计稿一致）
-    if (this.data.categoryIndex < 0) { wx.showToast({ title: '请选择分类', icon: 'none' }); return }
     if (this.data.polls.some((poll) => !poll.question.trim() || poll.options.filter((item) => item.value.trim()).length < 2)) { wx.showToast({ title: '请完善投票组件', icon: 'none' }); return }
     if (typeof subscribe.requestTriggerByTap === 'function') subscribe.requestTriggerByTap('postPublish')
     this.setData({ submitting: true }); wx.showLoading({ title: '发布中...', mask: true })
@@ -337,7 +327,7 @@ Page({
       if (videoUrls.length) videoUrls = await Promise.all(videoUrls.map((p) => wechat.uploadVideo(p)))
       if (videoUrls.some((url) => !/^https?:\/\//.test(url))) throw new Error('视频上传失败')
       const anonymous = this.data.secondIdentity ? (this.data.anonymousPreview || anonymousIdentity.generate()) : null
-      const payload = { title: this.data.title.trim(), category: this.data.categories[this.data.categoryIndex], content, images: imageUrls, videos: videoUrls, components: this.buildComponents(), anonymousIdentity: anonymous, contact: this.data.contactName && this.data.contactValue ? { name: this.data.contactName.trim(), type: this.data.contactType, value: this.data.contactValue.trim() } : null }
+      const payload = { title: this.data.title.trim(), category: FIXED_CATEGORY, content, images: imageUrls, videos: videoUrls, components: this.buildComponents(), anonymousIdentity: anonymous, contact: this.data.contactName && this.data.contactValue ? { name: this.data.contactName.trim(), type: this.data.contactType, value: this.data.contactValue.trim() } : null }
       this.setData({ lastSubmitPayload: payload, submitError: '' })
       const created = await request.post('/post', payload, true)
       // 通知首页就地插入新帖（首页 onShow 的 consumePendingPost 消费；无 id 时跳过）

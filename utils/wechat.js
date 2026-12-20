@@ -38,6 +38,35 @@ function phoneLogin(phoneCode) {
   });
 }
 
+// 游客静默登录：不弹登录页、不需要手机号授权，仅用 wx.login code 换取基础身份
+// （摄影大赛投票 / 参赛免登录使用；后续在「我的」页用手机号登录会自动合并升级同一账号）
+function silentLogin() {
+  return new Promise((resolve, reject) => {
+    wx.login({
+      success(res) {
+        if (!res.code) {
+          reject(new Error("登录失败"));
+          return;
+        }
+        request
+          .post("/user/guest-login", { code: res.code }, false)
+          .then((data) => {
+            auth.saveUser(data);
+            resolve(data);
+          })
+          .catch(reject);
+      },
+      fail: reject,
+    });
+  });
+}
+
+// 已有登录态直接通过；未登录则静默获取游客身份（Promise）
+function ensureLogin() {
+  if (auth.isLoggedIn()) return Promise.resolve(auth);
+  return silentLogin();
+}
+
 function checkContent(content) {
   return request
     .post("/user/content-check", { content }, true, { silent: true });
@@ -174,4 +203,4 @@ function ensurePrivacyAuthorize() {
   });
 }
 
-module.exports = { phoneLogin, checkContent, updatePhone, savePhone, uploadImages, uploadVideo, uploadAudio, previewImages, ensurePrivacyAuthorize };
+module.exports = { phoneLogin, silentLogin, ensureLogin, checkContent, updatePhone, savePhone, uploadImages, uploadVideo, uploadAudio, previewImages, ensurePrivacyAuthorize };

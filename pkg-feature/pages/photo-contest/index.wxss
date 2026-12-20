@@ -1,0 +1,1446 @@
+/* ============================================================
+   校园摄影大赛 · 作品广场
+   品牌色 #2E6BFF；动效复用全局 page-enter / anim-fade / anim-slide-up /
+   anim-stagger / skeleton / spring-btn / press-spring（见 app.wxss）。
+   ============================================================ */
+.pc-page {
+  min-height: 100vh;
+  padding: 24rpx 24rpx calc(80rpx + env(safe-area-inset-bottom));
+  background: #f5f6f9;
+  box-sizing: border-box;
+}
+
+/* ===== 赛事头图区 ===== */
+.pc-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 36rpx 30rpx 30rpx;
+  border-radius: 28rpx;
+  background: linear-gradient(135deg, #ff7eb9 0%, #b07cff 46%, #4b8dff 100%);
+  color: #ffffff;
+  box-shadow: 0 16rpx 40rpx rgba(176, 124, 255, 0.26);
+}
+
+/* 背景光斑：只动 transform/opacity，降级可关 */
+.pc-hero-glow {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.pc-hero-glow--a {
+  top: -120rpx;
+  right: -80rpx;
+  width: 340rpx;
+  height: 340rpx;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0) 70%);
+  animation: pc-glow-float 6s ease-in-out infinite;
+}
+
+.pc-hero-glow--b {
+  bottom: -160rpx;
+  left: -100rpx;
+  width: 320rpx;
+  height: 320rpx;
+  background: radial-gradient(circle, rgba(255, 196, 232, 0.34) 0%, rgba(255, 196, 232, 0) 70%);
+  animation: pc-glow-float 7.5s ease-in-out -2.5s infinite reverse;
+}
+
+@keyframes pc-glow-float {
+  0%, 100% { opacity: 0.55; transform: translate3d(0, 0, 0) scale(1); }
+  50%      { opacity: 0.9;  transform: translate3d(-12rpx, 14rpx, 0) scale(1.08); }
+}
+
+.pc-hero-top,
+.pc-hero-sub,
+.pc-hero-stats,
+.pc-hero-intro,
+.pc-hero-actions {
+  position: relative;
+  z-index: 1;
+}
+
+.pc-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.pc-hero-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 42rpx;
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: 1rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.pc-hero-phase {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.2);
+  border: 1rpx solid rgba(255, 255, 255, 0.28);
+  font-size: 22rpx;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.pc-phase-dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.pc-phase-dot.is-live {
+  background: #7dffb2;
+  box-shadow: 0 0 0 0 rgba(125, 255, 178, 0.7);
+  animation: pc-pulse 1.8s ease-out infinite;
+}
+
+@keyframes pc-pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(125, 255, 178, 0.7); }
+  70%  { box-shadow: 0 0 0 10rpx rgba(125, 255, 178, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(125, 255, 178, 0); }
+}
+
+.pc-hero-sub {
+  margin-top: 10rpx;
+  font-size: 26rpx;
+  line-height: 1.5;
+  opacity: 0.9;
+}
+
+.pc-hero-stats {
+  display: flex;
+  margin-top: 28rpx;
+  padding: 22rpx 0;
+  border-top: 1rpx solid rgba(255, 255, 255, 0.2);
+  border-bottom: 1rpx solid rgba(255, 255, 255, 0.2);
+}
+
+.pc-stat {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.pc-stat + .pc-stat::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1rpx;
+  height: 44rpx;
+  margin-top: -22rpx;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.pc-stat-num {
+  font-size: 40rpx;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.pc-stat-label {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  letter-spacing: 1rpx;
+  opacity: 0.82;
+}
+
+.pc-hero-intro {
+  margin-top: 22rpx;
+  font-size: 25rpx;
+  line-height: 1.65;
+  opacity: 0.94;
+  text-align: justify;
+}
+
+/* 简介末尾「点击文字查看奖品」：粉黄→浅紫→浅蓝渐变字 + 渐变下划线，点击展开奖品 */
+.pc-hero-prize-link {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-left: 10rpx;
+  vertical-align: bottom;
+  line-height: 1.45;
+}
+
+.pc-hero-prize-link-text {
+  font-size: 25rpx;
+  font-weight: 700;
+  letter-spacing: 0.5rpx;
+  background: linear-gradient(90deg, #fff59d 0%, #ffe1f3 50%, #c9f1ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: #fff59d;
+  -webkit-text-fill-color: transparent;
+}
+
+.pc-hero-prize-line {
+  width: 100%;
+  height: 3rpx;
+  margin-top: 2rpx;
+  border-radius: 2rpx;
+  background: linear-gradient(90deg, #fff59d 0%, #ffe1f3 50%, #c9f1ff 100%);
+}
+
+.pc-hero-prize-link--hover {
+  opacity: 0.8;
+  transform: scale(0.96);
+}
+
+/* 奖品展开：紧凑缩小版卡片（比头图内宽略窄，信息密度高） */
+.pc-hero-prizes {
+  position: relative;
+  z-index: 1;
+  width: 94%;
+  margin: 16rpx auto 0;
+  padding: 16rpx 18rpx;
+  box-sizing: border-box;
+  border-radius: 18rpx;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1rpx solid rgba(255, 255, 255, 0.26);
+  backdrop-filter: blur(8rpx);
+}
+
+.pc-hero-prizes-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 6rpx;
+}
+
+.pc-hero-prizes-title {
+  color: #ffffff;
+  font-size: 24rpx;
+  font-weight: 700;
+}
+
+.pc-hero-prizes-note {
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 19rpx;
+}
+
+.pc-hero-prize-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 8rpx 0;
+  border-bottom: 1rpx solid rgba(255, 255, 255, 0.14);
+}
+
+.pc-hero-prize-row:last-child {
+  border-bottom: none;
+}
+
+.pc-hero-prize-name {
+  flex-shrink: 0;
+  padding: 3rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  font-size: 21rpx;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.pc-hero-prize-gift {
+  flex: 1;
+  min-width: 0;
+  color: #fff6cf;
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: right;
+}
+
+.pc-hero-actions {
+  display: flex;
+  gap: 18rpx;
+  margin-top: 28rpx;
+}
+
+.pc-btn {
+  flex: 1;
+  min-width: 0;
+  height: 84rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 20rpx;
+  border-radius: 42rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  box-sizing: border-box;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pc-btn-primary {
+  background: #ffffff;
+  color: #2e6bff;
+  box-shadow: 0 8rpx 20rpx rgba(16, 40, 120, 0.18);
+}
+
+.pc-btn-ghost {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  border: 1rpx solid rgba(255, 255, 255, 0.5);
+}
+
+.pc-btn--hover {
+  opacity: 0.85;
+  transform: scale(0.96);
+}
+
+/* ===== 首屏骨架 ===== */
+.pc-hero--skeleton {
+  box-shadow: none;
+  background: #ffffff;
+}
+
+.pc-sk {
+  border-radius: 12rpx;
+}
+
+.pc-sk-title {
+  width: 58%;
+  height: 44rpx;
+}
+
+.pc-sk-sub {
+  width: 36%;
+  height: 26rpx;
+  margin-top: 18rpx;
+}
+
+.pc-sk-stats {
+  display: flex;
+  gap: 20rpx;
+  margin-top: 28rpx;
+  padding: 22rpx 0;
+  border-top: 1rpx solid #eef0f4;
+  border-bottom: 1rpx solid #eef0f4;
+}
+
+.pc-sk-stat {
+  flex: 1;
+  height: 76rpx;
+}
+
+.pc-sk-intro {
+  width: 100%;
+  height: 64rpx;
+  margin-top: 22rpx;
+}
+
+.pc-sk-btn {
+  width: 100%;
+  height: 84rpx;
+  margin-top: 28rpx;
+  border-radius: 42rpx;
+}
+
+/* ===== 我的参赛状态条 =====
+   纵向列布局：顶部三列数据放在 .pc-me-items 里，进度行作为独立一行，
+   避免 flex-wrap + flex-basis 在旧版 WebView 上不换行导致三列被挤成竖排（图四问题） */
+.pc-me {
+  display: flex;
+  flex-direction: column;
+  margin-top: 20rpx;
+  padding: 22rpx 24rpx;
+  border-radius: 20rpx;
+  background: #ffffff;
+  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.04);
+}
+
+.pc-me--joined {
+  padding: 24rpx 16rpx 18rpx;
+}
+
+.pc-me-items {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+}
+
+.pc-me-item {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.pc-me-item--vote .pc-me-label {
+  color: #2e6bff;
+  opacity: 0.72;
+}
+
+.pc-me-item + .pc-me-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1rpx;
+  height: 48rpx;
+  margin-top: -24rpx;
+  background: #f0f2f5;
+}
+
+.pc-me-value {
+  color: #1a1a1a;
+  font-size: 32rpx;
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pc-me-value--accent {
+  color: #2e6bff;
+}
+
+.pc-me-value--empty {
+  color: #b0b8c4;
+}
+
+/* 作品排名（已发布作品实时排名）：橙色强调，与「今日剩余票」蓝色区分 */
+.pc-me-value--rank {
+  color: #ff8a00;
+}
+
+.pc-me-label {
+  margin-top: 6rpx;
+  color: #8a94a6;
+  font-size: 22rpx;
+  white-space: nowrap;
+}
+
+.pc-me--guest {
+  padding: 22rpx 24rpx;
+}
+
+.pc-me-guest-text {
+  color: #7a869a;
+  font-size: 24rpx;
+  line-height: 1.55;
+}
+
+/* 今日投票进度条（参赛 / 未参赛登录用户共用） */
+.pc-me-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  width: 100%;
+  margin: 18rpx 8rpx 0;
+  padding-top: 16rpx;
+  box-sizing: border-box;
+  border-top: 1rpx solid #f0f2f5;
+}
+
+.pc-me-progress {
+  flex: 1;
+  min-width: 0;
+  height: 10rpx;
+  overflow: hidden;
+  border-radius: 5rpx;
+  background: #eef2f8;
+}
+
+.pc-me-progress-fill {
+  height: 100%;
+  border-radius: 5rpx;
+  background: linear-gradient(90deg, #ff7eb9 0%, #4b8dff 100%);
+  transition: width 0.25s ease;
+}
+
+.pc-me-progress-text {
+  flex-shrink: 0;
+  color: #8a94a6;
+  font-size: 21rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+.pc-me-record-link {
+  flex-shrink: 0;
+  padding: 4rpx 0 4rpx 8rpx;
+  color: #2e6bff;
+  font-size: 22rpx;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pc-record--hover {
+  opacity: 0.7;
+  transform: scale(0.96);
+}
+
+/* 已登录未参赛：今日剩余票 + 进度条 */
+.pc-me--quota {
+  flex-direction: column;
+  padding: 22rpx 24rpx;
+}
+
+.pc-quota-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.pc-quota-main {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+  min-width: 0;
+}
+
+.pc-quota-title {
+  color: #3d4757;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.pc-quota-num {
+  font-size: 32rpx;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.pc-me--quota .pc-me-progress {
+  margin-top: 16rpx;
+  width: 100%;
+  flex: none;
+}
+
+.pc-quota-tip {
+  display: block;
+  margin-top: 12rpx;
+  color: #8a94a6;
+  font-size: 22rpx;
+  line-height: 1.5;
+}
+
+/* ===== 排序工具条 ===== */
+.pc-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin: 26rpx 2rpx 18rpx;
+}
+
+.pc-toolbar-right {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+
+/* 回顾往期按钮（仅多期时显示，位于「共 X 件作品」左侧）：渐变胶囊 + 高光 + 时钟图标 + 箭头 */
+.pc-history-btn {
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+  height: 60rpx;
+  padding: 0 16rpx 0 14rpx;
+  border-radius: 30rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  background: linear-gradient(135deg, #7a5cff 0%, #5677ff 48%, #2fa4ff 100%);
+  border: 2rpx solid rgba(255, 255, 255, 0.38);
+  box-sizing: border-box;
+  box-shadow: 0 8rpx 18rpx rgba(88, 110, 255, 0.32), inset 0 2rpx 2rpx rgba(255, 255, 255, 0.32), inset 0 -4rpx 8rpx rgba(34, 52, 140, 0.18);
+  transition: transform 0.35s cubic-bezier(0.34, 1.42, 0.6, 1), box-shadow 0.35s cubic-bezier(0.34, 1.42, 0.6, 1), opacity 0.15s ease;
+}
+
+/* 左上角斜向高光条：让渐变更通透有质感 */
+.pc-history-shine {
+  position: absolute;
+  left: -12rpx;
+  top: -36rpx;
+  width: 52rpx;
+  height: 132rpx;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.04));
+  transform: rotate(24deg);
+  pointer-events: none;
+}
+
+/* 时钟图标（纯 CSS：圆环 + 时针/分针） */
+.pc-history-icon {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  width: 24rpx;
+  height: 24rpx;
+  margin-right: 6rpx;
+  border: 3rpx solid rgba(255, 255, 255, 0.95);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.pc-history-hand {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 4rpx;
+  background: #ffffff;
+}
+
+.pc-history-hand--h {
+  width: 3rpx;
+  height: 7rpx;
+  margin-left: -1.5rpx;
+  margin-top: -7rpx;
+}
+
+.pc-history-hand--m {
+  width: 6rpx;
+  height: 3rpx;
+  margin-left: -1rpx;
+  margin-top: -1.5rpx;
+  transform: rotate(30deg);
+  transform-origin: left center;
+}
+
+.pc-history-text {
+  position: relative;
+  z-index: 1;
+  font-size: 24rpx;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 1rpx;
+  white-space: nowrap;
+  text-shadow: 0 1rpx 2rpx rgba(24, 40, 120, 0.28);
+}
+
+.pc-history-arrow {
+  position: relative;
+  z-index: 1;
+  margin-left: 2rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+  line-height: 1;
+  opacity: 0.9;
+  transition: transform 0.25s ease;
+}
+
+.pc-history-btn--hover {
+  opacity: 0.92;
+  transform: scale(0.96);
+  box-shadow: inset 0 2rpx 6rpx rgba(16, 32, 64, 0.16), inset 0 -1rpx 2rpx rgba(255, 255, 255, 0.08);
+}
+
+.pc-history-btn--hover .pc-history-arrow {
+  transform: translateX(4rpx);
+}
+
+/* 投票防误触提示（每人每天票数 · 不可撤回 · 不能自投） */
+.pc-vote-hint {
+  margin: -6rpx 4rpx 18rpx;
+  color: #97a2b0;
+  font-size: 21rpx;
+  line-height: 1.5;
+}
+
+.pc-sort {
+  display: flex;
+  padding: 6rpx;
+  border-radius: 16rpx;
+  background: #eceef2;
+}
+
+.pc-sort-item {
+  min-width: 104rpx;
+  padding: 12rpx 28rpx;
+  border-radius: 12rpx;
+  color: #7a7a7a;
+  font-size: 26rpx;
+  text-align: center;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.pc-sort-item--hover {
+  opacity: 0.72;
+  transform: scale(0.96);
+  box-shadow: inset 0 2rpx 6rpx rgba(16, 32, 64, 0.16), inset 0 -1rpx 2rpx rgba(255, 255, 255, 0.08);
+}
+
+.pc-sort-item--active {
+  background: #ffffff;
+  color: #1a1a1a;
+  font-weight: 700;
+  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.06);
+}
+
+.pc-count {
+  flex-shrink: 0;
+  color: #8a94a6;
+  font-size: 24rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== 作品双列网格 ===== */
+.pc-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.pc-card {
+  width: calc(50% - 11rpx);
+  margin-bottom: 22rpx;
+  overflow: hidden;
+  border-radius: 20rpx;
+  background: #ffffff;
+  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.04);
+}
+
+.pc-card--hover {
+  opacity: 0.9;
+  transform: scale(0.96);
+}
+
+/* 封面：1:1 自适应宽高（不同机型/分栏宽度下不变形） */
+.pc-cover-wrap {
+  position: relative;
+  width: 100%;
+  height: 0;
+  padding-bottom: 100%;
+  overflow: hidden;
+  background: #eef1f5;
+}
+
+.pc-cover {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pc-cover-shade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 96rpx;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.28) 0%, rgba(0, 0, 0, 0) 100%);
+  pointer-events: none;
+}
+
+.pc-no {
+  position: absolute;
+  top: 14rpx;
+  left: 14rpx;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(0, 0, 0, 0.5);
+  color: #ffffff;
+  font-size: 20rpx;
+  font-weight: 600;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(6rpx);
+}
+
+/* 卡片「已投 X 票」角标（封面右下角） */
+.pc-voted-badge {
+  position: absolute;
+  right: 14rpx;
+  bottom: 14rpx;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.92);
+  color: #2e6bff;
+  font-size: 20rpx;
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4rpx 12rpx rgba(16, 32, 64, 0.12);
+}
+
+/* 已投徽标与多图角标同处右下角时上移，避免重叠 */
+.pc-voted-badge--up {
+  bottom: 62rpx;
+}
+
+/* 多图作品图片数角标（封面右下角，样式与详情页 .pd-cover-count 一致） */
+.pc-img-count {
+  position: absolute;
+  right: 14rpx;
+  bottom: 14rpx;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  font-size: 20rpx;
+  font-weight: 600;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(6rpx);
+}
+
+.pc-card-body {
+  padding: 18rpx 18rpx 20rpx;
+}
+
+.pc-card-title {
+  color: #1a1a1a;
+  font-size: 28rpx;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-author {
+  display: flex;
+  align-items: center;
+  margin-top: 12rpx;
+}
+
+.pc-avatar {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 50%;
+  background: #eef2f8;
+  flex-shrink: 0;
+}
+
+.pc-avatar--fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #4a6b9c;
+  font-size: 20rpx;
+  font-weight: 600;
+}
+
+.pc-nick {
+  flex: 1;
+  min-width: 0;
+  margin-left: 10rpx;
+  color: #7a869a;
+  font-size: 22rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+  margin-top: 16rpx;
+}
+
+.pc-votes {
+  flex-shrink: 0;
+  color: #2e6bff;
+  font-size: 25rpx;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transform-origin: left center;
+}
+
+.pc-votes--bump {
+  animation: pc-bump 0.45s cubic-bezier(0.34, 1.42, 0.6, 1);
+}
+
+@keyframes pc-bump {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+
+.pc-vote-btn {
+  flex-shrink: 0;
+  height: 54rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24rpx;
+  border-radius: 27rpx;
+  background: #2e6bff;
+  color: #ffffff;
+  font-size: 23rpx;
+  font-weight: 600;
+  box-shadow: 0 6rpx 14rpx rgba(46, 107, 255, 0.22);
+  transition: opacity 0.18s ease;
+}
+
+.pc-vote-btn--hover {
+  opacity: 0.85;
+  transform: scale(0.96);
+}
+
+.pc-vote-btn--loading {
+  opacity: 0.65;
+}
+
+/* 今日票已用完：置灰不可投（点击给提示） */
+.pc-vote-btn--disabled {
+  background: #e9edf5;
+  color: #8a94a6;
+  box-shadow: none;
+  white-space: nowrap;
+}
+
+.pc-mine-tag {
+  flex-shrink: 0;
+  height: 54rpx;
+  display: flex;
+  align-items: center;
+  padding: 0 18rpx;
+  border-radius: 27rpx;
+  background: #f2f4f8;
+  color: #8a94a6;
+  font-size: 22rpx;
+  white-space: nowrap;
+}
+
+/* ===== 加载骨架 ===== */
+.pc-grid--skeleton .pc-sk-card {
+  pointer-events: none;
+}
+
+.pc-sk-cover {
+  width: 100%;
+  height: 0;
+  padding-bottom: 100%;
+  border-radius: 0;
+}
+
+.pc-sk-line {
+  height: 28rpx;
+}
+
+.pc-sk-line--lg {
+  width: 72%;
+}
+
+.pc-sk-line--sm {
+  width: 46%;
+  height: 22rpx;
+  margin-left: 10rpx;
+}
+
+.pc-sk-line--vote {
+  width: 72rpx;
+  height: 26rpx;
+}
+
+.pc-sk-line--btn {
+  width: 108rpx;
+  height: 54rpx;
+  border-radius: 27rpx;
+}
+
+.pc-sk-author {
+  display: flex;
+  align-items: center;
+  margin-top: 14rpx;
+}
+
+.pc-sk-avatar {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.pc-sk-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 18rpx;
+}
+
+/* ===== 空态 / 加载 / 底部 ===== */
+.pc-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 28rpx;
+  padding: 72rpx 40rpx;
+  border-radius: 24rpx;
+  background: #ffffff;
+  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.04);
+}
+
+.pc-empty-icon {
+  width: 112rpx;
+  height: 112rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 22rpx;
+  border-radius: 50%;
+  background: #eef4ff;
+  font-size: 52rpx;
+  line-height: 1;
+}
+
+.pc-empty-title {
+  color: #1a1a1a;
+  font-size: 32rpx;
+  font-weight: 600;
+}
+
+.pc-empty-desc {
+  margin-top: 12rpx;
+  color: #8a94a6;
+  font-size: 25rpx;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.pc-empty-btn {
+  margin-top: 32rpx;
+  padding: 20rpx 64rpx;
+  border-radius: 44rpx;
+  background: #2e6bff;
+  color: #ffffff;
+  font-size: 28rpx;
+  font-weight: 600;
+  box-shadow: 0 10rpx 22rpx rgba(46, 107, 255, 0.24);
+}
+
+.pc-empty-btn--hover {
+  opacity: 0.86;
+  transform: scale(0.96);
+  transform: scale(0.96); box-shadow: inset 0 2rpx 6rpx rgba(16, 32, 64, 0.16), inset 0 -1rpx 2rpx rgba(255, 255, 255, 0.08);
+}
+
+.pc-more {
+  padding: 20rpx 0 10rpx;
+  color: #b0b8c4;
+  font-size: 24rpx;
+  text-align: center;
+  letter-spacing: 1rpx;
+}
+
+.pc-more--loading {
+  color: #8a94a6;
+  animation: pc-more-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pc-more-pulse {
+  0%, 100% { opacity: 0.5; }
+  50%      { opacity: 1; }
+}
+
+/* ===== 获奖公示（活动结束结算后） ===== */
+.pc-awards {
+  margin-top: 22rpx;
+  padding: 28rpx 24rpx 12rpx;
+  border-radius: 24rpx;
+  background: #ffffff;
+  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.04);
+}
+
+.pc-awards-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 14rpx;
+  margin-bottom: 8rpx;
+}
+
+.pc-awards-title {
+  color: #1a1a1a;
+  font-size: 32rpx;
+  font-weight: 700;
+}
+
+.pc-awards-sub {
+  color: #8a94a6;
+  font-size: 22rpx;
+}
+
+.pc-award-group {
+  margin-top: 22rpx;
+}
+
+.pc-award-level {
+  display: inline-block;
+  padding: 6rpx 20rpx;
+  border-radius: 999rpx;
+  color: #ffffff;
+  font-size: 23rpx;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.pc-award-level--1 {
+  background: #e8a020;
+}
+
+.pc-award-level--2 {
+  background: #2e6bff;
+}
+
+.pc-award-level--3 {
+  background: #7d8aa0;
+}
+
+.pc-award-level--4 {
+  background: #4a9e7a;
+}
+
+.pc-award-level--5 {
+  background: #7a86b8;
+}
+
+.pc-award-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.pc-award-prize {
+  color: #e8a020;
+  font-size: 23rpx;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.pc-award-item {
+  display: flex;
+  align-items: center;
+  margin-top: 14rpx;
+  padding: 16rpx;
+  border-radius: 18rpx;
+  background: #f7f9fc;
+  transition: transform 0.35s cubic-bezier(0.34, 1.42, 0.6, 1), box-shadow 0.35s cubic-bezier(0.34, 1.42, 0.6, 1);
+}
+
+.pc-award-item--hover {
+  opacity: 0.9;
+  transform: scale(0.96);
+  transform: scale(0.96); box-shadow: inset 0 2rpx 6rpx rgba(16, 32, 64, 0.16), inset 0 -1rpx 2rpx rgba(255, 255, 255, 0.08);
+}
+
+.pc-award-cover {
+  width: 150rpx;
+  height: 112rpx;
+  flex-shrink: 0;
+  border-radius: 12rpx;
+  background: #eef1f5;
+}
+
+.pc-award-main {
+  flex: 1;
+  min-width: 0;
+  margin-left: 18rpx;
+  display: flex;
+  flex-direction: column;
+}
+
+.pc-award-name {
+  color: #1a1a1a;
+  font-size: 27rpx;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-award-author {
+  margin-top: 6rpx;
+  color: #7a869a;
+  font-size: 22rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-award-votes {
+  margin-top: 6rpx;
+  color: #2e6bff;
+  font-size: 23rpx;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 获奖作品对应奖品（每件作品行内展示） */
+.pc-award-gift {
+  margin-top: 6rpx;
+  color: #e8a020;
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-award-badge {
+  position: absolute;
+  top: 14rpx;
+  right: 14rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  color: #ffffff;
+  font-size: 20rpx;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* 前三名标识：作品卡片封面右上角（实时票数排名 1-3 且已有票），醒目金/银/铜渐变胶囊 */
+.pc-rank-badge {
+  position: absolute;
+  top: 14rpx;
+  right: 14rpx;
+  padding: 8rpx 16rpx;
+  border-radius: 999rpx;
+  color: #ffffff;
+  font-size: 22rpx;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 1rpx;
+  border: 2rpx solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 6rpx 16rpx rgba(16, 32, 64, 0.28);
+  z-index: 2;
+}
+
+.pc-rank-badge--1 {
+  background: linear-gradient(135deg, #ffd24d 0%, #ff9a1f 100%);
+  color: #5a3600;
+}
+
+.pc-rank-badge--2 {
+  background: linear-gradient(135deg, #e8eef7 0%, #9fb0c8 100%);
+  color: #2c3a52;
+}
+
+.pc-rank-badge--3 {
+  background: linear-gradient(135deg, #f3b98a 0%, #c7743e 100%);
+  color: #4a2408;
+}
+
+/* 第 4 名及以后：普通「第N名」标识（深色半透明底，与前三名金银铜区分） */
+.pc-rank-badge--other {
+  padding: 6rpx 14rpx;
+  background: rgba(15, 23, 42, 0.62);
+  color: #ffffff;
+  font-size: 20rpx;
+  font-weight: 600;
+  letter-spacing: 0;
+  border-color: rgba(255, 255, 255, 0.35);
+  box-shadow: 0 4rpx 12rpx rgba(16, 32, 64, 0.2);
+}
+
+.pc-award-badge--1 {
+  background: #e8a020;
+}
+
+.pc-award-badge--2 {
+  background: #2e6bff;
+}
+
+.pc-award-badge--3 {
+  background: #7d8aa0;
+}
+
+.pc-award-badge--4 {
+  background: #4a9e7a;
+}
+
+.pc-award-badge--5 {
+  background: #7a86b8;
+}
+
+/* ===== 小屏 / 窄屏适配 ===== */
+@media (max-width: 350px) {
+  .pc-page {
+    padding-left: 20rpx;
+    padding-right: 20rpx;
+  }
+
+  .pc-hero {
+    padding: 28rpx 22rpx 24rpx;
+  }
+
+  .pc-hero-title {
+    font-size: 36rpx;
+  }
+
+  .pc-stat-num {
+    font-size: 34rpx;
+  }
+
+  .pc-hero-intro {
+    font-size: 23rpx;
+  }
+
+  .pc-btn {
+    height: 76rpx;
+    font-size: 26rpx;
+  }
+
+  .pc-card {
+    width: calc(50% - 8rpx);
+    margin-bottom: 16rpx;
+  }
+
+  .pc-card-body {
+    padding: 14rpx 14rpx 16rpx;
+  }
+}
+
+/* ===== 动效降级：用户关闭动效 / 系统减弱动效 ===== */
+.fx-off .pc-hero-glow,
+.fx-off .pc-phase-dot.is-live,
+.fx-off .pc-votes--bump,
+.fx-off .pc-more--loading {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pc-hero-glow,
+  .pc-phase-dot.is-live,
+  .pc-votes--bump,
+  .pc-more--loading {
+    animation: none;
+  }
+
+  .pc-sort-item,
+  .pc-vote-btn,
+  .pc-award-item {
+    transition: none;
+  }
+}
+
+/* ===== 搜索作品（排序栏上方，按序号 / 标题） ===== */
+.pc-search {
+  margin-top: 22rpx;
+  padding: 0 2rpx;
+}
+
+.pc-search-box {
+  display: flex;
+  align-items: center;
+  height: 80rpx;
+  padding: 0 10rpx 0 24rpx;
+  border-radius: 40rpx;
+  background: #ffffff;
+  box-shadow: 0 6rpx 18rpx rgba(23, 32, 57, 0.05);
+}
+
+.pc-search-icon {
+  width: 34rpx;
+  height: 34rpx;
+  flex-shrink: 0;
+  opacity: 0.55;
+}
+
+.pc-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 80rpx;
+  margin-left: 14rpx;
+  color: #1a1a1a;
+  font-size: 27rpx;
+}
+
+.pc-search-ph {
+  color: #a3acba;
+  font-size: 26rpx;
+}
+
+.pc-search-clear {
+  flex-shrink: 0;
+  width: 50rpx;
+  height: 50rpx;
+  line-height: 46rpx;
+  text-align: center;
+  color: #9aa4b2;
+  font-size: 38rpx;
+}
+
+.pc-search-btn {
+  flex-shrink: 0;
+  height: 60rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 30rpx;
+  border-radius: 30rpx;
+  background: #2e6bff;
+  color: #ffffff;
+  font-size: 25rpx;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pc-search-btn--hover {
+  opacity: 0.86;
+  transform: scale(0.96);
+  box-shadow: inset 0 2rpx 6rpx rgba(16, 32, 64, 0.16), inset 0 -1rpx 2rpx rgba(255, 255, 255, 0.08);
+}
+
+
+/* ===== 往期回顾提示条（顶部期次胶囊已移除，改由工具栏「回顾往期」进入）===== */
+.pc-past-tip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-bottom: 18rpx;
+  padding: 16rpx 22rpx;
+  border-radius: 16rpx;
+  background: #eef3ff;
+  border: 2rpx solid #dbe6ff;
+}
+
+.pc-past-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 24rpx;
+  color: #4c5f86;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-past-back {
+  flex-shrink: 0;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #2e6bff;
+}
+
+.pc-past-back--hover {
+  opacity: 0.75;
+}

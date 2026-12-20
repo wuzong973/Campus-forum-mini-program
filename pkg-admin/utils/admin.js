@@ -47,6 +47,10 @@ module.exports = {
   savePushGroup: (id, data) => request.put('/config/push-group/' + id, data, true),
   deletePushGroup: (id) => request.del('/config/push-group/' + id, {}, true),
   // 驾校运营位（config.manage）：列表页横幅、筛选标签池、学车指南自定义页
+  // 微信群播报「横线下方内容」（config.manage）：scope=post 帖子播报 / errand 跑腿播报，两块独立维护；
+  // 文字+链接条目，保存后下一条播报生效
+  broadcastFooter: (scope) => request.get('/config/broadcast-footer', { scope: scope || 'post' }, true, { silent: true }),
+  saveBroadcastFooter: (scope, items) => request.put('/config/broadcast-footer', { scope: scope || 'post', items }, true),
   drivingPromo: () => request.get('/config/driving-promo', {}, true, { silent: true }),
   saveDrivingPromo: (data) => request.put('/config/driving-promo', data, true),
   drivingServiceTags: () => request.get('/config/driving-service-tags', {}, true, { silent: true }),
@@ -60,6 +64,31 @@ module.exports = {
   createService: (data) => post('/services', data),
   updateService: (id, data) => put('/services/' + id, data),
   deleteService: (id) => del('/services/' + id),
+  // ===== 校园摄影大赛（2026-12-16；多期次 2026-12-17）：与前台作品展示页读同一套表（photo_contest_*） =====
+  // 期次管理：列表（含草稿/归档）、复制新建一期、发布草稿或重新开启、归档往期
+  contestList: () => get('/contest/list'),
+  createContest: (data) => post('/contest/create', data || {}),
+  publishContest: (id) => post('/contest/' + id + '/publish', {}),
+  archiveContest: (id) => post('/contest/' + id + '/archive', {}),
+  unarchiveContest: (id) => post('/contest/' + id + '/unarchive', {}),
+  deleteContest: (id) => del('/contest/' + id),
+  // 以下单期接口均带 contestId（缺省为当前默认期次）
+  contestOverview: (contestId) => get('/contest/overview', contestId ? { contestId } : {}),
+  contestEntries: (data) => get('/contest/entries', data),
+  contestParticipants: (data) => get('/contest/participants', data),
+  updateContestParticipant: (id, data) => put('/contest/participants/' + id, data || {}),
+  deleteContestParticipant: (id) => del('/contest/participants/' + id),
+  auditContestEntry: (id, data) => post('/contest/entries/' + id + '/audit', data || {}),
+  // 批量下架 / 恢复作品（ids: 数组，action: remove | restore；带 contestId）
+  batchAuditContestEntries: (ids, action, note, contestId) => post('/contest/entries/batch-audit', { ids: ids || [], action, note: note || '', contestId: contestId || undefined }),
+  updateContest: (data) => put('/contest', data || {}),
+  // 获奖名单导出（含领奖联系方式）与获奖公示海报数据（分组 + 活动页小程序码）
+  contestAwardExport: (contestId) => get('/contest/awards/export', contestId ? { contestId } : {}),
+  contestAwardPoster: (contestId) => get('/contest/award-poster', contestId ? { contestId } : {}),
+  // 立即结算 / 重新结算（换名额或下架违规作品后重算获奖名单；data 里带 contestId）
+  settleContest: (data) => post('/contest/settle', data || {}),
+  // 删除违规摄影评论（管理员可删任意一条，服务端按 content.manage 校验；举报面板一键处理用）
+  deleteContestComment: (commentId) => request.del('/contest/comment/' + commentId, {}, true),
   // 找驾校内容管理（config.manage 权限）
   drivingSchools: () => get('/driving-schools'),
   createDrivingSchool: (data) => post('/driving-schools', data),

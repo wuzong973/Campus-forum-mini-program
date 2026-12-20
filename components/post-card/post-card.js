@@ -22,6 +22,9 @@ Component({
     viewText: "0 浏览",
     authorName: "校园同学",
     certLabel: "",
+    // 头像加载失败兜底：旧头像文件被删/网络失败时 image 会露出容器浅灰底（空白圆），
+    // 失败后切到包内默认头像，避免整张卡片头像空白（2026-12-20）
+    avatarFailed: false,
     // 展示标题：交易帖 = 描述第一行（「第一行默认为标题」），普通帖 = 独立标题字段
     titleText: "",
     displayContent: "",
@@ -51,6 +54,12 @@ Component({
     likeFly: false,
   },
   observers: {
+    // 头像地址变化才重置失败标记（不能跟着 likeCount 等无关字段重置，否则每次点赞都会重试坏地址）
+    "post.avatarUrl": function (avatarUrl) {
+      if (avatarUrl === this._lastAvatarUrl) return
+      this._lastAvatarUrl = avatarUrl
+      if (this.data.avatarFailed) this.setData({ avatarFailed: false })
+    },
     "post.createdAt, post.title, post.content, post.images, post.viewCount, post.nickName, post.certLabel, post.components": function (
       createdAt,
       title,
@@ -81,6 +90,7 @@ Component({
   lifetimes: {
     attached() {
       const post = this.data.post;
+      this._lastAvatarUrl = post && post.avatarUrl;
       // 交易帖「第一行默认为标题」：标题行取描述首行，正文只显示首行之后的剩余内容
       const split = format.splitTradeTitle(post);
       this.setData({
@@ -158,6 +168,12 @@ Component({
       const current = e.currentTarget.dataset.url;
       const urls = ((this.data.post || {}).images || []).filter((url) => typeof url === "string" && url);
       if (current && urls.length) wx.previewImage({ current, urls, showmenu: true });
+    },
+
+    // 头像加载失败兜底：切到包内默认头像（若原地址就是默认头像则不再 setData，避免死循环）
+    onAvatarError() {
+      if (this.data.avatarFailed) return;
+      this.setData({ avatarFailed: true });
     },
 
     onImageError(e) {

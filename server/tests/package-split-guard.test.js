@@ -26,7 +26,9 @@ const project = JSON.parse(read('project.config.json'))
 const SUBPKG = app.subPackages.map((s) => s.root)
 
 const MAIN_LIMIT = 2 * 1024 * 1024
-const MEDIA_LIMIT = 700 * 1024
+// 2026-12-17：首页分类栏新增 3 枚 AI 分类图标（assets/icons/category/*.png，共约 63 KB，按「画质优先」不降采样），
+// 图片总量 686 → 752.5 KB → 阈值由 700 调到 780 KB；仍只守「防增长」，新增大量资源仍需拆包 / 走 CDN。
+const MEDIA_LIMIT = 780 * 1024
 const MEDIA_RE = /\.(png|jpe?g|gif|webp|bmp|svg|mp3|m4a|aac|wav|ogg)$/i
 
 // packOptions.ignore：主包体积必须按「真实打包结果」算，否则 docs/、server/ 会把数字撑爆

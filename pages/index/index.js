@@ -32,6 +32,53 @@ const CAMPUS_SERVICE_IDS = campusServices.SERVICES.reduce((map, item) => {
   return map
 }, {})
 
+// 摄影作品参赛号展示：1 → 001
+function padContestNo(n) {
+  const s = String(Number(n) || 0)
+  return s.length >= 3 ? s : ('000' + s).slice(-3)
+}
+
+// 名次标识（与摄影大赛首页同口径）：有票才显示；前三名金/银/铜奖牌样式，第 4 名起普通「第N名」；已有获奖徽标不叠加
+function photoRankBadgeOf(item) {
+  if (item.awardText) return null
+  const rank = Number(item.liveRank) || 0
+  if (!(Number(item.voteCount) > 0) || rank < 1) return null
+  if (rank <= 3) {
+    const text = rank === 1 ? '🥇 第1名' : (rank === 2 ? '🥈 第2名' : '🥉 第3名')
+    return { rankBadgeText: text, rankBadgeClass: 'photo-rank-badge--' + rank }
+  }
+  return { rankBadgeText: '第' + rank + '名', rankBadgeClass: 'photo-rank-badge--other' }
+}
+
+// 首页「校园摄影」作品卡：补齐参赛号 / 作者首字兜底 / 名次标识（与摄影大赛首页同口径）
+function decoratePhotoEntry(item) {
+  const author = item.author || {}
+  const name = author.nickName || author.displayName || '参赛选手'
+  const badge = photoRankBadgeOf(item) || {}
+  return Object.assign({}, item, {
+    noText: padContestNo(item.entryNo),
+    authorChar: name.slice(0, 1),
+    rankBadgeText: badge.rankBadgeText || '',
+    rankBadgeClass: badge.rankBadgeClass || '',
+    author: Object.assign({}, author, { nickName: name })
+  })
+}
+
+// 首页「校园摄影」今日投票进度（已投 / 剩余 / 占比），与摄影大赛首页状态条同口径
+function buildPhotoQuota(me, contest) {
+  const limit = Number(contest && contest.dailyVoteLimit) || 10
+  const used = Math.max(0, Math.min(limit, Number(me && me.usedToday) || 0))
+  const remaining = me && me.remainingToday !== undefined && me.remainingToday !== null
+    ? Math.max(0, Number(me.remainingToday) || 0)
+    : Math.max(limit - used, 0)
+  return {
+    limit,
+    used,
+    remaining,
+    pct: limit > 0 ? Math.round(used / limit * 100) : 0
+  }
+}
+
 const POSTS_CACHE_KEY = 'home_posts_cache'
 const PENDING_POST_KEY = 'home_pending_post'
 const POST_VIEW_SYNC_KEY = 'post_view_sync'
@@ -79,6 +126,21 @@ Page({
     isHotCategory: false,
     // 「校园交易」分类走双列商品卡（与独立交易页同款 trade-card），其余分类仍是帖子卡
     isTradeCategory: false,
+    // 「校园摄影」分类走摄影大赛作品双列网格（接口同摄影大赛首页公开列表）
+    isPhotoCategory: false,
+    photoContest: null,
+    photoEntries: [],
+    photoTotal: 0,
+    photoPage: 1,
+    photoHasMore: false,
+    photoLoading: false,
+    photoVotingId: 0,
+    photoJustVotedId: 0,
+    // 首页摄影分类：当前登录用户今日投票进度（未登录为 null）
+    photoQuota: null,
+    // 首页摄影投票成功动效弹层（投票成功，作者人气 +1）
+    photoVotePopVisible: false,
+    photoVotePopRemain: -1,
     hotPosts: [],
     hotRankGroups: [],
     hotLoading: false,
@@ -260,6 +322,12 @@ Page({
     this.consumePostStateSync()
     this.consumePendingCategory()
     this.loadHotPosts()
+    // 从作品详情/投稿页返回时刷新摄影作品列表（票数、新作品即时可见）
+    if (this.data.isPhotoCategory) this.loadPhotoEntries(1, true)
+    // 首页 tab 常驻：onLoad 只拉一次列表，切回首页时静默刷新已加载帖子的头像/昵称/认证标签。
+    // 否则用户换头像后，别人端会一直拿着旧 avatarUrl（旧文件失效即 404 空白圆，2026-12-20）
+    if (this._homeShownOnce) this.refreshPostFields()
+    else this._homeShownOnce = true
   },
 
   // 切走首页时兜底复位热榜触摸状态，防止 touchend 丢失后下拉刷新被永久禁用
@@ -344,6 +412,10 @@ Page({
   },
 
   onUnload() {
+    if (this._photoPopTimer) {
+      clearTimeout(this._photoPopTimer)
+      this._photoPopTimer = null
+    }
     if (this.liquidTab) {
       this.liquidTab.destroy()
       this.liquidTab = null
@@ -355,6 +427,10 @@ Page({
     if (this._bannerFxTimer) {
       clearTimeout(this._bannerFxTimer)
       this._bannerFxTimer = null
+    }
+    if (this._photoBumpTimer) {
+      clearTimeout(this._photoBumpTimer)
+      this._photoBumpTimer = null
     }
   },
 
@@ -493,9 +569,10 @@ Page({
       services: [],
       allServices: [],
       serviceIndicatorCurrent: 0,
-      // 「校园交易」分类 tab 按需求放在「表白交友」右边（独立交易页仍保留，tab 栏加号/全部服务页直达）；
-      // 该分类帖子依旧不进「最新」流（服务端 LATEST_EXCLUDED_CATEGORY）
-      categories: ['最新', '吃瓜爆料', '日常话题', '表白交友', '校园交易', '失物寻物', '树洞吐槽', '组队拼车'],
+      // 主题分类统一收敛（2026-12-17）：仅保留「树洞消息」「校园摄影」「校园交易」三项，从左到右依次排列；
+      // 「树洞消息」为普通帖子统一主题（默认选中），「校园摄影」展示摄影大赛公开作品（不走帖子接口），
+      // 「校园交易」展示交易帖子（双列交易卡片）
+      categories: ['树洞消息', '校园摄影', '校园交易'],
       banners: bannerUtil.buildHomeBanners({ services: [] })
     })
   },
@@ -664,9 +741,9 @@ Page({
   },
 
   fetchPosts(page, reset, silent) {
-    const category = this.data.activeCategory > 0
-      ? this.data.categories[this.data.activeCategory]
-      : ''
+    // 主题分类收敛后没有「最新」tab：当前分类名即筛选条件（「校园摄影」不走帖子接口，防御性置空）
+    const activeName = this.data.categories[this.data.activeCategory] || ''
+    const category = activeName === '校园摄影' ? '' : activeName
     if (!silent) this.setData({ loading: true })
     return api.getPostList({ page, pageSize: this.data.pageSize, category }).then((res) => {
       const normalizedList = (res.list || []).map((item) => api.normalizePost(item))
@@ -685,6 +762,38 @@ Page({
     }).catch(() => {
       this.setData({ loading: false, skeleton: false })
     })
+  },
+
+  // 切回首页时静默刷新已加载帖子的展示字段（头像/昵称/认证标签）：
+  // 只按 id 回填字段，不增删、不重排列表，避免影响滚动位置与已加载分页；失败静默。
+  refreshPostFields() {
+    const posts = this.data.posts || []
+    if (!posts.length || this.data.isPhotoCategory || this.data.loading) return
+    const activeName = this.data.categories[this.data.activeCategory] || ''
+    const category = activeName === '校园摄影' ? '' : activeName
+    const pageSize = Math.min(this.data.pageSize * Math.max(1, this.data.page), 50)
+    return api.getPostList({ page: 1, pageSize, category }).then((res) => {
+      const list = (res && res.list) || []
+      if (!list.length) return
+      const freshById = {}
+      list.forEach((item) => {
+        const fresh = api.normalizePost(item)
+        freshById[fresh.id] = fresh
+      })
+      const patch = {}
+      let changed = false
+      posts.forEach((item, index) => {
+        const fresh = freshById[item.id]
+        if (!fresh) return
+        ;['avatarUrl', 'nickName', 'certLabel'].forEach((key) => {
+          if (fresh[key] !== undefined && fresh[key] !== item[key]) {
+            patch['posts[' + index + '].' + key] = fresh[key]
+            changed = true
+          }
+        })
+      })
+      if (changed) this.setData(patch)
+    }).catch(() => {})
   },
 
   // scroll-view 的 bindscroll 事件，节流降频降低 setData 次数
@@ -760,7 +869,9 @@ Page({
     this.setData({ refreshing: true, navVisible: true })
     const job = this.data.isHotCategory
       ? Promise.resolve(this.loadHotPosts())
-      : Promise.all([this.fetchPosts(1, true, true), this.loadHotPosts()])
+      : this.data.isPhotoCategory
+        ? Promise.resolve(this.loadPhotoEntries(1, true))
+        : Promise.all([this.fetchPosts(1, true, true), this.loadHotPosts()])
     Promise.resolve(job).then(() => {
       this.setData({ refreshing: false })
     }).catch(() => {
@@ -771,6 +882,7 @@ Page({
 
   onRefresh() {
     if (this.data.isHotCategory) this.loadHotPosts()
+    else if (this.data.isPhotoCategory) this.loadPhotoEntries(1, true)
     else this.fetchPosts(1, true, true)
     wx.showToast({ title: '已刷新', icon: 'success' })
   },
@@ -911,10 +1023,10 @@ Page({
       wx.navigateTo({ url: '/pkg-schedule/schedule-grade/index' })
       return
     }
-    // 失物招领：切换到首页"失物寻物"分类
+    // 失物招领：切换到首页「树洞消息」分类（主题已收敛，普通帖子统一在树洞消息）
     if (item.name === '失物招领') {
       wx.vibrateShort({ type: 'light' })
-      this.applyCategoryByName('失物寻物')
+      this.applyCategoryByName('树洞消息')
       return
     }
     // 二手闲置/校园交易：切到首页「校园交易」分类（交易内容已同步「最新」流，不再单独落交易大厅页）
@@ -1119,19 +1231,146 @@ Page({
 
   applyCategoryByIndex(index) {
     if (index < 0 || index >= this.data.categories.length) return
-    const isHotCategory = this.data.categories[index] === '最热'
-    const isTradeCategory = this.data.categories[index] === '校园交易'
-    this.setData({ activeCategory: index, page: 1, skeleton: !isHotCategory, isHotCategory, isTradeCategory })
+    const name = this.data.categories[index]
+    const isHotCategory = name === '最热'
+    const isTradeCategory = name === '校园交易'
+    const isPhotoCategory = name === '校园摄影'
+    this.setData({
+      activeCategory: index,
+      page: 1,
+      skeleton: !isHotCategory && !isPhotoCategory,
+      isHotCategory,
+      isTradeCategory,
+      isPhotoCategory
+    })
     this.liquidTab.moveTo(index)
     // 切分类后回到顶部（scrollTop 绑定值原本一直是 0，直接 setData 0 不会触发滚动）
     this.scrollContentToTop()
     if (isHotCategory) this.loadHotPosts()
+    else if (isPhotoCategory) this.loadPhotoEntries(1, true)
     else this.fetchPosts(1, true, false)
   },
 
-  // 失物招领等功能入口：切到首页"失物寻物"分类并回到顶部
+  // ===== 校园摄影分类：摄影大赛公开作品（双列网格，分页加载） =====
+  // 今日投票进度（今日剩余票 / 已投占比）：仅登录用户请求，静默失败不影响列表
+  loadPhotoQuota() {
+    const auth = require('../../utils/auth')
+    if (!auth.isLoggedIn()) {
+      if (this.data.photoQuota) this.setData({ photoQuota: null })
+      return Promise.resolve()
+    }
+    return api.getContestOverview().then((res) => {
+      const me = res && res.me
+      const contest = (res && res.contest) || this.data.photoContest || {}
+      if (!me) {
+        if (this.data.photoQuota) this.setData({ photoQuota: null })
+        return
+      }
+      this.setData({ photoQuota: buildPhotoQuota(me, contest) })
+    }).catch(() => {})
+  },
+
+  loadPhotoEntries(page, reset) {
+    const seq = (this._photoSeq = (this._photoSeq || 0) + 1)
+    if (reset) {
+      this.setData({ photoLoading: true, photoEntries: [], photoPage: 1, photoHasMore: false })
+      this.loadPhotoQuota()
+    } else {
+      this.setData({ photoLoading: true })
+    }
+    // 首页「校园摄影」分类默认按投票数排序（票数最高在前；服务端 hot = vote_count DESC）
+    return api.getContestEntries({ page, pageSize: 10, sort: 'hot' }).then((res) => {
+      if (seq !== this._photoSeq) return
+      const list = ((res && res.list) || []).map(decoratePhotoEntry)
+      const entries = reset ? list : this.data.photoEntries.concat(list)
+      this.setData({
+        photoEntries: entries,
+        photoTotal: Number(res && res.total) || entries.length,
+        photoContest: (res && res.contest) || this.data.photoContest,
+        photoPage: page,
+        photoHasMore: !!(res && res.hasMore),
+        photoLoading: false
+      })
+    }).catch(() => {
+      if (seq !== this._photoSeq) return
+      this.setData({ photoLoading: false })
+    })
+  },
+
+  onPhotoTap(e) {
+    const id = e.currentTarget.dataset.id
+    if (!id) return
+    wx.navigateTo({ url: '/pkg-feature/pages/photo-contest/detail?id=' + id })
+  },
+
+  onPhotoGoContest() {
+    wx.navigateTo({ url: '/pkg-feature/pages/photo-contest/index' })
+  },
+
+  onPhotoVoteTap(e) {
+    const id = Number(e.currentTarget.dataset.id)
+    if (!id) return
+    const auth = require('../../utils/auth')
+    if (this.data.photoVotingId) return
+    if (this.data.photoQuota && this.data.photoQuota.remaining === 0) {
+      wx.showToast({ title: '今日票已用完，明天再来', icon: 'none' })
+      return
+    }
+    // 未登录也可投票：静默获取游客身份（不弹登录页）并加载今日票数后再继续
+    if (!auth.isLoggedIn()) {
+      this.setData({ photoVotingId: -1 })
+      return wechat.ensureLogin().then(() => this.loadPhotoQuota()).then(() => {
+        this.setData({ photoVotingId: 0 })
+        if (this.data.photoQuota && this.data.photoQuota.remaining === 0) {
+          wx.showToast({ title: '今日票已用完，明天再来', icon: 'none' })
+          return
+        }
+        return this.onPhotoVoteTap(e)
+      }).catch(() => {
+        this.setData({ photoVotingId: 0 })
+        wx.showToast({ title: '网络异常，请重试', icon: 'none' })
+      })
+    }
+    this.setData({ photoVotingId: id })
+    return api.voteContestEntry(id, 1).then((res) => {
+      const entries = this.data.photoEntries.map((item) => Number(item.id) === id
+        ? Object.assign({}, item, {
+          voteCount: res.voteCount,
+          myVotes: (Number(item.myVotes) || 0) + 1
+        })
+        : item)
+      const patch = { photoEntries: entries, photoVotingId: 0, photoJustVotedId: id }
+      if (res && (res.usedToday !== undefined || res.remainingToday !== undefined)) {
+        patch.photoQuota = buildPhotoQuota(
+          { usedToday: res.usedToday, remainingToday: res.remainingToday },
+          this.data.photoContest || {}
+        )
+      }
+      const remain = Number(res && res.remainingToday)
+      patch.photoVotePopVisible = true
+      patch.photoVotePopRemain = Number.isFinite(remain) ? remain : -1
+      this.setData(patch)
+      if (this._photoBumpTimer) clearTimeout(this._photoBumpTimer)
+      this._photoBumpTimer = setTimeout(() => {
+        this._photoBumpTimer = null
+        this.setData({ photoJustVotedId: 0 })
+      }, 520)
+      if (this._photoPopTimer) clearTimeout(this._photoPopTimer)
+      this._photoPopTimer = setTimeout(() => {
+        this._photoPopTimer = null
+        this.setData({ photoVotePopVisible: false })
+      }, 1600)
+    }).catch((err) => {
+      this.setData({ photoVotingId: 0 })
+      wx.showToast({ title: (err && err.message) || '投票失败，请重试', icon: 'none' })
+    })
+  },
+
+  // 失物招领等功能入口：切到首页对应分类并回到顶部
+  // 主题已收敛为「树洞消息」「校园摄影」「校园交易」三项：旧分类名（失物寻物等）统一归到「树洞消息」
   applyCategoryByName(name) {
-    const index = this.data.categories.indexOf(name)
+    const normalized = (name === '校园摄影' || name === '校园交易') ? name : '树洞消息'
+    const index = this.data.categories.indexOf(normalized)
     if (index < 0) {
       wx.showToast({ title: '「' + name + '」分类暂不可用', icon: 'none' })
       return
@@ -1612,8 +1851,9 @@ Page({
 
   getHomeRefreshLoaders() {
     return [
-      () => this.fetchPosts(1, true, true),
+      () => (this.data.isPhotoCategory ? Promise.resolve() : this.fetchPosts(1, true, true)),
       () => this.loadHotPosts(),
+      () => (this.data.isPhotoCategory ? this.loadPhotoEntries(1, true) : Promise.resolve()),
       () => this.loadServices(),
       () => this.loadTodaySchedule()
     ]
@@ -1635,6 +1875,11 @@ Page({
 
   onReachBottom() {
     if (this.data.isHotCategory) return
+    if (this.data.isPhotoCategory) {
+      if (!this.data.photoHasMore || this.data.photoLoading) return
+      this.loadPhotoEntries(this.data.photoPage + 1, false)
+      return
+    }
     if (!this.data.hasMore || this.data.loading) return
     this.fetchPosts(this.data.page + 1, false, false)
   }

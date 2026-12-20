@@ -1,0 +1,121 @@
+/* 校园摄影大赛 · 作品投票海报（一屏布局：海报完整可见 + 底部操作区固定可见，不裁切不滚动） */
+.pc-poster-page {
+  height: 100vh;
+  overflow: hidden;
+  background: #1a1a2e;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24rpx 24rpx calc(20rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+
+.pc-poster-stage {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pc-poster-container {
+  border-radius: 16rpx;
+  overflow: hidden;
+  box-shadow: 0 12rpx 36rpx rgba(0, 0, 0, 0.36);
+}
+
+.pc-poster-image {
+  display: block;
+  border-radius: 16rpx;
+  background: #2f7bff;
+}
+
+.pc-poster-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 80rpx 0;
+}
+
+.pc-poster-spinner {
+  width: 48rpx;
+  height: 48rpx;
+  border: 4rpx solid rgba(255, 255, 255, 0.2);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: pc-poster-spin 0.8s linear infinite;
+}
+
+@keyframes pc-poster-spin {
+  to { transform: rotate(360deg); }
+}
+
+.pc-poster-loading-text {
+  margin-top: 24rpx;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 28rpx;
+}
+
+.pc-poster-actions {
+  flex-shrink: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 12rpx;
+}
+
+.pc-poster-tip {
+  margin-bottom: 12rpx;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 21rpx;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.pc-poster-btns {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+}
+
+.pc-poster-btn {
+  flex: 1;
+  min-width: 0;
+  height: 84rpx;
+  padding: 0 16rpx;
+  background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+  border-radius: 42rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  box-sizing: border-box;
+}
+
+.pc-poster-btn--primary {
+  background: linear-gradient(90deg, #ff5fa2 0%, #6b8cff 100%);
+  box-shadow: 0 10rpx 22rpx rgba(107, 116, 255, 0.28);
+}
+
+.pc-poster-btn--hover {
+  opacity: 0.86;
+  transform: scale(0.96);
+}
+
+.pc-poster-retry {
+  flex: none;
+  margin-top: 24rpx;
+  width: 60%;
+}
+
+.pc-poster-icon-img {
+  width: 38rpx;
+  height: 38rpx;
+  border-radius: 8rpx;
+}

@@ -34,6 +34,54 @@ function campusText(campus) {
   return group ? group.name : '全部校区'
 }
 
+// 校园摄影大赛卡片状态：按后台配置的真实赛程显示（征集中 / 投票中 / 已结束 · 获奖公示），不再写死「进行中」
+function contestCardOf(contest) {
+  const c = contest || {}
+  const title = c.title || '校园摄影大赛'
+  const maxEntries = Number(c.maxEntriesPerUser) || 1
+  const quotaText = '每人 1 次 · 最多 ' + maxEntries + ' 件'
+  if (Number(c.status) !== 1) {
+    return {
+      contestTitle: title,
+      contestCover: c.coverUrl || '',
+      contestBadgeText: '已结束',
+      contestBadgeClass: 'ended',
+      contestMetaText: c.settled ? '已结束 · 获奖公示' : '活动已结束',
+      contestQuotaText: quotaText
+    }
+  }
+  if (c.entryOpen) {
+    const entryEnd = shortDate(c.entryCloseAt)
+    return {
+      contestTitle: title,
+      contestCover: c.coverUrl || '',
+      contestBadgeText: '征集中',
+      contestBadgeClass: 'signing',
+      contestMetaText: entryEnd ? '征集中 · 投稿截止 ' + entryEnd : '即日起 · 作品征集中',
+      contestQuotaText: quotaText
+    }
+  }
+  if (c.voteOpen) {
+    const voteEnd = shortDate(c.voteCloseAt)
+    return {
+      contestTitle: title,
+      contestCover: c.coverUrl || '',
+      contestBadgeText: '投票中',
+      contestBadgeClass: 'signing',
+      contestMetaText: voteEnd ? '投票中 · 截止 ' + voteEnd : '投票进行中',
+      contestQuotaText: quotaText
+    }
+  }
+  return {
+    contestTitle: title,
+    contestCover: c.coverUrl || '',
+    contestBadgeText: '未开始',
+    contestBadgeClass: 'notStarted',
+    contestMetaText: '即将开始 · 敬请期待',
+    contestQuotaText: quotaText
+  }
+}
+
 Page({
   data: {
     tabs: TABS,
@@ -49,7 +97,25 @@ Page({
     showActivityIndexSubscribeEntry: false,
     activityIndexSubscribeChecked: false,
     // 动效降级：低端机或用户在「设置 → 显示 → 卡片动效」关闭时为 true，挂 .fx-off
-    fxOff: false
+    fxOff: false,
+    // 校园摄影大赛期次卡片（多期次 2026-12-17）：每一期一张独立卡片，最新期在前；
+    // 默认兜底一张，进入页面后按 /contest/editions 逐期刷新标题 / 封面 / 徽标 / 赛程文案
+    contestCards: [{
+      contestId: 0,
+      editionNo: 0,
+      contestTitle: '校园摄影大赛',
+      contestCover: '',
+      contestBadgeText: '进行中',
+      contestBadgeClass: 'signing',
+      contestMetaText: '即日起 · 作品征集中',
+      contestQuotaText: '每人 1 次 · 最多 1 件',
+      joined: false,
+      active: true,
+      archived: false,
+      statusText: ''
+    }],
+    // 当前用户是否参加过任意一期摄影大赛（已领参赛号）：决定「我的参与」tab 空态是否展示
+    contestJoined: false
   },
 
   onShow() {
@@ -62,9 +128,40 @@ Page({
       // 每次进入/返回都刷新（新发布/新报名即时可见）
       this.setData({ page: 1, list: [], loaded: false })
       this.loadList(1)
+      // 摄影大赛卡片状态随赛程变化（征集中 / 投票中 / 已结束 · 获奖公示），每次进入同步一次
+      this.loadContestCard()
       // 订阅状态可能在设置页被改动（开启/关闭「活动订阅」），每次进入都重算入口显隐
       this.refreshActivityIndexSubscribeEntry()
     })
+  },
+
+  // 校园摄影大赛期次卡片（多期次 2026-12-17）：拉取公开期次列表，每期一张独立卡片（最新期在前）；
+  // 按每期真实阶段更新标题 / 徽标 / 赛程文案（失败静默保留默认兜底）
+  loadContestCard() {
+    return api.getContestEditions().then((res) => {
+      const list = (res && res.list) || []
+      if (!list.length) return
+      const cards = list.map((edition) => {
+        const c = edition || {}
+        const card = contestCardOf(c)
+        const no = Number(c.editionNo) || 0
+        return Object.assign({}, card, {
+          contestId: Number(c.id) || 0,
+          editionNo: no,
+          // 卡片标题完全按管理员填写的标题展示，不再自动加「第N期」前缀
+          contestTitle: card.contestTitle,
+          joined: !!c.joined,
+          active: !!c.active,
+          archived: !!c.archived,
+          statusText: c.statusText || ''
+        })
+      })
+      this.setData({
+        contestCards: cards,
+        // 参加过任意一期 →「我的参与」tab 按 item.joined 展示对应期次的卡片
+        contestJoined: cards.some((item) => item.joined)
+      })
+    }).catch(() => {})
   },
 
   // ===== 顶部「订阅活动消息提醒」入口 =====
@@ -100,6 +197,7 @@ Page({
   // 「报名中」tab 点击是活动订阅授权的真实用户手势入口（见 chooseTab）
 
   onPullDownRefresh() {
+    this.loadContestCard()
     this.loadList(1, () => wx.stopPullDownRefresh())
   },
 
@@ -156,6 +254,13 @@ Page({
       this.setData({ loaded: true, loading: false })
       if (typeof done === 'function') done()
     })
+  },
+
+  // 校园摄影大赛入口（2026-12-16；多期次 2026-12-17 每期卡片带 contestId）：进入对应期次的作品展示页
+  onPhotoContestTap(e) {
+    wx.vibrateShort({ type: 'light' })
+    const id = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id) || 0
+    wx.navigateTo({ url: '/pkg-feature/pages/photo-contest/index' + (id ? '?contestId=' + id : '') })
   },
 
   onActivityTap(e) {

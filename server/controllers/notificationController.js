@@ -58,8 +58,11 @@ exports.list = async (req, res) => {
           // 互动通知展示信息：优先快照，历史通知回退到点赞者资料/帖子标题
           actorUserId: anonPersona ? 0 : (item.actor_user_id || 0),
           actorNick: item.actor_nick || item.actor_real_nick || '',
+          // 头像取数顺序（2026-12-20）：匿名形象必须守住快照（avatar1 素材池，不能换成真实头像）；
+          // 其余通知优先用 sys_user 的实时头像，快照只在用户已注销/查不到时兜底 ——
+          // 快照是写入时冻结的 URL，用户换头像后旧文件一旦失效（被清理/丢失）就会永久 404 空白圆。
           actorAvatar: normalizeActorAvatar(
-            item.actor_avatar || item.actor_real_avatar,
+            anonPersona ? item.actor_avatar : (item.actor_real_avatar || item.actor_avatar),
             item.actor_nick || item.actor_real_nick,
           ),
           postTitle: item.post_title || item.related_post_title || '',

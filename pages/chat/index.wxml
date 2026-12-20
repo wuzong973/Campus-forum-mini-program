@@ -12,7 +12,7 @@
           hover-class="back-post-hover press-spring"
           hover-stay-time="80"
           catchtap="onBackToPost"
-        >回到帖子</view>
+        >{{backToPostLabel}}</view>
       </view>
     </view>
   </view>

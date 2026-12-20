@@ -1,0 +1,28 @@
+<view class="ap-page">
+  <view class="ap-stage">
+    <view class="ap-loading" wx:if="{{generating}}">
+      <view class="ap-spinner"></view>
+      <text class="ap-loading-text">公示海报生成中…</text>
+    </view>
+
+    <view class="ap-loading" wx:elif="{{loadError}}">
+      <text class="ap-loading-text">{{loadError}}</text>
+      <view class="ap-btn ap-retry spring-btn" hover-class="press-spring ap-btn--hover" hover-stay-time="80" bindtap="retry">重新生成</view>
+    </view>
+
+    <view class="ap-poster-wrap" wx:elif="{{posterPath}}">
+      <image class="ap-poster" src="{{posterPath}}" mode="widthFix" show-menu-by-longpress="{{true}}" />
+    </view>
+  </view>
+
+  <canvas id="awardPosterCanvas" type="2d" style="width:{{canvasWidth}}px;height:{{canvasHeight}}px;position:fixed;left:-9999px;top:-9999px;"></canvas>
+
+  <view class="ap-actions" wx:if="{{posterPath}}">
+    <text class="ap-tip">长按海报可转发给好友 / 群聊 · 也可保存到相册后发布</text>
+    <view class="ap-btns">
+      <view class="ap-btn ap-btn--primary spring-btn" hover-class="press-spring ap-btn--hover" hover-stay-time="80" bindtap="onSavePoster">{{saving ? '保存中…' : '保存到相册'}}</view>
+      <view class="ap-btn spring-btn" hover-class="press-spring ap-btn--hover" hover-stay-time="80" bindtap="retry">重新生成</view>
+    </view>
+  </view>
+</view>
+<update-dialog auto />

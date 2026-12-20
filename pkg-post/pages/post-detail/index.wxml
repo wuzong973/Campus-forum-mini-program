@@ -1,3 +1,5 @@
+<!-- 评论区 / 评论输入条 / 评论面板：与作品详情页共用 templates/comment-shared.wxml（以本页为准抽取） -->
+<import src="../../../templates/comment-shared.wxml" />
 <view class="page" wx:if="{{post}}">
   <scroll-view class="page-scroll" scroll-y enhanced show-scrollbar="{{false}}" scroll-into-view="{{commentAnchor}}" scroll-with-animation style="height: {{pageHeight}}px;" bindscrolltolower="loadMoreComments">
     <view class="post-detail {{post.isAnonymous ? 'is-anon' : ''}}">
@@ -6,7 +8,7 @@
         <view class="trade-sold-stamp"><text class="trade-sold-text">已售出</text></view>
       </view>
       <view class="post-header">
-        <image class="post-avatar" src="{{post.avatarUrl || '/assets/icons/avatar.png'}}" mode="aspectFill" catchtap="onAvatarTap" data-userid="{{post.userId}}"></image>
+        <image class="post-avatar" src="{{post.avatarUrl && post.avatarUrl !== avatarFailedUrl ? post.avatarUrl : '/assets/icons/avatar.png'}}" mode="aspectFill" catchtap="onAvatarTap" data-userid="{{post.userId}}" binderror="onAvatarError"></image>
         <view class="post-user-info">
         <view class="post-nick-row">
           <text class="post-nick">{{post.nickName || '校园同学'}}</text>
@@ -18,7 +20,7 @@
           <text class="post-review-note" wx:if="{{post.reviewNote}}">备注：{{post.reviewNote}}</text>
         </view>
         <view class="post-meta">
-          <text class="meta-category">{{post.category || '日常话题'}}</text>
+          <text class="meta-category">{{post.category || '树洞消息'}}</text>
           <text class="meta-dot">·</text>
           <text>{{timeText}}</text>
         </view>
@@ -114,48 +116,8 @@
     </view>
     <view class="today-hot-card card today-hot-loading" wx:elif="{{dailyHotVisible && hotLoading}}">热榜更新中...</view>
 
-    <view class="comments-section">
-      <view class="comments-header"><view class="comments-tag spring-btn" hover-class="comments-tag-hover press-spring" hover-stay-time="80"><text class="comments-tag-text">评论区</text><text class="comments-tag-count" wx:if="{{commentTotal > 0}}">{{commentTotal}}</text></view><view class="comment-sort"><view class="sort-option {{commentSort === 'time' ? 'active' : ''}} spring-btn" hover-class="sort-hover press-spring" hover-stay-time="80" data-sort="time" catchtap="onCommentSort">时间</view><view class="sort-option {{commentSort === 'hot' ? 'active' : ''}} spring-btn" hover-class="sort-hover press-spring" hover-stay-time="80" data-sort="hot" catchtap="onCommentSort">赞数↓</view></view></view>
-      <view class="comment-list">
-        <view class="comment-item anim-stagger {{commentHighlight === 'comment-' + item.id ? 'anchored' : ''}}" id="comment-{{item.id}}" style="--i: {{index < 6 ? index : 0}};" wx:for="{{comments}}" wx:key="id">
-          <image class="comment-avatar" src="{{item.avatarUrl || '/assets/icons/avatar.png'}}" mode="aspectFill" data-userid="{{item.userId}}" data-anonymous="{{item.isAnonymous}}" data-nick="{{item.nickName}}" data-avatar="{{item.avatarUrl}}" data-isowner="{{item.isAuthor}}" data-allowpm="{{item.allowAnonymousPm}}" catchtap="onCommentAvatarTap"></image>
-          <view class="comment-content-wrap comment-reply-trigger" catchtap="onReplyComment" data-id="{{item.id}}" data-nick="{{item.nickName}}">
-            <view class="comment-head">
-              <!-- 头衔芯片与帖子头部同口径：仅佩戴（worn）时显示；作者标签只看 isAuthor，自评同显 -->
-            <view class="comment-meta"><text class="comment-nick">{{item.nickName}}</text><view class="author-comment-label is-official" wx:if="{{item.certLabel === '官方' && !item.isAnonymous}}"><text class="author-comment-main">官方</text></view><view class="author-comment-label" wx:elif="{{item.isAuthor}}"><text class="author-comment-main">作者</text><text class="author-comment-tag" wx:if="{{item.isAnonymous}}">AN</text></view><title-chip extra-class="level-chip" level="{{item.authorLevel}}" wx:if="{{item.authorLevel && !item.isAnonymous && item.authorLevel.worn}}" /><text class="comment-time">{{item.timeText}}</text></view>
-              <view class="comment-more" catchtap="onCommentMore" data-id="{{item.id}}" data-userid="{{item.userId}}" data-nick="{{item.nickName}}"><image class="comment-more-icon" src="/assets/icons/more.png" mode="aspectFit"></image></view>
-            </view>
-            <view class="comment-body"><view class="comment-text-wrap"><text class="comment-reply-to" wx:if="{{item.replyToNick}}">回复 {{item.replyToNick}}：</text><text class="comment-text" user-select>{{item.content}}</text></view><view class="comment-like {{item.isLiked ? 'active-like' : ''}} spring-btn" hover-class="like-hover press-spring" hover-stay-time="80" catchtap="onLikeComment" data-id="{{item.id}}"><view class="pa-icon pa-thumb {{item.isLiked ? 'on' : ''}}"></view><text class="like-count">{{item.likeCount || 0}}</text></view></view>
-            <view class="comment-image-list" wx:if="{{item.images.length || item.videos.length}}"><image class="comment-image" wx:for="{{item.images}}" wx:for-item="img" wx:key="*this" src="{{img}}" mode="aspectFill" lazy-load data-urls="{{item.images}}" data-url="{{img}}" catchtap="onPreviewCommentImage" bindlongpress="onImageQrScan"></image><video wx:for="{{item.videos}}" wx:for-item="vid" wx:key="*this" class="comment-video" src="{{vid}}" object-fit="contain" controls catchtap="onCommentVideoTap"></video></view>
-            <view class="comment-actions" wx:if="{{item.userId === currentUserId}}"><text catchtap="onEditComment" data-id="{{item.id}}" data-content="{{item.content}}">编辑</text><text class="delete" catchtap="onDeleteComment" data-id="{{item.id}}">删除</text></view>
-            <view class="reply-list" wx:if="{{item.replies.length}}">
-              <view class="reply-item {{commentHighlight === 'reply-' + reply.id ? 'anchored' : ''}}" id="reply-{{reply.id}}" wx:for="{{item.expanded ? item.replies : item.recentReplies}}" wx:for-item="reply" wx:key="id" catchtap="onReplyComment" data-id="{{reply.id}}" data-nick="{{reply.nickName}}">
-                <image class="reply-avatar" src="{{reply.avatarUrl || '/assets/icons/avatar.png'}}" mode="aspectFill" lazy-load data-userid="{{reply.userId}}" data-anonymous="{{reply.isAnonymous}}" data-nick="{{reply.nickName}}" data-avatar="{{reply.avatarUrl}}" data-isowner="{{reply.isAuthor}}" data-allowpm="{{reply.allowAnonymousPm}}" catchtap="onCommentAvatarTap"></image>
-                <view class="reply-content">
-                  <view class="comment-head">
-                    <view class="comment-meta"><text class="comment-nick">{{reply.nickName}}</text><view class="author-comment-label is-official" wx:if="{{reply.certLabel === '官方' && !reply.isAnonymous}}"><text class="author-comment-main">官方</text></view><view class="author-comment-label" wx:elif="{{reply.isAuthor}}"><text class="author-comment-main">作者</text><text class="author-comment-tag" wx:if="{{reply.isAnonymous}}">AN</text></view><title-chip extra-class="level-chip" level="{{reply.authorLevel}}" wx:if="{{reply.authorLevel && !reply.isAnonymous && reply.authorLevel.worn}}" /><text class="comment-time">{{reply.timeText}}</text></view>
-                    <view class="comment-more" catchtap="onCommentMore" data-id="{{reply.id}}" data-userid="{{reply.userId}}" data-nick="{{reply.nickName}}"><image class="comment-more-icon" src="/assets/icons/more.png" mode="aspectFit"></image></view>
-                  </view>
-                  <view class="comment-body"><view class="comment-text-wrap"><text class="comment-reply-to" wx:if="{{reply.replyToNick}}">回复 {{reply.replyToNick}}：</text><text class="comment-text" user-select>{{reply.content}}</text></view><view class="comment-like {{reply.isLiked ? 'active-like' : ''}} spring-btn" hover-class="like-hover press-spring" hover-stay-time="80" catchtap="onLikeComment" data-id="{{reply.id}}"><view class="pa-icon pa-thumb {{reply.isLiked ? 'on' : ''}}"></view><text class="like-count">{{reply.likeCount || 0}}</text></view></view>
-                  <view class="comment-image-list" wx:if="{{reply.images.length || reply.videos.length}}"><image class="comment-image" wx:for="{{reply.images}}" wx:for-item="image" wx:key="*this" src="{{image}}" mode="aspectFill" lazy-load data-urls="{{reply.images}}" data-url="{{image}}" catchtap="onPreviewCommentImage" bindlongpress="onImageQrScan"></image><video wx:for="{{reply.videos}}" wx:for-item="vid" wx:key="*this" class="comment-video" src="{{vid}}" object-fit="contain" controls catchtap="onCommentVideoTap"></video></view>
-                  <view class="comment-actions" wx:if="{{reply.userId === currentUserId}}"><text catchtap="onEditComment" data-id="{{reply.id}}" data-content="{{reply.content}}">编辑</text><text class="delete" catchtap="onDeleteComment" data-id="{{reply.id}}">删除</text></view>
-                </view>
-              </view>
-              <view class="reply-toggle" wx:if="{{item.hasHiddenReplies}}" catchtap="toggleCommentReplies" data-id="{{item.id}}"><text class="reply-toggle-line"></text><text>{{item.expanded ? '收起回复' : '展开 ' + item.hiddenReplyCount + ' 条回复'}}</text></view>
-            </view>
-          </view>
-        </view>
-        <view class="empty-comments" wx:if="{{commentTotal === 0}}">
-          <image class="empty-comments-art" src="/assets/illustrations/comments-empty.png" mode="aspectFit" lazy-load></image>
-          <text class="empty-comments-text">还没有评论，来说两句吧</text>
-        </view>
-        <view class="load-more" wx:if="{{commentTotal > 0 && comments.length}}">
-          <text wx:if="{{commentsLoadingMore}}">加载中…</text>
-          <text wx:elif="{{commentHasMore}}">上滑加载更多</text>
-          <text wx:else>没有更多评论了</text>
-        </view>
-      </view>
-    </view>
+    <!-- 评论区：共享模板 templates/comment-shared.wxml（以本页原评论区为准抽取，作品详情页复用） -->
+    <template is="commentSection" data="{{comments, commentTotal, commentSort, commentsLoadingMore, commentHasMore, currentUserId, commentHighlight}}" />
   </scroll-view>
 
   <view class="note-editor-mask" wx:if="{{showNoteEditor}}" catchtap="closeNoteEditor"></view>
@@ -174,11 +136,7 @@
   <!-- 底部评论区：常态灰胶囊（铅笔+草稿/占位）+ 计数；点它弹评论面板（表情行+输入+工具行+完成） -->
   <view class="bottom-bar" wx:if="{{!composerOpen}}">
     <view class="comment-bar">
-      <view class="bar-field" catchtap="openComposer">
-        <view class="bar-pencil"></view>
-        <view class="bar-placeholder {{commentText || commentMedia.length ? 'has-draft' : ''}}">{{commentText || (replyTo ? '回复 ' + replyToNick : '说点什么...')}}</view>
-        <view class="bar-draft-tag" wx:if="{{commentMedia.length}}">{{commentMedia.length}} 个附件</view>
-      </view>
+      <template is="commentBarField" data="{{commentText, commentMedia, replyTo, replyToNick}}" />
       <view class="bar-actions">
         <view class="bar-action {{post.isLiked ? 'active-like' : ''}} {{likeAnim}} spring-btn" hover-class="post-action-pressed press-spring" hover-start-time="0" hover-stay-time="120" catchtap="onLikePost"><view class="pa-icon pa-thumb {{post.isLiked ? 'on' : ''}}"></view><text>{{post.likeCount || 0}}</text></view>
         <view class="bar-action {{post.isFollowed ? 'active-follow' : ''}} {{followAnim}} spring-btn" hover-class="post-action-pressed press-spring" hover-start-time="0" hover-stay-time="120" catchtap="onFollowPost"><view class="pa-icon pa-bookmark {{post.isFollowed ? 'on' : ''}}"></view><text>{{post.followCount || 0}}</text></view>
@@ -187,28 +145,8 @@
     </view>
   </view>
 
-  <view class="composer-mask" wx:if="{{composerOpen}}" catchtap="closeComposer"></view>
-  <view class="composer" wx:if="{{composerOpen}}" catchtap="noop" style="bottom: {{composerKeyboardHeight}}px;">
-    <!-- 顶部把手：面板永久可点的收起出口（底部「完成」会被键盘高度推出屏幕，2026-11-11 录屏问题） -->
-    <view class="composer-grip" catchtap="closeComposer"><view class="composer-grip-bar"></view></view>
-    <!-- 已选媒体置顶（参考版式：选图回来后缩略图在面板最上方、表情行之上） -->
-    <view class="comment-preview-images" wx:if="{{commentMedia.length}}"><view class="comment-preview-item" wx:for="{{commentMedia}}" wx:key="path" data-index="{{index}}" catchtap="onPreviewComposerMedia"><image wx:if="{{item.type === 'image'}}" class="comment-preview-img" src="{{item.path}}" mode="aspectFill"></image><video wx:else class="comment-preview-video" src="{{item.path}}" object-fit="cover"></video><view class="comment-preview-remove" data-index="{{index}}" catchtap="onRemoveCommentMedia">×</view></view></view>
-    <scroll-view class="composer-emojis" scroll-x enhanced show-scrollbar="{{false}}" wx:if="{{composerEmojiOpen}}">
-      <view class="composer-emoji" wx:for="{{emojis}}" wx:key="*this" data-emoji="{{item}}" catchtap="onEmojiTap">{{item}}</view>
-    </scroll-view>
-    <textarea class="composer-input" value="{{commentText}}" placeholder="{{replyTo ? '回复 ' + replyToNick : '说点什么...'}}" placeholder-class="composer-hint" maxlength="500" focus="{{commentFocus}}" hold-keyboard="{{true}}" adjust-position="{{false}}" cursor-spacing="16" bindinput="onCommentInput" bindfocus="onComposerFocus" bindblur="onComposerBlur" bindkeyboardheightchange="onComposerKeyboard"></textarea>
-    <view class="composer-tools">
-      <view class="composer-chip composer-chip--album" catchtap="onChooseCommentMedia" data-source="album"><view class="composer-chip-badge" wx:if="{{commentMedia.length}}">{{commentMedia.length}}</view></view>
-      <view class="composer-chip composer-chip--camera" catchtap="onChooseCommentMedia" data-source="camera"></view>
-      <view class="composer-chip composer-chip--emoji {{composerEmojiOpen ? 'on' : ''}}" catchtap="toggleComposerEmoji">☺</view>
-      <view class="composer-anon {{commentAnonymous ? 'on' : ''}}" catchtap="toggleCommentAnonymous"><view class="composer-anon-dot"></view><text>分身</text></view>
-      <text class="composer-count">{{commentText.length}}/500</text>
-      <view class="composer-send {{(commentText || commentMedia.length) && !submittingComment ? 'on' : ''}}" bindtap="onSendComment">发送</view>
-    </view>
-  </view>
-
-  <view class="modal-mask" wx:if="{{showEditModal}}" bindtap="onCloseEditModal"></view>
-  <view class="edit-modal" wx:if="{{showEditModal}}"><view class="modal-header"><text class="modal-title">编辑评论</text><text class="modal-close" bindtap="onCloseEditModal">×</text></view><textarea class="modal-textarea" value="{{editContent}}" bindinput="onEditContentInput" maxlength="200"></textarea><view class="modal-actions"><button hover-class="press-spring" class="modal-btn cancel spring-btn" bindtap="onCloseEditModal" hover-stay-time="120">取消</button><button hover-class="press-spring" class="modal-btn confirm spring-btn" bindtap="onConfirmEdit" hover-stay-time="120">确定</button></view></view>
+  <!-- 评论面板 + 编辑评论弹窗：共享模板 templates/comment-shared.wxml -->
+  <template is="commentComposer" data="{{composerOpen, commentMedia, composerEmojiOpen, emojis, commentText, replyTo, replyToNick, commentFocus, commentAnonymous, submittingComment, composerKeyboardHeight, showEditModal, editContent}}" />
 
   <!-- 点击头像弹出的功能菜单：匿名（分身）用户仅展示「私信」；普通用户展示「个人主页」+「分身私信/私信」。
        已抽成共享组件 components/avatar-sheet —— 与评价详情页用同一份实现，避免两页各自维护而漂移。

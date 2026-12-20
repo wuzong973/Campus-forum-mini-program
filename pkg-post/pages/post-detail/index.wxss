@@ -136,7 +136,9 @@
 .contact-toggle-chevron { width: 14rpx; height: 14rpx; border-right: 3rpx solid #7c8a9c; border-bottom: 3rpx solid #7c8a9c; transform: rotate(45deg) translate(-2rpx, -2rpx); }
 .contact-toggle-icon.expanded { transform: rotate(180deg); }
 .contact-toggle-icon.expanded { transform: rotate(180deg); }
-.comments-section { margin-bottom: 150rpx; }
+/* 评论区白卡底部直接延伸到固定评论栏下方：原 150rpx 底外边距会在卡片底边与底栏之间露出一条灰底横线，
+   改为白卡内 padding-bottom 预留同等滚动余量，视觉上白卡与底栏连成一片、无线条 */
+.comments-section { margin-bottom: 0; padding-bottom: 174rpx; }
 .comments-header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 18rpx; }
 /* 评论区胶囊标签：白底 + 蓝灰柔影 */
 .comments-tag { display: flex; align-items: center; gap: 10rpx; padding: 10rpx 26rpx; border-radius: 999rpx; background: #ffffff; box-shadow: 0 6rpx 16rpx rgba(46, 61, 82, 0.10); transition: background-color 0.2s ease, transform 0.35s cubic-bezier(0.34, 1.42, 0.6, 1), box-shadow 0.35s cubic-bezier(0.34, 1.42, 0.6, 1); }
@@ -200,7 +202,7 @@
 .empty-comments { display: flex; flex-direction: column; align-items: center; gap: 8rpx; padding: 50rpx 0 30rpx; color: #a2acb8; font-size: 26rpx; text-align: center; }
 .empty-comments-art { width: 300rpx; height: 300rpx; }
 .empty-comments-text { color: #a2acb8; font-size: 26rpx; }
-.bottom-bar { position: fixed; z-index: 20; right: 0; bottom: 0; left: 0; padding: 12rpx 18rpx calc(12rpx + env(safe-area-inset-bottom)); background: #ffffff; border-top: 1rpx solid #edf0f4; }
+.bottom-bar { position: fixed; z-index: 20; right: 0; bottom: 0; left: 0; padding: 12rpx 18rpx calc(12rpx + env(safe-area-inset-bottom)); background: #ffffff; }
 /* ===== 常态单行条（2026-11-11 视频版式）：灰胶囊（铅笔 + 草稿/占位）+ 赞/蹲贴/评论计数 =====
    胶囊只是「打开评论面板」的触发器，不再放原生 input，键盘交给面板里的 textarea */
 .comment-bar { display: flex; align-items: center; gap: 18rpx; }

@@ -26,7 +26,9 @@ const SHORT_LINK_STALE_DAYS = 25
 const MAX_POSTS = Number(process.env.BROADCAST_MAX_POSTS || 10)
 // 摘要最长字符数（截断加省略号）
 const SUMMARY_MAX_CHARS = 42
-const SEPARATOR = '—————'
+// 分隔线：连续的制表符粗横线（U+2501），相邻字符无缝拼成一条直线。
+// 原先是 5 个中文破折号「—————」，在微信字体里会渲染成 5 段带缝隙的短线（2026-12-20 群反馈）。
+const SEPARATOR = '━━━━━━━━━━'
 // 没有历史播报记录时（首次运行）默认回看多少分钟内的新帖，防止把整个历史都翻出来
 const FIRST_LOOKBACK_MINUTES = Number(process.env.BROADCAST_FIRST_LOOKBACK_MINUTES || 60)
 // 定时扫描间隔（分钟），BROADCAST_INTERVAL_MINUTES 未配置或为 0 = 不开定时
@@ -38,8 +40,35 @@ const INTERVAL_MINUTES = Number(process.env.BROADCAST_INTERVAL_MINUTES || 30)
 const POST_PAGE = String(process.env.BROADCAST_POST_PAGE || 'pkg-post/pages/post-detail/index').trim()
 // 播报末尾「最新投稿论坛入口」指向的页面
 const ENTRY_PAGE = process.env.BROADCAST_ENTRY_PAGE || 'pages/index/index'
+// 跑腿订单播报的入口（接单大厅页 pages/errand/index，底部「代拿跑腿」tab），可用 BROADCAST_ERRAND_ENTRY_PAGE 覆盖
+const ERRAND_ENTRY_PAGE = String(process.env.BROADCAST_ERRAND_ENTRY_PAGE || 'pages/errand/index').trim()
+const ERRAND_ENTRY_TEXT = '最新代拿跑腿广轻工发/接单入口：'
+// 横线下方内容（2026-12-20）：管理后台「配置 → 群播报」分「帖子播报」「跑腿播报」两块独立维护，
+// 分别存 system_content type='broadcast_footer' / 'broadcast_errand_footer'，body = JSON { items: [{ text, link }] }。
+// 未配置/停用/解析失败时回退各自默认：论坛入口（ENTRY_PAGE）/ 跑腿入口（ERRAND_ENTRY_PAGE）。
+const FOOTER_MAX_ITEMS = 10
+const FOOTER_CONFIG_TYPES = { post: 'broadcast_footer', errand: 'broadcast_errand_footer' }
+const FOOTER_CONFIG_TYPE = FOOTER_CONFIG_TYPES.post
+const DEFAULT_FOOTER_ITEMS = [{ text: '最新投稿广轻工论坛入口：', link: ENTRY_PAGE }]
+const DEFAULT_ERRAND_FOOTER_ITEMS = [{ text: ERRAND_ENTRY_TEXT, link: ERRAND_ENTRY_PAGE }]
+function defaultFooterItems(scope) {
+  return (scope === 'errand' ? DEFAULT_ERRAND_FOOTER_ITEMS : DEFAULT_FOOTER_ITEMS).slice()
+}
+// ===== 校园摄影大赛新作品播报（独立一条消息，形态同跑腿订单播报）=====
+// 作品详情页 / 作品广场的线上路径；若当前已发布版本尚未包含摄影分包（genwxashortlink 返回 40066），
+// 可用 BROADCAST_CONTEST_PAGE / BROADCAST_CONTEST_ENTRY_PAGE 临时指向线上已有页面。
+// 短链生成失败时本轮静默跳过（不写播报、不推进游标），论坛帖子播报不受影响；新版本发布后自动恢复。
+const CONTEST_PAGE = String(process.env.BROADCAST_CONTEST_PAGE || 'pkg-feature/pages/photo-contest/detail').trim()
+const CONTEST_ENTRY_PAGE = String(process.env.BROADCAST_CONTEST_ENTRY_PAGE || 'pkg-feature/pages/photo-contest/index').trim()
+const CONTEST_LABEL = '【校园摄影大赛】'
+// 单条消息最多带多少件新作品（剩余作品下一轮继续播，游标按「时间|id」续传不丢）
+const CONTEST_MAX = Number(process.env.BROADCAST_CONTEST_MAX || 5)
+// 没有游标（首次运行）时回看多少分钟内的新作品，避免把历史作品全部推群
+const CONTEST_FIRST_LOOKBACK_MINUTES = Number(process.env.BROADCAST_CONTEST_LOOKBACK_MINUTES || 30)
 
 let timer = null
+// 启动补跑定时器（2026-12-16：pm2 重启会重置 20 分钟周期，连续发布/重启期间新帖会一直等不到播报）
+let bootTimer = null
 
 // ===== 多实例并发锁 =====
 // 本服务跑在 pm2 cluster 双实例上，两个实例的定时器会同瞬间触发；
@@ -140,7 +169,57 @@ function summaryTag(post) {
   return ''
 }
 
-function composeBroadcast(posts, entryLink, footer = '') {
+// 横线下方条目归一化：去空白、丢空项、限制条数
+function normalizeFooterItems(list) {
+  return (Array.isArray(list) ? list : [])
+    .map((it) => ({
+      text: String((it && it.text) || '').trim().slice(0, 100),
+      link: String((it && it.link) || '').trim().slice(0, 500),
+    }))
+    .filter((it) => it.text || it.link)
+    .slice(0, FOOTER_MAX_ITEMS)
+}
+
+// 读取后台配置的横线下方内容；scope: 'post'（帖子播报）| 'errand'（跑腿播报）。
+// configured=false 表示走默认拼法（帖子：旧 env 页脚 + 论坛入口；跑腿：默认跑腿入口）
+async function loadFooterConfig(scope = 'post') {
+  const type = FOOTER_CONFIG_TYPES[scope] || FOOTER_CONFIG_TYPES.post
+  const defaults = defaultFooterItems(scope)
+  try {
+    const [rows] = await pool.query(
+      'SELECT body, status FROM system_content WHERE type = ? ORDER BY sort_order, id DESC LIMIT 1',
+      [type]
+    )
+    if (!rows.length || Number(rows[0].status) !== 1) return { configured: false, items: defaults }
+    let meta = {}
+    try { meta = JSON.parse(rows[0].body || '{}') || {} } catch (e) { meta = {} }
+    const items = normalizeFooterItems(meta.items)
+    if (!items.length) return { configured: false, items: defaults }
+    return { configured: true, items }
+  } catch (e) {
+    console.error('[GroupBroadcast] 读取横线下方配置失败，回退默认入口：', scope, e.message)
+    return { configured: false, items: defaults }
+  }
+}
+
+// 横线下方链接解析：
+//   #小程序://… 现成短链 / http(s) 外链 原样使用；
+//   其余视为小程序页面路径（如 pages/index/index 或 pkg-post/pages/post-detail/index?id=1），
+//   调 genwxashortlink 生成/缓存短链。生成失败只跳过该链接（保留文字），不阻塞整条播报。
+async function resolveFooterLink(link) {
+  const raw = String(link || '').trim()
+  if (!raw) return ''
+  if (raw.indexOf('#小程序://') === 0) return raw
+  if (/^https?:\/\//i.test(raw)) return raw
+  try {
+    return await getOrCreateShortLink(raw.replace(/^\/+/, ''))
+  } catch (e) {
+    console.error('[GroupBroadcast] 横线下方链接生成短链失败，已跳过该链接：', raw, e.message)
+    return ''
+  }
+}
+
+function composeBroadcast(posts, entryLink, footer = '', footerItems = null) {
   const lines = []
   posts.forEach((post, index) => {
     const tag = post.tag ? '【' + post.tag + '】' : ''
@@ -152,8 +231,12 @@ function composeBroadcast(posts, entryLink, footer = '') {
     if (index < posts.length - 1) lines.push('')
   })
   lines.push(SEPARATOR)
+  if (Array.isArray(footerItems) && footerItems.length) {
+    // 后台配置的横线下方内容（2026-12-20）：每条 = 文字 + 链接；链接单独占一行，微信才能识别 #小程序:// 短链
+    appendFooterBlocks(lines, footerItems)
+    return lines.join('\n')
+  }
   if (footer) lines.push(footer)
-  lines.push('')
   lines.push('最新投稿广轻工论坛入口：')
   lines.push(entryLink)
   return lines.join('\n')
@@ -194,6 +277,15 @@ async function runOnce(options = {}) {
       }
     } catch (e) {
       console.error('[GroupBroadcast] 跑腿订单播报生成失败：', e.message)
+    }
+    // 校园摄影大赛新作品播报：独立一条消息（与论坛帖子播报互不影响；摄影页未在线上版本发布时自动跳过）
+    try {
+      const contest = await generateContestBroadcast()
+      if (contest && !contest.skipped) {
+        result.contest = { id: contest.id, postCount: contest.postCount, delivered: contest.delivered }
+      }
+    } catch (e) {
+      console.error('[GroupBroadcast] 校园摄影作品播报已跳过（下一轮自动重试）：', e.message)
     }
     return result
   } finally {
@@ -236,18 +328,29 @@ async function generateBroadcast(options, conn) {
   }
   const entryLink = await getOrCreateShortLink(ENTRY_PAGE)
 
-  // 页脚（广告位，如驾校推荐）：BROADCAST_FOOTER 文案 + BROADCAST_FOOTER_LINK。
-  // LINK 支持两种写法：#小程序:// 开头的现成短链直接用；否则视为页面路径，生成/缓存短链
-  let footer = process.env.BROADCAST_FOOTER || ''
-  if (process.env.BROADCAST_FOOTER_LINK) {
-    const configured = process.env.BROADCAST_FOOTER_LINK
-    const footerLink = configured.startsWith('#小程序://')
-      ? configured
-      : await getOrCreateShortLink(configured)
-    footer = [footer, footerLink].filter(Boolean).join(' ')
+  // 横线下方内容：优先用管理后台「配置 → 群播报」维护的条目（2026-12-20）；
+  // 未配置时回退旧版默认拼法（BROADCAST_FOOTER/BROADCAST_FOOTER_LINK + 论坛入口短链）。
+  const footerConfig = await loadFooterConfig()
+  let content
+  if (footerConfig.configured) {
+    const footerItems = []
+    for (const item of footerConfig.items) {
+      footerItems.push({ text: item.text, link: await resolveFooterLink(item.link) })
+    }
+    content = composeBroadcast(items, entryLink, '', footerItems)
+  } else {
+    // 页脚（广告位，如驾校推荐）：BROADCAST_FOOTER 文案 + BROADCAST_FOOTER_LINK。
+    // LINK 支持两种写法：#小程序:// 开头的现成短链直接用；否则视为页面路径，生成/缓存短链
+    let footer = process.env.BROADCAST_FOOTER || ''
+    if (process.env.BROADCAST_FOOTER_LINK) {
+      const configured = process.env.BROADCAST_FOOTER_LINK
+      const footerLink = configured.startsWith('#小程序://')
+        ? configured
+        : await getOrCreateShortLink(configured)
+      footer = [footer, footerLink].filter(Boolean).join(' ')
+    }
+    content = composeBroadcast(items, entryLink, footer)
   }
-
-  const content = composeBroadcast(items, entryLink, footer)
 
   const [result] = await conn.query(
     `INSERT INTO group_broadcast_log (window_start, window_end, post_count, content, delivered)
@@ -277,6 +380,8 @@ async function generateBroadcast(options, conn) {
 const ERRAND_PAGE = 'pages/errand-detail/index'
 const ERRAND_LABEL = '【新跑腿/互助订单】'
 const ERRAND_MAX = 5
+// 跑腿订单播报的「入口区」格式对齐新帖播报（摘要+短链 → 分隔线 → 入口区，紧凑无空行）；
+// 入口条目与文字常量 ERRAND_ENTRY_PAGE / ERRAND_ENTRY_TEXT 已提到顶部常量区，后台可按 scope 独立配置。
 
 let stateTableReady = false
 async function ensureStateTable() {
@@ -291,11 +396,28 @@ async function ensureStateTable() {
   stateTableReady = true
 }
 
-function composeErrandBroadcast(orders) {
+// 横线下方条目渲染：每条 = 文字 + 链接（链接单独占一行，微信才能识别 #小程序:// 短链），
+// 条目之间不留空行（2026-12-20 反馈：间隔太大，改紧凑）。帖子播报与跑腿播报共用同一套排版规则。
+function appendFooterBlocks(lines, footerItems) {
+  ;(Array.isArray(footerItems) ? footerItems : []).forEach((item) => {
+    const text = String((item && item.text) || '').trim()
+    const link = String((item && item.link) || '').trim()
+    if (text) lines.push(text)
+    if (link) lines.push(link)
+  })
+  return lines
+}
+
+function composeErrandBroadcast(orders, footerItems = null) {
   // 摘要优先用「公开描述」（发布页的主要需求文本），标题常被填得很随意（如"."）
-  return orders
+  const body = orders
     .map((o) => ERRAND_LABEL + clip(o.description || o.title || '', 40) + '\n' + o.link)
     .join('\n\n')
+  // 入口区为空（未配置且短链生成失败）时只发订单区，不留空入口文字
+  if (!Array.isArray(footerItems) || !footerItems.length) return body
+  const lines = [body, SEPARATOR]
+  appendFooterBlocks(lines, footerItems)
+  return lines.join('\n')
 }
 
 async function generateErrandBroadcast() {
@@ -329,7 +451,16 @@ async function generateErrandBroadcast() {
     const link = await getOrCreateShortLink(`${ERRAND_PAGE}?id=${order.id}`)
     items.push({ ...order, link })
   }
-  const content = composeErrandBroadcast(items)
+  // 横线下方内容（2026-12-20）：跑腿播报独立配置（scope=errand，默认入口为接单大厅页）；
+  // 链接生成失败只跳过该条（不留空入口文字），全部失败时只发订单区，不阻塞播报。
+  const footerCfg = await loadFooterConfig('errand')
+  const footerItems = []
+  for (const item of footerCfg.items) {
+    const link = item.link ? await resolveFooterLink(item.link) : ''
+    if (item.link && !link) continue
+    footerItems.push({ text: item.text, link })
+  }
+  const content = composeErrandBroadcast(items, footerItems)
 
   const [result] = await pool.query(
     `INSERT INTO group_broadcast_log (window_start, window_end, post_count, content, delivered)
@@ -351,6 +482,108 @@ async function generateErrandBroadcast() {
   }
   console.log(`[GroupBroadcast] 生成跑腿订单播报 #${result.insertId}：${orders.length} 单${delivered ? '，已推送企微' : ''}`)
   return { id: result.insertId, content, postCount: orders.length, delivered, kind: 'errand' }
+}
+
+// ===== 校园摄影大赛新作品播报（独立一条消息，形态同跑腿订单播报）=====
+// 游标存 broadcast_cursor(name='contest')，值为「创建时间|作品id」：
+// 同一秒上传的多件作品也能按 id 续传，既不会漏播也不会重复推。
+const CONTEST_CURSOR_NAME = 'contest'
+
+function parseContestCursor(value) {
+  const raw = String(value || '')
+  const idx = raw.lastIndexOf('|')
+  if (idx <= 0) return { at: raw, id: 0 }
+  const id = Number(raw.slice(idx + 1))
+  return { at: raw.slice(0, idx), id: Number.isFinite(id) ? id : 0 }
+}
+
+function composeContestBroadcast(entries) {
+  return entries
+    .map((e) => {
+      const title = clip(e.title || e.description || '新作品已发布', 30)
+      const no = e.entry_no ? `No.${e.entry_no}` : ''
+      const author = e.author_name ? `（${e.author_name}）` : ''
+      // 格式：`【校园摄影大赛】 No.3（小李）图书馆的黄昏` + 换行 + 作品详情短链
+      return CONTEST_LABEL + ' ' + no + author + title + '\n' + e.link
+    })
+    .join('\n\n')
+}
+
+async function generateContestBroadcast() {
+  await ensureStateTable()
+  const [cursorRows] = await pool.query('SELECT value FROM broadcast_cursor WHERE name = ?', [CONTEST_CURSOR_NAME])
+  const cursor = cursorRows.length ? parseContestCursor(cursorRows[0].value) : null
+  const selectSql = `SELECT e.id, e.entry_no, e.title, e.description,
+      DATE_FORMAT(e.created_at, '%Y-%m-%d %H:%i:%s') AS created_text,
+      p.display_name, u.nick_name
+    FROM photo_contest_entry e
+    JOIN photo_contest_participant p ON p.id = e.participant_id
+    LEFT JOIN sys_user u ON u.id = e.user_id
+    WHERE e.status = 1`
+  const [entries] = cursor
+    ? await pool.query(
+        `${selectSql} AND (e.created_at > ? OR (e.created_at = ? AND e.id > ?))
+         ORDER BY e.created_at ASC, e.id ASC LIMIT ?`,
+        [cursor.at, cursor.at, cursor.id, CONTEST_MAX])
+    : await pool.query(
+        `${selectSql} AND e.created_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)
+         ORDER BY e.created_at ASC, e.id ASC LIMIT ?`,
+        [CONTEST_FIRST_LOOKBACK_MINUTES, CONTEST_MAX])
+
+  if (!entries.length) {
+    return { skipped: true, reason: 'no-contest-entries' }
+  }
+
+  // 先生成全部短链、全部成功后再落库并推进游标：
+  // 线上正式版尚未包含摄影分包时 genwxashortlink 返回 40066，本轮静默跳过且不推进游标，
+  // 新版本发布后自动补播这批作品；网络/token 类错误照常抛出，下一轮重试。
+  const items = []
+  for (const entry of entries) {
+    let link
+    try {
+      link = await getOrCreateShortLink(`${CONTEST_PAGE}?id=${entry.id}`)
+    } catch (e) {
+      if (Number(e.wechatCode) === 40066) {
+        console.warn('[GroupBroadcast] 校园摄影作品播报暂跳过：线上小程序版本尚未包含作品详情页（40066），发布新版本后自动补播')
+        return { skipped: true, reason: 'contest-page-unavailable' }
+      }
+      throw e
+    }
+    items.push({
+      ...entry,
+      link,
+      author_name: entry.display_name || entry.nick_name || '参赛选手'
+    })
+  }
+  const content = composeContestBroadcast(items)
+  const last = entries[entries.length - 1]
+  const nextCursor = `${last.created_text}|${last.id}`
+
+  const [result] = await pool.query(
+    `INSERT INTO group_broadcast_log (window_start, window_end, post_count, content, delivered)
+     VALUES (?, NOW(), ?, ?, 0)`,
+    [cursor ? cursor.at : new Date(Date.now() - CONTEST_FIRST_LOOKBACK_MINUTES * 60 * 1000), entries.length, content]
+  )
+  await pool.query(
+    `INSERT INTO broadcast_cursor (name, value) VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE value = VALUES(value)`,
+    [CONTEST_CURSOR_NAME, nextCursor]
+  )
+
+  let delivered = false
+  if (wecomConfigured()) {
+    try {
+      await pushToWecomOperator(content)
+      delivered = true
+    } catch (e) {
+      console.error('[GroupBroadcast] 校园摄影作品播报的企微投递失败：', e.message)
+    }
+  }
+  if (delivered) {
+    await pool.query('UPDATE group_broadcast_log SET delivered = 1, delivered_at = NOW() WHERE id = ?', [result.insertId])
+  }
+  console.log(`[GroupBroadcast] 生成校园摄影作品播报 #${result.insertId}：${entries.length} 件${delivered ? '，已推送企微' : ''}`)
+  return { id: result.insertId, content, postCount: entries.length, delivered, kind: 'contest' }
 }
 
 // ===== 企业微信自建应用投递（官方接口，把现成文案推给运营者复制进群）=====
@@ -397,15 +630,30 @@ function start() {
   timer = setInterval(() => {
     runOnce().catch((e) => console.error('[GroupBroadcast]', e.message))
   }, intervalMs)
-  console.log(`[GroupBroadcast] 定时播报已开启，每 ${INTERVAL_MINUTES} 分钟一轮`)
+  // 启动 8 秒后补跑一轮：pm2 restart 会把 20 分钟定时器归零，若发布/重启间隔短于一个周期，
+  // 定时器永远等不到触发，新帖就停在库里不播报。runOnce 按上次播报增量计算、并用 MySQL
+  // GET_LOCK 双实例互斥，补跑幂等安全（没有新帖时只记一条「无新内容」跳过）。
+  if (bootTimer) clearTimeout(bootTimer)
+  bootTimer = setTimeout(() => {
+    bootTimer = null
+    runOnce().catch((e) => console.error('[GroupBroadcast]', e.message))
+  }, 8 * 1000)
+  console.log(`[GroupBroadcast] 定时播报已开启，每 ${INTERVAL_MINUTES} 分钟一轮；启动 8 秒后先补跑一轮`)
 }
 
 function stop() {
   if (timer) clearInterval(timer)
   timer = null
+  if (bootTimer) clearTimeout(bootTimer)
+  bootTimer = null
 }
 
 module.exports = {
-  runOnce, composeBroadcast, composeErrandBroadcast, summaryTag,
-  clip, getOrCreateShortLink, start, stop
+  runOnce, composeBroadcast, composeErrandBroadcast, composeContestBroadcast,
+  generateContestBroadcast, parseContestCursor,
+  summaryTag, clip, getOrCreateShortLink, start, stop,
+  FOOTER_CONFIG_TYPE, FOOTER_CONFIG_TYPES, FOOTER_MAX_ITEMS,
+  DEFAULT_FOOTER_ITEMS, DEFAULT_ERRAND_FOOTER_ITEMS, defaultFooterItems,
+  normalizeFooterItems, loadFooterConfig, resolveFooterLink,
+  ERRAND_ENTRY_PAGE, ERRAND_ENTRY_TEXT, SEPARATOR
 }

@@ -238,6 +238,14 @@ async function runMigrations() {
     .catch((e) => console.warn('[migrations] 分类隐藏偏好更名失败：', e.message))
   await pool.query("UPDATE service_item SET name = '校园交易' WHERE name = '二手闲置'")
     .catch((e) => console.warn('[migrations] 服务目录条目更名失败：', e.message))
+  // 论坛主题统一收敛（2026-12-17）：普通帖子固定为「树洞消息」，仅「校园交易」保留；
+  // 历史帖子（日常话题 / 吃瓜爆料 / 表白交友 / 失物寻物 / 树洞吐槽 / 组队拼车等）全部迁移为「树洞消息」。
+  // 幂等：已迁移的数据不再命中条件；屏蔽整个分类的偏好同步收敛，避免旧分类偏好失配。
+  await pool.query("UPDATE forum_post SET category = '树洞消息' WHERE category IS NULL OR (category <> '校园交易' AND category <> '树洞消息')")
+    .then((r) => { if (r && r.affectedRows) console.log(`[Migration] 论坛主题收敛：${r.affectedRows} 条历史分类 → 树洞消息`) })
+    .catch((e) => console.warn('[migrations] 论坛主题收敛迁移失败：', e.message))
+  await pool.query("UPDATE post_hidden_preference SET category = '树洞消息' WHERE category <> '' AND category <> '校园交易' AND category <> '树洞消息'")
+    .catch((e) => console.warn('[migrations] 分类隐藏偏好收敛失败：', e.message))
   await pool.query(`
     UPDATE review_target t SET
       t.comment_count = (SELECT COUNT(*) FROM review_comment c WHERE c.target_id = t.id AND c.deleted = 0 AND c.status = 1)
@@ -1936,6 +1944,206 @@ async function repairUserAvatars() {
       0, 1
     WHERE NOT EXISTS (SELECT 1 FROM couple_activity)
   `)
+  // ===== 校园摄影大赛（2026-12-16）=====
+  // 与 server/sql/2026-12-16_photo_contest.sql 保持一致：启动时自动建表（幂等）
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS photo_contest (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+      title VARCHAR(64) NOT NULL DEFAULT '校园摄影大赛',
+      subtitle VARCHAR(120) NOT NULL DEFAULT '',
+      intro TEXT,
+      entry_open_at DATETIME DEFAULT NULL,
+      entry_close_at DATETIME DEFAULT NULL,
+      vote_open_at DATETIME DEFAULT NULL,
+      vote_close_at DATETIME DEFAULT NULL,
+      next_entry_no INT UNSIGNED NOT NULL DEFAULT 1 COMMENT '下一个要分配的参赛号',
+      daily_vote_limit TINYINT UNSIGNED NOT NULL DEFAULT 10 COMMENT '每人每天可投票数',
+      max_entries_per_user TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '每人最多可上传的作品数（限 1 件）',
+      status TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1 进行中 / 0 已结束',
+      settled_at DATETIME DEFAULT NULL COMMENT '获奖结算时间（后续自动评奖用）',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS photo_contest_participant (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      contest_id INT UNSIGNED NOT NULL,
+      user_id INT UNSIGNED NOT NULL,
+      display_name VARCHAR(32) NOT NULL DEFAULT '' COMMENT '展示昵称',
+      entry_no INT UNSIGNED NOT NULL COMMENT '参赛号（从 1 起顺序分配）',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uk_contest_user (contest_id, user_id),
+      UNIQUE KEY uk_contest_no (contest_id, entry_no),
+      KEY idx_participant_contest_no (contest_id, entry_no)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS photo_contest_entry (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      contest_id INT UNSIGNED NOT NULL,
+      participant_id BIGINT UNSIGNED NOT NULL,
+      user_id INT UNSIGNED NOT NULL,
+      entry_no INT UNSIGNED NOT NULL COMMENT '参赛号（冗余，列表展示用）',
+      title VARCHAR(30) NOT NULL DEFAULT '',
+      description VARCHAR(200) NOT NULL DEFAULT '',
+      image_url VARCHAR(512) NOT NULL,
+      status TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1 已通过 / 2 已下架 / 0 已删除',
+      audit_note VARCHAR(200) NOT NULL DEFAULT '',
+      audited_by INT UNSIGNED DEFAULT NULL,
+      audited_at DATETIME DEFAULT NULL,
+      vote_count INT UNSIGNED NOT NULL DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_entry_contest_status_created (contest_id, status, created_at),
+      KEY idx_entry_participant (participant_id, status),
+      KEY idx_entry_user (user_id, contest_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS photo_contest_vote (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      contest_id INT UNSIGNED NOT NULL,
+      entry_id BIGINT UNSIGNED NOT NULL,
+      voter_id INT UNSIGNED NOT NULL,
+      votes TINYINT UNSIGNED NOT NULL DEFAULT 1,
+      vote_date DATE NOT NULL COMMENT '投票自然日（服务器本地时区）',
+      ip VARCHAR(64) NOT NULL DEFAULT '',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_vote_entry (entry_id, voter_id),
+      KEY idx_vote_voter_date (voter_id, vote_date),
+      KEY idx_vote_contest_date (contest_id, vote_date)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS photo_contest_vote_daily (
+      user_id INT UNSIGNED NOT NULL,
+      vote_date DATE NOT NULL,
+      used TINYINT UNSIGNED NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, vote_date)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `)
+  // ===== 校园摄影大赛 · 二期（2026-12-16 晚）：评论区 / 获奖结果 / 举报类型扩展 =====
+  await ensureColumn('photo_contest', 'award_quota', 'JSON DEFAULT NULL')
+  // 奖项设置可编辑（2026-12-17）：后台可改各档奖项名称 / 奖品文案，NULL 用默认方案
+  await ensureColumn('photo_contest', 'award_scheme', 'JSON DEFAULT NULL')
+  // 活动封面图（2026-12-17）：后台「活动信息与截止时间」可上传更换封面，空串 = 用内置默认封面
+  await ensureColumn('photo_contest', 'cover_url', "VARCHAR(512) NOT NULL DEFAULT ''")
+  await ensureColumn('photo_contest_entry', 'comment_count', 'INT UNSIGNED NOT NULL DEFAULT 0')
+  // 2026-12-16 调整：每人只能上传 1 件作品（旧库默认值 3 → 1，已有赛事行一并收紧；旧默认说明同步更新）
+  await pool.query("ALTER TABLE photo_contest MODIFY COLUMN max_entries_per_user TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '每人最多可上传的作品数（限 1 件）'")
+  await pool.query('UPDATE photo_contest SET max_entries_per_user = 1 WHERE max_entries_per_user <> 1')
+  await pool.query(
+    'UPDATE photo_contest SET intro = ? WHERE id = 1 AND intro LIKE ?',
+    ['校园摄影大赛：拿起手机或相机，记录你眼中的校园。每个账号可参加一次、上传 1 件作品（可删除后重新上传），作品独立投票（每人每天 10 票，不能给自己的作品投票）。', '%上传最多 3 张作品%']
+  )
+  // 参赛者个人联系方式（2026-12-16）：真实姓名 / 学号 / 微信号或手机号 / 邮箱必填 + 微信号选填，仅本人与管理员可见
+  await ensureColumn('photo_contest_participant', 'real_name', "VARCHAR(32) NOT NULL DEFAULT ''")
+  await ensureColumn('photo_contest_participant', 'student_no', "VARCHAR(24) NOT NULL DEFAULT ''")
+  await ensureColumn('photo_contest_participant', 'phone', "VARCHAR(20) NOT NULL DEFAULT ''")
+  await ensureColumn('photo_contest_participant', 'wechat', "VARCHAR(32) NOT NULL DEFAULT ''")
+  await ensureColumn('photo_contest_participant', 'email', "VARCHAR(128) NOT NULL DEFAULT ''")
+  await ensureColumn('photo_contest_participant', 'contact_updated_at', 'DATETIME DEFAULT NULL')
+  // 评论区配图（2026-12-16）：直接复刻首页评论抽屉（可发图片 / 表情）所需字段，JSON 数组最多 9 个 https 地址
+  await ensureColumn('photo_contest_comment', 'images', 'JSON DEFAULT NULL')
+  // 评论分身身份（复刻帖子详情评论面板的分身开关）：{nickName, avatarUrl}，NULL 为实名
+  await ensureColumn('photo_contest_comment', 'anonymous_identity', 'JSON DEFAULT NULL')
+  // 作品点赞 / 收藏（2026-12-16）：详情页底部栏与首页帖子同款的赞 / 收藏 / 评论三个动作
+  await ensureColumn('photo_contest_entry', 'like_count', 'INT UNSIGNED NOT NULL DEFAULT 0')
+  await ensureColumn('photo_contest_entry', 'favorite_count', 'INT UNSIGNED NOT NULL DEFAULT 0')
+  // 每件作品可上传 3-6 张图片（2026-12-17 收紧为至少 3 张）：images JSON 存完整列表，image_url 保留第一张为封面
+  await ensureColumn('photo_contest_entry', 'images', 'JSON DEFAULT NULL')
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS photo_contest_entry_like (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      entry_id BIGINT UNSIGNED NOT NULL,
+      user_id INT UNSIGNED NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uk_contest_entry_like (entry_id, user_id),
+      KEY idx_contest_entry_like_user (user_id, entry_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS photo_contest_entry_favorite (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      entry_id BIGINT UNSIGNED NOT NULL,
+      user_id INT UNSIGNED NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uk_contest_entry_favorite (entry_id, user_id),
+      KEY idx_contest_entry_favorite_user (user_id, entry_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `)
+  // content_report.target_type 扩两个摄影大赛对象（ENUM 需整列重定义；已含则跳过）
+  const [reportTypeCols] = await pool.query(
+    "SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'content_report' AND COLUMN_NAME = 'target_type'"
+  )
+  if (reportTypeCols.length && String(reportTypeCols[0].COLUMN_TYPE || '').indexOf('contest_entry') < 0) {
+    await pool.query("ALTER TABLE content_report MODIFY COLUMN target_type ENUM('post','comment','user','contest_entry','contest_comment') NOT NULL")
+  }
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS photo_contest_comment (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      contest_id INT UNSIGNED NOT NULL,
+      entry_id BIGINT UNSIGNED NOT NULL,
+      user_id INT UNSIGNED NOT NULL,
+      content VARCHAR(1000) NOT NULL,
+      parent_id BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '被回复的评论 id（0 = 顶层评论）',
+      like_count INT UNSIGNED NOT NULL DEFAULT 0,
+      status TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1 正常 / 0 已删除',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_contest_comment_entry (entry_id, status, created_at),
+      KEY idx_contest_comment_parent (parent_id, status),
+      KEY idx_contest_comment_user (user_id, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS photo_contest_comment_like (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      comment_id BIGINT UNSIGNED NOT NULL,
+      user_id INT UNSIGNED NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uk_contest_comment_like (comment_id, user_id),
+      KEY idx_contest_comment_like_user (user_id, comment_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS photo_contest_award (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      contest_id INT UNSIGNED NOT NULL,
+      entry_id BIGINT UNSIGNED NOT NULL,
+      participant_id BIGINT UNSIGNED NOT NULL,
+      user_id INT UNSIGNED NOT NULL,
+      award_level TINYINT UNSIGNED NOT NULL COMMENT '1 第一名 / 2 第二名 / 3 第三名 / 4 第4—50名 / 5 第51—100名',
+      rank_no INT UNSIGNED NOT NULL COMMENT '竞赛名次（同票并列同名次）',
+      vote_count INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '结算时的票数快照',
+      notified TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否已发获奖通知',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uk_contest_award_entry (contest_id, entry_id),
+      KEY idx_contest_award_level (contest_id, award_level, rank_no)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `)
+  // 多期次（2026-12-17）：期次草稿 / 归档标记；每日票数额度按期次隔离
+  await ensureColumn('photo_contest', 'is_draft', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER status')
+  await ensureColumn('photo_contest', 'archived', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER is_draft')
+  await ensureColumn('photo_contest_vote_daily', 'contest_id', 'INT UNSIGNED NOT NULL DEFAULT 1 AFTER user_id')
+  // 旧表主键是 (user_id, vote_date)，多期并存时同一天不同期会冲突：补上 contest_id 重建主键
+  const [dailyPk] = await pool.query(
+    "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'photo_contest_vote_daily' AND CONSTRAINT_NAME = 'PRIMARY' ORDER BY ORDINAL_POSITION"
+  )
+  const dailyPkCols = (dailyPk || []).map((row) => row.COLUMN_NAME)
+  if (dailyPkCols.length && dailyPkCols.indexOf('contest_id') < 0) {
+    await pool.query('ALTER TABLE photo_contest_vote_daily DROP PRIMARY KEY, ADD PRIMARY KEY (contest_id, user_id, vote_date)')
+  }
 }
 
 /**

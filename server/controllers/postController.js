@@ -13,28 +13,49 @@ const { levelView, displayView, displayColorIndex, authorLevelOfRow } = require(
 // 兼容重命名前的旧头像路径，避免真机渲染空白（详见 utils/defaultProfile.js）
 const { normalizeLegacyAvatarUrl, normalizeAnonymousAvatarUrl, isAnonymousAvatarUrl, pickAnonymousAvatar } = require('../utils/defaultProfile');
 
+// 论坛主题统一收敛（2026-12-17）：普通帖子固定为「树洞消息」，仅「校园交易」保留独立分类
+const DEFAULT_FORUM_CATEGORY = '树洞消息';
+const TRADE_FORUM_CATEGORY = '校园交易';
+// 历史分类值统一归并：除校园交易相关旧名外，其余旧主题全部归入「树洞消息」
 const FORUM_CATEGORY_MAP = {
-  '推荐': '日常话题',
-  '日常分享': '日常话题',
-  '校园活动': '日常话题',
-  '打听求助': '日常话题',
-  '学习经验': '日常话题',
+  '推荐': '树洞消息',
+  '日常分享': '树洞消息',
+  '校园活动': '树洞消息',
+  '打听求助': '树洞消息',
+  '学习经验': '树洞消息',
+  '日常话题': '树洞消息',
+  '吃瓜爆料': '树洞消息',
+  '表白交友': '树洞消息',
+  '失物寻物': '树洞消息',
+  '树洞吐槽': '树洞消息',
+  '组队拼车': '树洞消息',
+  '树洞消息': '树洞消息',
   '二手': '校园交易',
   '旧书交易': '校园交易',
-  '二手闲置': '校园交易'
-  // 「吃瓜爆料」自 2026-11-08 起是独立分类（发布页分类选项 + 首页 tab），
-  // 不再归并到「树洞吐槽」；历史数据里的旧值直接按原值展示与筛选。
+  '二手闲置': '校园交易',
+  '校园交易': '校园交易'
 };
 
 function normalizeForumCategory(category) {
-  return FORUM_CATEGORY_MAP[category] || category || '日常话题';
+  const value = String(category || '').trim();
+  if (FORUM_CATEGORY_MAP[value]) return FORUM_CATEGORY_MAP[value];
+  return value === TRADE_FORUM_CATEGORY ? TRADE_FORUM_CATEGORY : DEFAULT_FORUM_CATEGORY;
 }
 
 function categoryValues(category) {
   const target = String(category || '').trim();
   if (!target || target === '最新') return [];
-  const legacy = Object.keys(FORUM_CATEGORY_MAP).filter((key) => FORUM_CATEGORY_MAP[key] === target);
-  return [target].concat(legacy);
+  const normalized = normalizeForumCategory(target);
+  const legacy = Object.keys(FORUM_CATEGORY_MAP).filter((key) => FORUM_CATEGORY_MAP[key] === normalized && key !== normalized);
+  const values = [normalized].concat(legacy);
+  // 「树洞消息」分类同时展示「校园交易」帖子（含二手/旧书交易/二手闲置等历史交易分类名）：
+  // 交易内容本来就是社区流的一部分，独立「校园交易」tab 仍只筛交易帖子。
+  if (normalized === DEFAULT_FORUM_CATEGORY) {
+    Object.keys(FORUM_CATEGORY_MAP).forEach((key) => {
+      if (FORUM_CATEGORY_MAP[key] === TRADE_FORUM_CATEGORY && values.indexOf(key) < 0) values.push(key);
+    });
+  }
+  return values;
 }
 
 // 「校园交易」内容自 2026-11-10 起同步进「最新」流（不再单独圈在交易页），「最新」查询不再排除任何分类。
@@ -330,7 +351,7 @@ exports.create = async (req, res) => {
       [
         req.userId,
         (title || "").trim().slice(0, 128),
-        normalizeForumCategory(category) || "日常生活",
+        normalizeForumCategory(category) || DEFAULT_FORUM_CATEGORY,
         tradeType,
         price,
         content.trim(),

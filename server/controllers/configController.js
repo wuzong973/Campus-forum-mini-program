@@ -737,3 +737,91 @@ exports.deletePushGroup = (req, res) => {
     }).catch((e) => fail(res, safeMessage(e), 500))
 }
 
+
+// ===== 微信群播报「横线下方内容」（2026-12-20） =====
+// 分两块独立维护（scope）：post=帖子播报（type='broadcast_footer'）、errand=跑腿播报（type='broadcast_errand_footer'）。
+// 复用 system_content 单行：title=固定占位，body=JSON { items: [{ text, link }] }。
+// 播报生成时由 groupBroadcastService.loadFooterConfig(scope) 读取；未配置/停用时回退各自默认入口。
+// link 三种形态：小程序页面路径（自动 genwxashortlink 生成短链）/ #小程序:// 现成短链 / http(s) 外链。
+const BROADCAST_FOOTER_SCOPES = {
+  post: { type: 'broadcast_footer', title: '群播报-帖子横线下方内容' },
+  errand: { type: 'broadcast_errand_footer', title: '群播报-跑腿横线下方内容' },
+}
+function broadcastFooterScope(value) {
+  return value === 'errand' ? 'errand' : 'post'
+}
+function normalizeBroadcastFooterLink(raw) {
+  const link = String(raw || '').trim()
+  if (!link) return ''
+  if (link.indexOf('#小程序://') === 0) return link
+  if (/^https?:\/\//i.test(link)) return link
+  const path = link.replace(/^\/+/, '')
+  if (!/^(?:pages|pkg-[A-Za-z0-9_-]+)\//.test(path)) return null
+  const bare = path.split('?')[0].split('#')[0]
+  if (/\.(html?|wxml|wxss|js|json|php|aspx?|jsp)$/i.test(bare)) return null
+  return path
+}
+
+exports.broadcastFooter = async (req, res) => {
+  try {
+    const scope = broadcastFooterScope(req.query.scope)
+    const conf = BROADCAST_FOOTER_SCOPES[scope]
+    const { loadFooterConfig } = require('../services/groupBroadcastService')
+    const cfg = await loadFooterConfig(scope)
+    let updatedAt = null
+    if (cfg.configured) {
+      const [rows] = await pool.query(
+        'SELECT updated_at FROM system_content WHERE type = ? ORDER BY sort_order, id DESC LIMIT 1',
+        [conf.type]
+      )
+      if (rows.length) updatedAt = rows[0].updated_at || null
+    }
+    // 后台实时预览用：把条目里的页面路径映射到已缓存的短链（只读查询，不调 genwxashortlink，
+    // 避免边输入边预览时把短链配额耗光；未命中的路径由端上显示「发送时自动转成短链」）。
+    // 缓存有效期 25 天与 groupBroadcastService.SHORT_LINK_STALE_DAYS 保持一致。
+    const pathKeys = []
+    cfg.items.forEach((it) => {
+      const raw = String((it && it.link) || '').trim()
+      if (!raw || raw.indexOf('#小程序://') === 0 || /^https?:\/\//i.test(raw)) return
+      const key = raw.replace(/^\/+/, '')
+      if (pathKeys.indexOf(key) < 0) pathKeys.push(key)
+    })
+    const shortLinks = {}
+    if (pathKeys.length) {
+      const [linkRows] = await pool.query(
+        `SELECT page_key, link FROM broadcast_short_link
+         WHERE page_key IN (${pathKeys.map(() => '?').join(', ')})
+           AND created_at > DATE_SUB(NOW(), INTERVAL 25 DAY)`,
+        pathKeys
+      )
+      linkRows.forEach((row) => { shortLinks[row.page_key] = row.link })
+    }
+    success(res, { scope, items: cfg.items, shortLinks, isDefault: !cfg.configured, updatedAt })
+  } catch (e) {
+    fail(res, safeMessage(e), 500)
+  }
+}
+
+exports.saveBroadcastFooter = (req, res) => {
+  const body = req.body || {}
+  const scope = broadcastFooterScope(body.scope)
+  const conf = BROADCAST_FOOTER_SCOPES[scope]
+  const raw = body.items
+  if (!Array.isArray(raw)) return fail(res, 'items 需为数组')
+  const items = []
+  for (const it of raw) {
+    const text = String((it && it.text) || '').trim()
+    const rawLink = String((it && it.link) || '').trim()
+    if (!text && !rawLink) continue
+    if (text.length > 100) return fail(res, '每条文字不能超过 100 字')
+    if (rawLink.length > 500) return fail(res, '每条链接不能超过 500 字')
+    const link = normalizeBroadcastFooterLink(rawLink)
+    if (link === null) return fail(res, '链接格式不正确：填小程序页面路径（如 pages/index/index）、#小程序:// 短链或 https 链接')
+    if (!text && !link) continue
+    items.push({ text, link })
+  }
+  if (!items.length) return fail(res, '至少保留一条横线下方内容')
+  if (items.length > 10) return fail(res, '最多 10 条')
+  const meta = JSON.stringify({ items, updatedAt: new Date().toISOString() })
+  upsertOpsRow(conf.type, conf.title, meta, 1, res)
+}

@@ -206,7 +206,7 @@ assert.match(adminApi, /reviewStudentVerify: \(id, action, note\)/, '管理端�
 const adminWxml2 = read('pkg-admin/admin/index.wxml')
 assert.ok(
   /activeTab === 'review' && activeSubTab === 'studentVerify'/.test(adminWxml2),
-  '认证审核必须挂在「审核」页（与活动审核/提现审核并列）'
+  '认证审核必须挂在「审核」页（与提现审核并列）'
 )
 assert.ok(
   adminWxml2.indexOf("activeTab === 'userAdmin' && activeSubTab === 'studentVerify'") < 0,
@@ -230,8 +230,13 @@ assert.ok(
 )
 assert.match(
   adminPage,
-  /review: sum\('activities', 'withdrawals', 'studentVerify'\)/,
-  '认证待审数量必须折进「审核」页角标'
+  /review: sum\('withdrawals', 'studentVerify'\)/,
+  '认证待审数量必须折进「审核」页角标（活动审核已迁至「活动」页）'
+)
+assert.match(
+  adminPage,
+  /activities: Number\(b\.activities\) \|\| 0/,
+  '活动待审数量必须折进「活动」页角标'
 )
 
 // ===== D3. 历史骑手认证记录迁移 =====

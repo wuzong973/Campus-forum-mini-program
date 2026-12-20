@@ -56,6 +56,7 @@ const walletRoutes = require("./routes/walletRoutes");
 const clubRoutes = require("./routes/clubRoutes");
 const groupChatRoutes = require("./routes/groupChatRoutes");
 const activityRoutes = require("./routes/activityRoutes");
+const contestRoutes = require("./routes/contestRoutes");
 const coupleRoutes = require("./routes/coupleRoutes");
 const subscribeRoutes = require("./routes/subscribeRoutes");
 const broadcastRoutes = require("./routes/broadcastRoutes");
@@ -142,6 +143,7 @@ app.use("/api/v1/wallet", walletRoutes);
 app.use("/api/v1/club", clubRoutes);
 app.use("/api/v1/group-chat", groupChatRoutes);
 app.use("/api/v1/activity", activityRoutes);
+app.use("/api/v1/contest", contestRoutes);
 app.use("/api/v1/couple", featureFlag("couple.enabled"), coupleRoutes);
 app.use("/api/v1/subscribe", subscribeRoutes);
 // 群播报机器人通道（X-Bot-Token 鉴权，BROADCAST_BOT_TOKEN 未配置即关闭）
@@ -175,6 +177,8 @@ async function start() {
   require("./services/errandExpiryService").start();
   // 活动开始前 30 分钟提醒已报名用户（订阅消息）
   require("./services/activityReminderService").start();
+  // 校园摄影大赛：到点自动结算评奖 + 获奖通知（2026-12-16 二期）
+  require("./services/contestSettleService").start();
   // 注销冷静期到期后真正删除账号数据（每小时扫描 pending 且 scheduled_for<=NOW 的申请）
   require("./services/accountDeletionService").start();
   // 订阅消息待发补发：合并窗口过期 / 额度恢复后把「本该发但没发出去」的通知补上

@@ -574,7 +574,7 @@ async function push(userId, tplType, data, options = {}) {
 // 标注「备用」的模板暂无业务发送点，函数已按表格字段写好，接入时直接调用即可。
 
 /** 新的评论提醒（thing17 来自频道 / thing6 帖子内容 / thing2 评论内容 / number8 评论人数 / time3 评论时间） */
-function pushComment(userId, { channelText, postDigest, commentDigest, timeText, postId, commentId }) {
+function pushComment(userId, { channelText, postDigest, commentDigest, timeText, postId, commentId, page }) {
   return push(userId, 'commentNew', {
     thing17: { value: clip(channelText || '校园论坛', 20) },
     thing6: { value: clip(postDigest || '查看帖子详情', 20) },
@@ -582,8 +582,8 @@ function pushComment(userId, { channelText, postDigest, commentDigest, timeText,
     number8: { value: '1' },
     time3: { value: clip(timeText || nowWxTime(), 32) }
   }, {
-    // 携带评论 id：从「服务通知」点进来直接定位到该条评论
-    page: `${POST_PAGE}?id=${postId}${commentId ? '&commentId=' + commentId : ''}`,
+    // 携带评论 id：从「服务通知」点进来直接定位到该条评论；摄影大赛由调用方传 page 指向作品详情
+    page: page || `${POST_PAGE}?id=${postId}${commentId ? '&commentId=' + commentId : ''}`,
     summary: `新评论：${commentDigest}`
   })
 }
@@ -596,14 +596,17 @@ function pushComment(userId, { channelText, postDigest, commentDigest, timeText,
  * 导致 thing20 长期为空 —— 历史统计 11 次发送 100% 失败、0 次成功。
  */
 function pushCommentReply(userId, { postDigest, actorNick, commentDigest, timeText, postId, commentId, scene }) {
-  // 评价模块的回复通知 relatedId 是评分对象 id，落地页必须是评价详情页，
-  // 落到帖子详情页只会 404（两套 id 不相通）；thing20 摘要兜底文案也按场景切换
+  // 评价模块的回复通知 relatedId 是评分对象 id，落地页必须是评价详情页；
+  // 摄影大赛（scene=contest）的 relatedId 是作品 id，落地页进作品详情页（2026-12-16 三期）
   const isReview = scene === 'review'
+  const isContest = scene === 'contest'
   const page = isReview
     ? `pkg-feature/pages/review/target?id=${postId}${commentId ? '&commentId=' + commentId : ''}`
-    : `${POST_PAGE}?id=${postId}${commentId ? '&commentId=' + commentId : ''}`
+    : (isContest
+      ? `pkg-feature/pages/photo-contest/detail?id=${postId}${commentId ? '&commentId=' + commentId : ''}`
+      : `${POST_PAGE}?id=${postId}${commentId ? '&commentId=' + commentId : ''}`)
   return push(userId, 'commentReply', {
-    thing20: { value: clipOr(postDigest, 20, isReview ? '你收到的评价' : '你发布的帖子') },
+    thing20: { value: clipOr(postDigest, 20, isReview ? '你收到的评价' : (isContest ? '你的校园摄影作品' : '你发布的帖子')) },
     time9: { value: clip(timeText || nowWxTime(), 32) },
     thing6: { value: clipOr(actorNick, 20, '有同学') },
     thing8: { value: clipOr(commentDigest, 20, '回复了你的评论') }

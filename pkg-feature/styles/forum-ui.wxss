@@ -86,9 +86,13 @@
 .empty-comments-art { width: 300rpx; height: 300rpx; }
 .empty-comments-text { color: #a2acb8; font-size: 26rpx; }
 .load-more { text-align: center; padding: 16rpx 0 24rpx; font-size: 24rpx; color: #9aa4b2; }
+/* 评论定位高亮（消息通知 / 发布定位）：琥珀色实心底 + 描边，2.4s 后页面移除 anchored 类（镜像 post-detail） */
+.comment-item.anchored { background: #fef0c7; border-left-color: #f59e0b; box-shadow: 0 0 0 4rpx #f59e0b, 0 10rpx 28rpx rgba(245, 158, 11, 0.28); animation: anchor-pop .5s cubic-bezier(.34, 1.42, .6, 1) both; }
+@keyframes anchor-pop { 0% { transform: scale(1); } 40% { transform: scale(1.015); } 100% { transform: scale(1); } }
+.reply-item.anchored { background: #fef0c7; box-shadow: 0 0 0 4rpx #f59e0b, 0 6rpx 20rpx rgba(245, 158, 11, 0.26); }
 
 /* ===== 三、评论输入区（对齐 pages/post-detail 的「常态胶囊 + 评论面板」） ===== */
-.bottom-bar { position: fixed; z-index: 20; right: 0; bottom: 0; left: 0; padding: 12rpx 18rpx calc(12rpx + env(safe-area-inset-bottom)); background: #ffffff; border-top: 1rpx solid #edf0f4; }
+.bottom-bar { position: fixed; z-index: 20; right: 0; bottom: 0; left: 0; padding: 12rpx 18rpx calc(12rpx + env(safe-area-inset-bottom)); background: #ffffff; }
 .comment-bar { display: flex; align-items: center; gap: 18rpx; }
 .bar-field { display: flex; align-items: center; flex: 1; min-width: 0; height: 72rpx; padding: 0 20rpx 0 16rpx; box-sizing: border-box; border-radius: 36rpx; background: #f3f5f8; }
 .bar-pencil { position: relative; width: 40rpx; height: 40rpx; flex: 0 0 auto; background-repeat: no-repeat; background-position: center; background-size: 28rpx 28rpx; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%2397a2b0' stroke-width='1.8' stroke-linejoin='round' d='M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 10.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a.9959.9959 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z'/%3E%3C/svg%3E"); }
@@ -124,6 +128,20 @@
 .comment-preview-item { position: relative; width: 132rpx; height: 132rpx; }
 .comment-preview-img, .comment-preview-video { width: 100%; height: 100%; border-radius: 12rpx; background: #f3f5f8; }
 .comment-preview-remove { position: absolute; top: -10rpx; right: -10rpx; width: 36rpx; height: 36rpx; line-height: 32rpx; text-align: center; border-radius: 50%; background: #364152; color: #fff; font-size: 26rpx; }
+
+/* 评论内嵌视频 + 编辑评论弹窗（共享模板 templates/comment-shared.wxml 用，镜像 post-detail） */
+.comment-video { width: 100%; height: 340rpx; margin-top: 2rpx; border-radius: 12rpx; background: #000; }
+.modal-mask { position: fixed; z-index: 30; inset: 0; background: rgba(0, 0, 0, .5); }
+.edit-modal { position: fixed; z-index: 31; top: 50%; left: 50%; width: 600rpx; padding: 28rpx; box-sizing: border-box; border-radius: 16rpx; background: #fff; transform: translate(-50%, -50%); }
+.modal-header { display: flex; align-items: center; justify-content: space-between; }
+.modal-title { color: #1d3048; font-size: 30rpx; font-weight: 700; }
+.modal-close { color: #8c98a6; font-size: 40rpx; }
+.modal-textarea { width: 100%; min-height: 180rpx; margin-top: 22rpx; padding: 18rpx; box-sizing: border-box; border-radius: 10rpx; background: #f4f6f9; font-size: 27rpx; }
+.modal-actions { display: flex; gap: 16rpx; margin-top: 20rpx; }
+.modal-btn { flex: 1; height: 72rpx; line-height: 72rpx; border: 0; border-radius: 36rpx; font-size: 27rpx; }
+.modal-btn.cancel { background: #f2f4f7; color: #607084; }
+.modal-btn.confirm { background: #3478f6; color: #fff; }
+.modal-btn::after { border: none; }
 
 /* ===== 四、操作栏图标（对齐 pages/post-detail 的 .pa-icon / .pa-thumb） =====
    2026-11-18：点赞 / 评论改为圆润造型，路径与论坛侧逐字一致（护栏 action-icon-roundness） */

@@ -31,7 +31,8 @@
       "pages": [
         "admin/index",
         "admin/edit/index",
-        "admin/title-edit/index"
+        "admin/title-edit/index",
+        "admin/award-poster/index"
       ]
     },
     {
@@ -69,6 +70,13 @@
         "pages/activity/index",
         "pages/activity/publish",
         "pages/activity/detail",
+        "pages/photo-contest/index",
+        "pages/photo-contest/submit",
+        "pages/photo-contest/detail",
+        "pages/photo-contest/edit",
+        "pages/photo-contest/poster",
+        "pages/photo-contest/my-votes",
+        "pages/photo-contest/history",
         "pages/couple/index",
         "pages/couple/result",
         "pages/couple/history",

@@ -21,6 +21,8 @@ const path = require('path')
 const ROOT = path.join(__dirname, '..', '..')
 const readMini = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8')
 const readServer = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8')
+// 评论 WXML 已抽到共享模板 templates/comment-shared.wxml
+const { composeWxml } = require('./_wxml-compose')
 
 let testCount = 0
 function check(fn, message) {
@@ -38,7 +40,7 @@ const indexWxss = readMini('pages/index/index.wxss')
 const indexJs = readMini('pages/index/index.js')
 const cardWxml = readMini('components/post-card/post-card.wxml')
 const cardWxss = readMini('components/post-card/post-card.wxss')
-const detailWxml = readMini('pkg-post/pages/post-detail/index.wxml')
+const detailWxml = composeWxml('pkg-post/pages/post-detail/index.wxml')
 const detailWxss = readMini('pkg-post/pages/post-detail/index.wxss')
 const detailJs = readMini('pkg-post/pages/post-detail/index.js')
 const commentController = readServer('controllers/commentController.js')
@@ -46,10 +48,18 @@ const commentController = readServer('controllers/commentController.js')
 function main() {
   // ===== A. 首页分类「校园交易」绿色 =====
   check(() => {
-    assert.ok(/class="category-item pressable \{\{item === '校园交易' \? 'is-trade' : ''\}\} \{\{activeCategory === index \? 'active' : ''\}\}"/.test(indexWxml),
-      '只有「校园交易」这一项要挂 is-trade（按分类名判断，不按下标硬编码）')
+    assert.ok(/class="category-item pressable \{\{item === '校园交易' \? 'is-trade' : ''\}\} \{\{item === '校园摄影' \? 'is-photo' : ''\}\} \{\{item === '树洞消息' \? 'is-treehole' : ''\}\} \{\{activeCategory === index \? 'active' : ''\}\}"/.test(indexWxml),
+      '「校园交易」挂 is-trade、「校园摄影」挂 is-photo、「树洞消息」挂 is-treehole（均按分类名判断，不按下标硬编码）')
     assert.ok(!/is-trade/.test(indexJs), 'is-trade 是纯样式类，不应写进 JS（避免与分类改名逻辑耦合）')
+    assert.ok(!/is-treehole/.test(indexJs), 'is-treehole 是纯样式类，不应写进 JS（避免与分类改名逻辑耦合）')
   }, 'A1 分类项挂 is-trade')
+
+  check(() => {
+    assert.ok(/\.category-item\.is-treehole \{[^}]*color: #2e6bff/.test(indexWxss),
+      '「树洞消息」常态为蓝色（与树洞图标主色同色系）')
+    assert.ok(/\.category-item\.is-treehole\.active \{[^}]*color: #1d4ed8/.test(indexWxss),
+      '「树洞消息」选中态需要更深的蓝：否则选中后与常态同色，看不出当前分类')
+  }, 'A1b 树洞消息蓝色与选中态')
 
   check(() => {
     assert.ok(/\.category-item\.is-trade \{[^}]*color: #2e9e5b/.test(indexWxss),

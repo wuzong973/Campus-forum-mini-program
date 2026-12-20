@@ -10,6 +10,9 @@ const { runPullDownRefresh } = require('../../utils/refresh')
 
 // 帖子详情页路由：「回到帖子」优先返回该页面的原实例（页面栈保留滚动位置与状态）
 const POST_DETAIL_ROUTE = 'pkg-post/pages/post-detail/index'
+// 校园摄影作品详情页路由：从作品详情点作者头像发起私信后，「回到帖子」返回作品详情原实例
+const CONTEST_DETAIL_ROUTE = 'pkg-feature/pages/photo-contest/detail'
+const CONTEST_DETAIL_URL = '/pkg-feature/pages/photo-contest/detail?id='
 // 帖子列表页路由：页面栈中没有帖子详情页时，返回进入聊天前的帖子列表
 const POST_LIST_ROUTES = [
   'pages/index/index', // 首页帖子列表
@@ -46,7 +49,17 @@ function readSourcePostId(peerId, personaKey) {
   try { return parseInt(wx.getStorageSync(sourcePostKey(peerId, personaKey)), 10) || 0 } catch (e) { return 0 }
 }
 
-// 「回到帖子」目标解析，返回 { delta, url, postId }：delta > 0 时按层级 navigateBack 回到页面栈中的原实例，
+function sourceContestKey(peerId, personaKey) {
+  const persona = String(personaKey || '').trim()
+  if (!persona) return 'pm_src_contest_' + peerId
+  return 'pm_src_contest_' + peerId + '_p_' + persona.replace(/[^0-9a-zA-Z\u4e00-\u9fa5]/g, '_')
+}
+
+function readSourceContestEntryId(peerId, personaKey) {
+  try { return parseInt(wx.getStorageSync(sourceContestKey(peerId, personaKey)), 10) || 0 } catch (e) { return 0 }
+}
+
+// 「回到帖子」目标解析，返回 { delta, url, postId, contestEntryId }：delta > 0 时按层级 navigateBack 回到页面栈中的原实例，
 // 否则用 url 跳转到来源帖子详情页；postId 为解析出的来源帖子 id（0 表示本次没有帖子上下文，
 // 调用方据此写入本地缓存，供之后从「我的消息」等入口进入时补显入口）。判定优先级如下：
 //   1) 页面栈中仍存在入口携带的原帖子详情页（route 与 id 双重命中）→ 返回该实例。
@@ -76,10 +89,15 @@ function resolveBackToPost(options) {
     // 3) 原帖详情页已被移出页面栈：跳转到该帖子，而不是退回无关的中间页面
     return { delta: 0, url: '/pkg-post/pages/post-detail/index?id=' + entryPostId, postId: entryPostId, precise: true }
   }
-  // 2) 未携带 postId（如从列表卡片直接私信）：最近的帖子详情页即目标
+  // 2) 未携带 postId（如从列表卡片直接私信）：最近的帖子/作品详情页即目标
+  //    （作品详情点作者头像发起私信：栈内最近的详情页就是作品详情，直接按 delta 返回原实例）
   for (let i = selfIndex - 1; i >= 0; i--) {
-    if (routeOf(i) === POST_DETAIL_ROUTE) {
+    const route = routeOf(i)
+    if (route === POST_DETAIL_ROUTE) {
       return { delta: selfIndex - i, url: '', postId: postIdOf(i), precise: true }
+    }
+    if (route === CONTEST_DETAIL_ROUTE) {
+      return { delta: selfIndex - i, url: '', postId: 0, contestEntryId: postIdOf(i), precise: true }
     }
   }
   // 3') 入口未携带 postId，但该会话此前记录过来源帖子（如「首页私信入口 → 私信列表 → 聊天」）：
@@ -87,6 +105,11 @@ function resolveBackToPost(options) {
   const storedPostId = readSourcePostId(options.peerId, options.personaKey)
   if (storedPostId) {
     return { delta: 0, url: '/pkg-post/pages/post-detail/index?id=' + storedPostId, postId: storedPostId, precise: true }
+  }
+  // 3'') 此前记录过来源作品（从作品详情点作者头像发起私信）：无页面栈上下文时跳回作品详情
+  const storedEntryId = readSourceContestEntryId(options.peerId, options.personaKey)
+  if (storedEntryId) {
+    return { delta: 0, url: CONTEST_DETAIL_URL + storedEntryId, postId: 0, contestEntryId: storedEntryId, precise: true }
   }
   // 4) 页面栈中没有帖子详情页、也没有已知来源帖子：最近的帖子列表页 / 用户主页（个人主页内含帖子列表）即目标。
   //    precise 为 false：这只是「帖子维度」的兜底，服务端若下发更精确的来源帖子应覆盖它
@@ -131,6 +154,8 @@ Page({
     hasMore: false,
     page: 1,
     showBackToPost: false,
+    // 「回到帖子」按钮文案：来源是作品详情时显示「回到作品」
+    backToPostLabel: '回到帖子',
     returning: false,
     statusBarHeight: 20,
     navBarHeight: 44,
@@ -213,6 +238,12 @@ Page({
     if (this._sourcePostId) {
       try { wx.setStorageSync(sourcePostKey(peerId, this.personaKey), this._sourcePostId) } catch (e) {}
     }
+    // 来源作品（校园摄影作品详情）：点作者头像发起私信后，「回到作品」按页面栈原实例返回；
+    // 同时写本地缓存，之后从没有作品详情页的入口进入也能补显入口
+    this._sourceContestEntryId = Number(backToPost.contestEntryId) || 0
+    if (this._sourceContestEntryId) {
+      try { wx.setStorageSync(sourceContestKey(peerId, this.personaKey), this._sourceContestEntryId) } catch (e) {}
+    }
     const app = getApp()
     this.setData({
       peerId,
@@ -223,6 +254,7 @@ Page({
       selfSeedPersona,
       anonSelfMode: !!selfSeedPersona,
       showBackToPost: backToPost.delta > 0 || !!backToPost.url,
+      backToPostLabel: backToPost.contestEntryId ? '回到作品' : '回到帖子',
       // 对方非匿名时头像可点进其个人主页（首屏先按入口参数判断，服务端身份回来后再纠正）
       canOpenPeerProfile: this.computeCanOpenPeerProfile(anonymousMode, otherUser),
       statusBarHeight: (app.globalData && app.globalData.statusBarHeight) || 20,
@@ -436,7 +468,16 @@ Page({
           this._backToPostDelta = 0
           this._backToPostUrl = '/pkg-post/pages/post-detail/index?id=' + fallbackPostId
           this._backToPostPrecise = true
-          this.setData({ showBackToPost: true })
+          this.setData({ showBackToPost: true, backToPostLabel: '回到帖子' })
+        } else {
+          const fallbackEntryId = readSourceContestEntryId(this.data.peerId, this.personaKey)
+          if (fallbackEntryId) {
+            this._sourceContestEntryId = fallbackEntryId
+            this._backToPostDelta = 0
+            this._backToPostUrl = CONTEST_DETAIL_URL + fallbackEntryId
+            this._backToPostPrecise = true
+            this.setData({ showBackToPost: true, backToPostLabel: '回到作品' })
+          }
         }
       }
       const list = (result.list || []).map((item) => this.toViewMessage(item))

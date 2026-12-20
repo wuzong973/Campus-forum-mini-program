@@ -1,0 +1,157 @@
+<!-- 评论区 / 评论输入条 / 评论面板：与首页帖子详情页共用 templates/comment-shared.wxml（以帖子详情页为准） -->
+<import src="../../../templates/comment-shared.wxml" />
+<view class="page pd-page">
+  <view class="pd-loading" wx:if="{{loading}}">正在加载作品…</view>
+
+  <view class="pd-missing" wx:elif="{{!entry}}">
+    <text class="pd-missing-title">作品不存在或已下架</text>
+    <text class="pd-missing-desc">可能已被作者删除或管理员下架，去看看其他作品吧</text>
+  </view>
+
+  <block wx:else>
+    <!-- 获奖横幅（活动结束结算后显示） -->
+    <view class="pd-award-banner" wx:if="{{entry.awardText}}">
+      <text class="pd-award-name">{{entry.awardText}}</text>
+      <text class="pd-award-sub">{{entry.awardPrize ? entry.awardPrize + ' · ' : ''}}第 {{entry.rankNo}} 名 · 共 {{entry.voteCount}} 票 · {{contest.title}}</text>
+    </view>
+
+    <!-- 大图：多张时首页只展示第一张封面，左右滑动 / 点开预览可见其余图片 -->
+    <view class="pd-cover-wrap">
+      <swiper wx:if="{{entry.imageUrls.length > 1}}" class="pd-cover-swiper" current="{{coverIndex}}" bindchange="onCoverChange">
+        <swiper-item wx:for="{{entry.imageUrls}}" wx:key="*this">
+          <image class="pd-cover" src="{{item}}" mode="aspectFill" data-index="{{index}}" bindtap="onPreview" />
+        </swiper-item>
+      </swiper>
+      <image wx:else class="pd-cover" src="{{entry.imageUrl}}" mode="aspectFill" bindtap="onPreview" />
+      <view class="pd-no">No.{{noText}}</view>
+      <view class="pd-cover-count" wx:if="{{entry.imageUrls.length > 1}}">{{coverIndex + 1}}/{{entry.imageUrls.length}}</view>
+      <!-- 作者操作入口：图片右上角「···」→ 编辑 / 分享至朋友 / 删除 -->
+      <view class="pd-more spring-btn" wx:if="{{entry.isMine}}" hover-class="press-spring pd-more--hover" hover-stay-time="80" catchtap="onEntryMoreTap">
+        <text class="pd-more-dot"></text><text class="pd-more-dot"></text><text class="pd-more-dot"></text>
+      </view>
+    </view>
+
+    <!-- 作者信息 + 标题 + 说明 -->
+    <view class="pd-card">
+      <view class="pd-author">
+        <image wx:if="{{entry.author.avatarUrl}}" class="pd-avatar" src="{{entry.author.avatarUrl}}" mode="aspectFill" catchtap="onAuthorAvatarTap" />
+        <view wx:else class="pd-avatar pd-avatar--fallback" catchtap="onAuthorAvatarTap">{{entry.authorChar}}</view>
+        <view class="pd-author-main" catchtap="onAuthorAvatarTap">
+          <text class="pd-nick">{{entry.author.nickName}}</text>
+          <text class="pd-author-sub">参赛号 No.{{noText}}</text>
+        </view>
+        <text class="pd-phase">{{phaseText}}</text>
+      </view>
+      <view class="pd-title">{{entry.title}}</view>
+      <view class="pd-desc" wx:if="{{entry.description}}">{{entry.description}}</view>
+    </view>
+
+    <!-- 投票区：票数 + 快捷票档 + 我的票数 -->
+    <view class="pd-card pd-vote-card">
+      <view class="pd-vote-head">
+        <!-- 当前排名（实时名次，同票并列） -->
+        <view class="pd-votes-box pd-rank-box">
+          <text class="pd-votes-num pd-rank-num">{{liveRank ? '第' + liveRank + '名' : '—'}}</text>
+          <text class="pd-votes-label">当前排名</text>
+        </view>
+        <view class="pd-votes-box">
+          <text class="pd-votes-num">{{entry.voteCount}}</text>
+          <text class="pd-votes-label">当前票数</text>
+        </view>
+        <view class="pd-vote-info">
+          <text class="pd-vote-tip" wx:if="{{entry.isMine}}">这是你的作品，不能给自己投票</text>
+          <text class="pd-vote-tip" wx:elif="{{!voteOpen}}">当前不在投票时间内</text>
+          <text class="pd-vote-tip" wx:elif="{{remainingToday === 0}}">今日票数已用完，明天 0 点刷新后可继续投票</text>
+          <text class="pd-vote-tip" wx:else>每人每天有 {{dailyLimit}} 票，可一次投出也可分开投，投出后不可撤回</text>
+          <text class="pd-vote-mine" wx:if="{{!entry.isMine && myVotes > 0}}">我已投 {{myVotes}} 票</text>
+        </view>
+      </view>
+
+      <!-- 作者可见的拉票海报入口（不再藏在图片右上角「···」里） -->
+      <view class="pd-poster-btn spring-btn" wx:if="{{entry.isMine}}" hover-class="press-spring pd-poster-btn--hover" hover-stay-time="80" bindtap="goEntryPoster">
+        <text class="pd-poster-btn-main">生成拉票海报</text>
+        <text class="pd-poster-btn-sub">邀请好友为我的作品投票 ›</text>
+      </view>
+
+      <!-- 非作者：分享入口直接套用「作品投票海报」模板（跳海报页 → 微信好友 / 保存到相册） -->
+      <view class="pd-share-btn spring-btn" wx:if="{{!entry.isMine}}" hover-class="press-spring pd-share-btn--hover" hover-stay-time="80" bindtap="goEntryPoster">
+        <text class="pd-share-btn-main">分享给好友</text>
+        <text class="pd-share-btn-sub">帮 TA 拉票 ›</text>
+      </view>
+
+      <block wx:if="{{!entry.isMine && voteOpen}}">
+        <!-- 今日票已用完：不再显示空的快捷票档，直接给下一步引导（看投过的作品 / 再逛逛） -->
+        <view class="pd-exhaust" wx:if="{{remainingToday === 0}}">
+          <text class="pd-exhaust-title">今日 {{dailyLimit}} 票已用完</text>
+          <text class="pd-exhaust-desc">票数次日 0 点刷新。可以先把喜欢的作品分享给好友，或看看今天投过的作品</text>
+          <view class="pd-exhaust-actions">
+            <view class="pd-exhaust-btn spring-btn" hover-class="press-spring pd-exhaust-btn--hover" hover-stay-time="80" bindtap="onGoMyVotes">我的投票记录</view>
+            <view class="pd-exhaust-btn pd-exhaust-btn--ghost spring-btn" hover-class="press-spring pd-exhaust-btn--hover" hover-stay-time="80" bindtap="onBackPlaza">再逛逛其他作品</view>
+          </view>
+        </view>
+        <block wx:else>
+          <view class="pd-quick">
+            <view
+              wx:for="{{quickOptions}}"
+              wx:key="*this"
+              class="spring-btn pd-quick-btn {{voting || (remainingToday !== null && remainingToday < item) ? 'pd-quick-btn--disabled' : ''}}"
+              hover-class="press-spring pd-quick-btn--hover"
+              hover-stay-time="80"
+              data-votes="{{item}}"
+              bindtap="onVote"
+            >{{item > 5 ? '投完剩余 ' + item + ' 票' : '投 ' + item + ' 票'}}</view>
+          </view>
+          <view class="pd-quota">
+            <text wx:if="{{remainingToday !== null}}">今日剩余 {{remainingToday}}/{{dailyLimit}} 票</text>
+            <text wx:else>登录后查看今日剩余票数</text>
+          </view>
+        </block>
+      </block>
+    </view>
+
+    <!-- 评论区：与首页帖子详情页共用 templates/comment-shared.wxml（模板内容以帖子详情页为准） -->
+    <template is="commentSection" data="{{comments, commentTotal, commentSort, commentsLoadingMore, commentHasMore, currentUserId, commentHighlight}}" />
+
+    <view class="pd-foot-tip">
+      <text>作品内容由参赛者上传并承诺原创，如发现侵权或违规请及时举报</text>
+      <text class="pd-report-link" bindtap="onReportEntry">举报作品</text>
+    </view>
+
+    <!-- 底部评论栏：与首页帖子详情同款（左侧「说点什么」灰胶囊带铅笔图标 + 右侧赞 / 收藏 / 评论三个动作） -->
+    <view class="bottom-bar" wx:if="{{!composerOpen}}">
+      <view class="comment-bar">
+        <template is="commentBarField" data="{{commentText, commentMedia, replyTo, replyToNick}}" />
+        <view class="bar-actions">
+          <view class="bar-action {{entry.liked ? 'active-like' : ''}} spring-btn" hover-class="post-action-pressed press-spring" hover-start-time="0" hover-stay-time="120" catchtap="onLikeEntry">
+            <view class="pa-icon pa-thumb {{entry.liked ? 'on' : ''}}"></view>
+            <text>{{entry.likeCount || 0}}</text>
+          </view>
+          <view class="bar-action {{entry.favorited ? 'active-follow' : ''}} spring-btn" hover-class="post-action-pressed press-spring" hover-start-time="0" hover-stay-time="120" catchtap="onFavoriteEntry">
+            <view class="pa-icon pa-bookmark {{entry.favorited ? 'on' : ''}}"></view>
+            <text>{{entry.favoriteCount || 0}}</text>
+          </view>
+          <view class="bar-action spring-btn" hover-class="post-action-pressed press-spring" hover-stay-time="80" catchtap="openComposer">
+            <view class="pa-icon pa-comment"></view>
+            <text>{{commentTotal || 0}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 评论面板 + 编辑评论弹窗：共享模板 templates/comment-shared.wxml（以帖子详情页为准） -->
+    <template is="commentComposer" data="{{composerOpen, commentMedia, composerEmojiOpen, emojis, commentText, replyTo, replyToNick, commentFocus, commentAnonymous, submittingComment, composerKeyboardHeight, showEditModal, editContent}}" />
+  </block>
+</view>
+<!-- 投票成功动效：弹出「投票成功，作者人气 +X」 -->
+<view class="vote-pop" wx:if="{{votePopVisible}}">
+  <view class="vote-pop-burst">
+    <view class="vote-pop-ring"></view>
+    <view class="vote-pop-core">+{{votePopVotes}}</view>
+  </view>
+  <text class="vote-pop-title">投票成功</text>
+  <text class="vote-pop-sub">作者人气 +{{votePopVotes}}</text>
+  <text class="vote-pop-remain" wx:if="{{votePopRemain >= 0}}">{{votePopRemain > 0 ? '今日还剩 ' + votePopRemain + ' 票' : '今日票已用完，明天再来'}}</text>
+</view>
+<update-dialog auto />
+<!-- 评论头像点击弹层：个人主页 / 私信（与首页帖子详情同一套组件） -->
+<avatar-sheet id="avatarSheet" />

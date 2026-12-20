@@ -1,0 +1,258 @@
+<view class="page pc-page page-enter {{fxOff ? 'fx-off' : ''}}">
+  <!-- 往期回顾提示条：查看非进行中期次时提示，可一键回到当前期 -->
+  <view class="pc-past-tip" wx:if="{{viewingPast && contest}}">
+    <text class="pc-past-text">往期回顾 · {{contest.title}}</text>
+    <text class="pc-past-back spring-btn" wx:if="{{currentEditionId && currentEditionId !== contestId}}" hover-class="press-spring pc-past-back--hover" hover-stay-time="80" data-id="{{currentEditionId}}" bindtap="onChooseEdition">回到当前期</text>
+  </view>
+  <!-- 首屏骨架：赛事概览未返回时占位，避免数字从 0 跳变 -->
+  <view class="pc-hero pc-hero--skeleton" wx:if="{{!overviewLoaded}}">
+    <view class="skeleton pc-sk pc-sk-title"></view>
+    <view class="skeleton pc-sk pc-sk-sub"></view>
+    <view class="pc-sk-stats">
+      <view class="skeleton pc-sk pc-sk-stat" wx:for="{{[1,2,3]}}" wx:key="*this"></view>
+    </view>
+    <view class="skeleton pc-sk pc-sk-intro"></view>
+    <view class="skeleton pc-sk pc-sk-btn"></view>
+  </view>
+
+  <!-- 赛事头图区：标题 / 赛程状态 / 统计 / 参赛入口 -->
+  <view class="pc-hero anim-fade" wx:else>
+    <view class="pc-hero-glow pc-hero-glow--a"></view>
+    <view class="pc-hero-glow pc-hero-glow--b"></view>
+    <view class="pc-hero-top">
+      <view class="pc-hero-title">{{contest.title || '校园摄影大赛'}}</view>
+      <view class="pc-hero-phase"><text class="pc-phase-dot {{contest.status === 1 ? 'is-live' : ''}}"></text>{{phaseText}}</view>
+    </view>
+    <view class="pc-hero-sub" wx:if="{{contest.subtitle}}">{{contest.subtitle}}</view>
+    <view class="pc-hero-stats">
+      <view class="pc-stat"><text class="pc-stat-num">{{stats.participants}}</text><text class="pc-stat-label">参赛选手</text></view>
+      <view class="pc-stat"><text class="pc-stat-num">{{stats.entries}}</text><text class="pc-stat-label">参赛作品</text></view>
+      <view class="pc-stat"><text class="pc-stat-num">{{stats.votes}}</text><text class="pc-stat-label">累计票数</text></view>
+    </view>
+    <view class="pc-hero-intro" wx:if="{{contest.intro}}">
+      <text>{{contest.intro}}</text>
+      <view class="pc-hero-prize-link spring-btn" hover-class="press-spring pc-hero-prize-link--hover" hover-stay-time="80" catchtap="togglePrizes">
+        <text class="pc-hero-prize-link-text">{{prizesOpen ? '点击文字收起奖品' : '点击文字查看奖品'}}</text>
+        <view class="pc-hero-prize-line"></view>
+      </view>
+    </view>
+    <!-- 奖品展开（紧凑小卡片，缩小版）：固定名次区间方案，与结算口径同源 -->
+    <view class="pc-hero-prizes anim-fade" wx:if="{{prizesOpen && contest.awardScheme && contest.awardScheme.length}}">
+      <view class="pc-hero-prizes-head">
+        <text class="pc-hero-prizes-title">奖品设置</text>
+        <text class="pc-hero-prizes-note">活动结束后按票数排名自动发放</text>
+      </view>
+      <view class="pc-hero-prize-row" wx:for="{{contest.awardScheme}}" wx:key="level">
+        <text class="pc-hero-prize-name">{{item.name}}</text>
+        <text class="pc-hero-prize-gift">{{item.prize}}</text>
+      </view>
+    </view>
+    <view class="pc-hero-actions" wx:if="{{contest.entryOpen || (me && me.joined)}}">
+      <view class="pc-btn pc-btn-primary spring-btn" wx:if="{{contest.entryOpen}}" hover-class="press-spring pc-btn--hover" hover-stay-time="80" bindtap="onGoPrimary">{{myEntryId ? '我的作品' : '立即参赛'}}</view>
+      <view class="pc-btn {{contest.entryOpen ? 'pc-btn-ghost' : 'pc-btn-primary'}} spring-btn" wx:if="{{me && me.joined}}" hover-class="press-spring pc-btn--hover" hover-stay-time="80" bindtap="onGoSubmit">我的参赛 No.{{me.noText}}</view>
+    </view>
+  </view>
+
+  <!-- 获奖公示（活动结束结算后显示，独立卡片）：插在头图与状态条之间，展示获奖作品，点作品进详情 -->
+  <view class="pc-awards anim-slide-up" wx:if="{{awards.length}}">
+    <view class="pc-awards-head">
+      <text class="pc-awards-title">获奖公示</text>
+      <text class="pc-awards-sub">{{contest.title}} · 恭喜以下获奖作品</text>
+    </view>
+    <view class="pc-award-group" wx:for="{{awards}}" wx:key="level" wx:for-item="group" wx:for-index="gIdx">
+      <view class="pc-award-head">
+        <view class="pc-award-level pc-award-level--{{group.level}}">{{group.name}}</view>
+        <text class="pc-award-prize" wx:if="{{group.prize}}">{{group.prize}}</text>
+      </view>
+      <view
+        class="pc-award-item spring-btn anim-stagger"
+        style="--i: {{gIdx < 3 ? gIdx : 0}}"
+        hover-class="press-spring pc-award-item--hover"
+        hover-stay-time="80"
+        wx:for="{{group.items}}"
+        wx:key="entryId"
+        wx:for-item="win"
+        data-id="{{win.entryId}}"
+        bindtap="onEntryTap"
+      >
+        <image class="pc-award-cover" src="{{win.imageUrl}}" mode="aspectFill" lazy-load="{{true}}" />
+        <view class="pc-award-main">
+          <text class="pc-award-name">{{win.title || '校园摄影作品'}}</text>
+          <text class="pc-award-author">No.{{win.noText}} · {{win.author.nickName}}</text>
+          <text class="pc-award-votes">{{win.voteCount}} 票 · 第 {{win.rankNo}} 名</text>
+          <!-- 该作品对应获得的奖品（与奖项分组奖品同源） -->
+          <text class="pc-award-gift" wx:if="{{win.awardPrize}}">🎁 {{win.awardPrize}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 我的参赛状态条：参赛号 / 已传张数 / 今日剩余票数 + 今日投票进度 -->
+  <view class="pc-me pc-me--joined anim-slide-up" wx:if="{{me && me.joined}}">
+    <view class="pc-me-items">
+      <view class="pc-me-item">
+        <text class="pc-me-value">No.{{me.noText}}</text>
+        <text class="pc-me-label">我的参赛号</text>
+      </view>
+      <!-- 自己已发布作品的实时排名（未发布作品时显示占位） -->
+      <view class="pc-me-item">
+        <text class="pc-me-value {{me.myRank ? 'pc-me-value--rank' : 'pc-me-value--empty'}}">{{me.myRank ? '第' + me.myRank + '名' : '—'}}</text>
+        <text class="pc-me-label">作品排名</text>
+      </view>
+      <view class="pc-me-item">
+        <text class="pc-me-value">{{me.usedSlots}}/{{me.maxEntries}}</text>
+        <text class="pc-me-label">已传作品</text>
+      </view>
+      <view class="pc-me-item pc-me-item--vote">
+        <text class="pc-me-value {{me.remainingToday > 0 ? 'pc-me-value--accent' : 'pc-me-value--empty'}}">{{me.remainingToday}}/{{contest.dailyVoteLimit}}</text>
+        <text class="pc-me-label">今日剩余票</text>
+      </view>
+    </view>
+    <view class="pc-me-progress-row">
+      <view class="pc-me-progress"><view class="pc-me-progress-fill" style="width: {{voteUsedPct + '%'}}"></view></view>
+      <text class="pc-me-progress-text">已投 {{me.usedToday}}/{{contest.dailyVoteLimit}}</text>
+      <view class="pc-me-record-link spring-btn" hover-class="press-spring pc-record--hover" hover-stay-time="80" bindtap="onGoMyVotes">投票记录 ›</view>
+    </view>
+  </view>
+  <!-- 已登录但还没参赛：同样展示今日剩余票与投票进度（后端 loadMe 已返回额度） -->
+  <view class="pc-me pc-me--quota anim-slide-up" wx:elif="{{me}}">
+    <view class="pc-quota-head">
+      <view class="pc-quota-main">
+        <text class="pc-quota-title">今日剩余票</text>
+        <text class="pc-quota-num {{me.remainingToday > 0 ? 'pc-me-value--accent' : 'pc-me-value--empty'}}">{{me.remainingToday}}/{{contest.dailyVoteLimit}}</text>
+      </view>
+      <view class="pc-me-record-link spring-btn" hover-class="press-spring pc-record--hover" hover-stay-time="80" bindtap="onGoMyVotes">我的投票记录 ›</view>
+    </view>
+    <view class="pc-me-progress"><view class="pc-me-progress-fill" style="width: {{voteUsedPct + '%'}}"></view></view>
+    <text class="pc-quota-tip">已投 {{me.usedToday}}/{{contest.dailyVoteLimit}} 票 · 投出后不可撤回，不能给自己的作品投票</text>
+  </view>
+  <view class="pc-me pc-me--guest anim-slide-up" wx:elif="{{overviewLoaded && contest}}">
+    <text class="pc-me-guest-text">每人每天有 {{contest.dailyVoteLimit}} 票，投给你喜欢的作品；投出后不可撤回，不能给自己的作品投票，登录后可查看今日剩余票数</text>
+  </view>
+
+  <!-- 搜索作品：位于排序栏上方，按作品序号（如 001 / No.1）或作品标题搜索 -->
+  <view class="pc-search">
+    <view class="pc-search-box">
+      <image class="pc-search-icon" src="/assets/icons/search.png" mode="aspectFit" />
+      <input class="pc-search-input" value="{{keyword}}" maxlength="32" placeholder="搜索作品序号或标题" placeholder-class="pc-search-ph" confirm-type="search" bindinput="onSearchInput" bindconfirm="onSearchConfirm" />
+      <view class="pc-search-clear" wx:if="{{keyword}}" catchtap="onClearSearch">×</view>
+      <view class="pc-search-btn spring-btn" hover-class="press-spring pc-search-btn--hover" hover-stay-time="80" bindtap="onSearchConfirm">搜索</view>
+    </view>
+  </view>
+
+  <!-- 排序切换 + 作品总数（搜索中显示命中件数） -->
+  <view class="pc-toolbar">
+    <view class="pc-sort">
+      <view
+        wx:for="{{sortTabs}}"
+        wx:key="key"
+        class="pc-sort-item spring-btn {{sort === item.key ? 'pc-sort-item--active' : ''}}"
+        hover-class="press-spring pc-sort-item--hover"
+        hover-stay-time="80"
+        data-key="{{item.key}}"
+        bindtap="chooseSort"
+      >{{item.name}}</view>
+    </view>
+    <view class="pc-toolbar-right">
+      <!-- 回顾往期：存在不止一期（已发布的期次 > 1）时才显示；点击进入仅展示摄影大赛各期的回顾页 -->
+      <view
+        wx:if="{{editions.length > 1}}"
+        class="pc-history-btn spring-btn"
+        hover-class="press-spring pc-history-btn--hover"
+        hover-stay-time="80"
+        bindtap="onGoHistory"
+      >
+        <view class="pc-history-shine"></view>
+        <view class="pc-history-icon">
+          <view class="pc-history-hand pc-history-hand--h"></view>
+          <view class="pc-history-hand pc-history-hand--m"></view>
+        </view>
+        <text class="pc-history-text">回顾往期</text>
+        <text class="pc-history-arrow">›</text>
+      </view>
+      <text class="pc-count">{{searchKeyword ? '找到 ' + searchTotal + ' 件作品' : '共 ' + stats.entries + ' 件作品'}}</text>
+    </view>
+  </view>
+  <!-- 投票防误触提示：投出不可撤回、不能自投 -->
+  <view class="pc-vote-hint" wx:if="{{contest && contest.voteOpen}}">每人每天 {{contest.dailyVoteLimit}} 票 · 投出后不可撤回 · 不能给自己的作品投票</view>
+
+  <!-- 加载骨架：两列占位卡，切换排序/首次进入时显示 -->
+  <view class="pc-grid pc-grid--skeleton" wx:if="{{loading}}">
+    <view class="pc-card pc-sk-card" wx:for="{{[1,2,3,4]}}" wx:key="*this">
+      <view class="skeleton pc-sk-cover"></view>
+      <view class="pc-card-body">
+        <view class="skeleton pc-sk pc-sk-line pc-sk-line--lg"></view>
+        <view class="pc-sk-author">
+          <view class="skeleton pc-sk pc-sk-avatar"></view>
+          <view class="skeleton pc-sk pc-sk-line pc-sk-line--sm"></view>
+        </view>
+        <view class="pc-sk-foot">
+          <view class="skeleton pc-sk pc-sk-line pc-sk-line--vote"></view>
+          <view class="skeleton pc-sk pc-sk-line pc-sk-line--btn"></view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 作品瀑布双列：图片 + 参赛号 + 作者 + 标题 + 票数 + 投票 -->
+  <view class="pc-grid" wx:elif="{{entries.length}}">
+    <view
+      class="pc-card spring-btn anim-stagger"
+      style="--i: {{index < 6 ? index : 0}}"
+      wx:for="{{entries}}"
+      wx:key="id"
+      hover-class="press-spring pc-card--hover"
+      hover-stay-time="80"
+      data-id="{{item.id}}"
+      bindtap="onEntryTap"
+    >
+      <view class="pc-cover-wrap">
+        <image class="pc-cover" src="{{item.imageUrl}}" mode="aspectFill" lazy-load="{{true}}" />
+        <view class="pc-cover-shade"></view>
+        <view class="pc-no">No.{{item.noText}}</view>
+        <view class="pc-rank-badge {{item.rankBadgeClass}}" wx:if="{{item.rankBadgeText}}">{{item.rankBadgeText}}</view>
+        <view class="pc-award-badge pc-award-badge--{{item.awardLevel}}" wx:if="{{item.awardText}}">{{item.awardText}}</view>
+        <view class="pc-voted-badge {{item.imageUrls && item.imageUrls.length > 1 ? 'pc-voted-badge--up' : ''}}" wx:if="{{item.myVotes > 0}}">已投 {{item.myVotes}} 票</view>
+        <!-- 多图作品：封面右下角显示「1/x」图片数角标（与详情页一致，仅展示第一张封面） -->
+        <view class="pc-img-count" wx:if="{{item.imageUrls && item.imageUrls.length > 1}}">1/{{item.imageUrls.length}}</view>
+      </view>
+      <view class="pc-card-body">
+        <view class="pc-card-title">{{item.title}}</view>
+        <view class="pc-author">
+          <image wx:if="{{item.author.avatarUrl}}" class="pc-avatar" src="{{item.author.avatarUrl}}" mode="aspectFill" lazy-load="{{true}}" />
+          <view wx:else class="pc-avatar pc-avatar--fallback">{{item.authorChar}}</view>
+          <text class="pc-nick">{{item.author.nickName}}</text>
+        </view>
+        <view class="pc-card-foot">
+          <text class="pc-votes {{justVotedId === item.id ? 'pc-votes--bump' : ''}}">{{item.voteCount}} 票</text>
+          <view wx:if="{{item.isMine}}" class="pc-mine-tag">我的作品</view>
+          <view wx:elif="{{!contest.voteOpen}}" class="pc-mine-tag">投票已结束</view>
+          <!-- 今日票用完：按钮置灰显示「今日票已用完」（点击给提示），不再让用户点了才报错 -->
+          <view wx:elif="{{me && me.remainingToday === 0}}" class="pc-vote-btn pc-vote-btn--disabled" data-id="{{item.id}}" catchtap="onVoteTap">今日票已用完</view>
+          <view wx:else class="pc-vote-btn spring-btn {{votingId === item.id ? 'pc-vote-btn--loading' : ''}}" hover-class="press-spring pc-vote-btn--hover" hover-stay-time="80" data-id="{{item.id}}" catchtap="onVoteTap">{{votingId === item.id ? '投票中' : '投一票'}}</view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 空态 -->
+  <view class="pc-empty anim-slide-up" wx:if="{{loaded && !entries.length && !loading}}">
+    <view class="pc-empty-icon">📷</view>
+    <text class="pc-empty-title">{{searchKeyword ? '没有找到相关作品' : '还没有作品'}}</text>
+    <text class="pc-empty-desc">{{searchKeyword ? '没有匹配「' + searchKeyword + '」的作品序号或标题，换个关键词试试' : '快来投稿第一张照片，用镜头记录你的校园'}}</text>
+    <view class="pc-empty-btn spring-btn" wx:if="{{!searchKeyword && contest && contest.entryOpen}}" hover-class="press-spring pc-empty-btn--hover" hover-stay-time="80" bindtap="onGoSubmit">我要参赛</view>
+  </view>
+  <view class="pc-more {{loadingMore ? 'pc-more--loading' : ''}}" wx:if="{{entries.length && hasMore}}">{{loadingMore ? '正在加载更多…' : '上拉加载更多'}}</view>
+  <view class="pc-more" wx:elif="{{entries.length}}">— 已经到底了 —</view>
+</view>
+<!-- 投票成功动效：弹出「投票成功，作者人气 +X」 -->
+<view class="vote-pop" wx:if="{{votePopVisible}}">
+  <view class="vote-pop-burst">
+    <view class="vote-pop-ring"></view>
+    <view class="vote-pop-core">+{{votePopVotes}}</view>
+  </view>
+  <text class="vote-pop-title">投票成功</text>
+  <text class="vote-pop-sub">作者人气 +{{votePopVotes}}</text>
+  <text class="vote-pop-remain" wx:if="{{votePopRemain >= 0}}">{{votePopRemain > 0 ? '今日还剩 ' + votePopRemain + ' 票' : '今日票已用完，明天再来'}}</text>
+</view>
+<update-dialog auto />

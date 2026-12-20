@@ -194,12 +194,15 @@
     <scroll-view class="category-scroll" scroll-x enable-flex>
       <view class="category-list liquid-tab-track">
         <view
-          class="category-item pressable {{item === '校园交易' ? 'is-trade' : ''}} {{activeCategory === index ? 'active' : ''}}"
+          class="category-item pressable {{item === '校园交易' ? 'is-trade' : ''}} {{item === '校园摄影' ? 'is-photo' : ''}} {{item === '树洞消息' ? 'is-treehole' : ''}} {{activeCategory === index ? 'active' : ''}}"
           wx:for="{{categories}}"
           wx:key="*this"
           data-index="{{index}}"
           bindtap="onCategoryTap"
-        >{{item}}</view>
+        >
+          <image class="category-icon" src="/assets/icons/category/{{item === '校园摄影' ? 'campus-photo' : item === '校园交易' ? 'campus-trade' : 'treehole'}}.png" mode="aspectFit"></image>
+          <text class="category-label">{{item}}</text>
+        </view>
         <view class="liquid-indicator {{liquidPhase}}" style="{{liquidStyle}}"></view>
       </view>
     </scroll-view>
@@ -225,7 +228,7 @@
                 <view class="hot-rank-post-label" wx:elif="{{item.certLabel !== '官方' || item.isAnonymous}}"><text class="post-label-main">作者</text><text class="post-label-an" wx:if="{{item.isAnonymous}}">AN</text></view>
               </view>
               <view class="hot-rank-meta">
-                <text class="hot-meta-category">{{item.category || '日常话题'}}</text>
+                <text class="hot-meta-category">{{item.category || '树洞消息'}}</text>
                 <text class="hot-meta-dot">·</text>
                 <text>{{item.rankTimeText}}</text>
                 <text class="hot-meta-dot">·</text>
@@ -246,8 +249,72 @@
       <view class="hot-rank-empty" wx:else>榜单更新中...</view>
     </view>
 
+    <!-- 校园摄影：摄影大赛公开作品双列网格（数据同摄影大赛首页，入口卡进大赛页） -->
+    <block wx:if="{{isPhotoCategory}}">
+      <view class="photo-head anim-slide-up spring-btn" hover-class="press-spring photo-head--hover" hover-stay-time="80" bindtap="onPhotoGoContest">
+        <view class="photo-head-main">
+          <text class="photo-head-title">{{photoContest.title || '校园摄影大赛'}}</text>
+          <text class="photo-head-sub">共 {{photoTotal}} 件作品{{photoContest.voteOpen ? ' · 投票进行中' : ''}}</text>
+        </view>
+        <view class="photo-head-btn">进入大赛 ›</view>
+      </view>
+      <!-- 今日投票进度（登录后展示；投出后不可撤回） -->
+      <view class="photo-quota" wx:if="{{photoQuota}}">
+        <view class="photo-quota-bar"><view class="photo-quota-fill" style="width: {{photoQuota.pct + '%'}}"></view></view>
+        <text class="photo-quota-text">今日已投 {{photoQuota.used}}/{{photoQuota.limit}} 票 · 还剩 {{photoQuota.remaining}} 票</text>
+      </view>
+      <view class="photo-skeleton" wx:if="{{photoLoading && !photoEntries.length}}">
+        <view class="photo-sk-card" wx:for="{{[1,2,3,4]}}" wx:key="*this">
+          <view class="photo-sk-cover skeleton"></view>
+          <view class="photo-sk-line skeleton"></view>
+          <view class="photo-sk-line photo-sk-line--short skeleton"></view>
+        </view>
+      </view>
+      <view class="photo-grid" wx:elif="{{photoEntries.length}}">
+        <view
+          class="photo-card spring-btn anim-stagger"
+          style="--i: {{index < 6 ? index : 0}}"
+          wx:for="{{photoEntries}}"
+          wx:key="id"
+          hover-class="press-spring photo-card--hover"
+          hover-stay-time="80"
+          data-id="{{item.id}}"
+          bindtap="onPhotoTap"
+        >
+          <view class="photo-cover-wrap">
+            <image class="photo-cover" src="{{item.imageUrl}}" mode="aspectFill" lazy-load="{{true}}" />
+            <view class="photo-no">No.{{item.noText}}</view>
+            <view class="photo-award" wx:if="{{item.awardText}}">{{item.awardText}}</view>
+            <!-- 名次标识（与摄影大赛首页同口径）：前三名奖牌样式，第 4 名起普通「第N名」 -->
+            <view class="photo-rank-badge {{item.rankBadgeClass}}" wx:if="{{item.rankBadgeText}}">{{item.rankBadgeText}}</view>
+            <view class="photo-voted {{item.imageUrls && item.imageUrls.length > 1 ? 'photo-voted--up' : ''}}" wx:if="{{item.myVotes > 0}}">已投 {{item.myVotes}} 票</view>
+            <!-- 多图作品：封面右下角显示「1/x」图片数角标（与摄影大赛首页 / 详情页一致） -->
+            <view class="photo-img-count" wx:if="{{item.imageUrls && item.imageUrls.length > 1}}">1/{{item.imageUrls.length}}</view>
+          </view>
+          <view class="photo-card-body">
+            <view class="photo-card-title">{{item.title}}</view>
+            <view class="photo-author">
+              <image wx:if="{{item.author.avatarUrl}}" class="photo-avatar" src="{{item.author.avatarUrl}}" mode="aspectFill" lazy-load="{{true}}" />
+              <view wx:else class="photo-avatar photo-avatar--fallback">{{item.authorChar}}</view>
+              <text class="photo-nick">{{item.author.nickName}}</text>
+            </view>
+            <view class="photo-card-foot">
+              <text class="photo-votes {{photoJustVotedId === item.id ? 'photo-votes--bump' : ''}}">{{item.voteCount}} 票</text>
+              <view wx:if="{{item.isMine}}" class="photo-mine-tag">我的作品</view>
+              <view wx:elif="{{!photoContest.voteOpen}}" class="photo-mine-tag">投票已结束</view>
+              <!-- 今日票用完：按钮置灰显示「今日票已用完」（点击给提示） -->
+              <view wx:elif="{{photoQuota && photoQuota.remaining === 0}}" class="photo-vote-btn photo-vote-btn--disabled" data-id="{{item.id}}" catchtap="onPhotoVoteTap">今日票已用完</view>
+              <view wx:else class="photo-vote-btn spring-btn {{photoVotingId === item.id ? 'photo-vote-btn--loading' : ''}}" hover-class="press-spring photo-vote-btn--hover" hover-stay-time="80" data-id="{{item.id}}" catchtap="onPhotoVoteTap">{{photoVotingId === item.id ? '投票中' : '投一票'}}</view>
+            </view>
+          </view>
+        </view>
+      </view>
+      <empty-state wx:elif="{{!photoLoading}}" text="还没有校园摄影作品" />
+      <load-more wx:if="{{photoEntries.length}}" loading="{{photoLoading}}" hasMore="{{photoHasMore}}" />
+    </block>
+
     <!-- 帖子列表 - 骨架屏 -->
-    <block wx:if="{{skeleton && !isHotCategory}}">
+    <block wx:if="{{skeleton && !isHotCategory && !isPhotoCategory}}">
       <view class="sk-card" wx:for="{{[1,2,3]}}" wx:key="*this">
         <view class="sk-header">
           <view class="sk-avatar skeleton"></view>
@@ -262,7 +329,7 @@
     </block>
 
     <!-- 帖子列表：「校园交易」分类用双列商品卡（与独立交易页同款），其余分类仍是帖子卡 -->
-    <block wx:elif="{{!isHotCategory}}">
+    <block wx:elif="{{!isHotCategory && !isPhotoCategory}}">
       <view wx:if="{{isTradeCategory}}" class="trade-grid">
         <view wx:for="{{posts}}" wx:key="id" class="trade-cell anim-stagger" style="--i: {{index < 6 ? index : 0}};">
           <trade-card
@@ -406,4 +473,14 @@
   bindconfirm="onVersionUpdateConfirm"
   bindcancel="onVersionUpdateCancel"
 ></update-dialog>
+<!-- 摄影作品投票成功动效：弹出「投票成功，作者人气 +1」 -->
+<view class="vote-pop" wx:if="{{photoVotePopVisible}}">
+  <view class="vote-pop-burst">
+    <view class="vote-pop-ring"></view>
+    <view class="vote-pop-core">+1</view>
+  </view>
+  <text class="vote-pop-title">投票成功</text>
+  <text class="vote-pop-sub">作者人气 +1</text>
+  <text class="vote-pop-remain" wx:if="{{photoVotePopRemain >= 0}}">{{photoVotePopRemain > 0 ? '今日还剩 ' + photoVotePopRemain + ' 票' : '今日票已用完，明天再来'}}</text>
+</view>
 <level-up-modal />

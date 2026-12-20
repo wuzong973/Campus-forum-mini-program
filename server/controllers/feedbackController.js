@@ -426,13 +426,22 @@ exports.report = async (req, res) => {
   const targetType = String(body.targetType || '').trim()
   const targetId = Number(body.targetId)
   const reason = String(body.reason || '').trim()
-  if (!['post', 'comment', 'user'].includes(targetType) || !Number.isInteger(targetId) || targetId < 1) return fail(res, '举报对象无效')
+  if (!['post', 'comment', 'user', 'contest_entry', 'contest_comment'].includes(targetType) || !Number.isInteger(targetId) || targetId < 1) return fail(res, '举报对象无效')
   if (reason.length < 2 || reason.length > 500) return fail(res, '举报原因应为2至500个字符')
   try {
     if (targetType === 'user') {
       if (targetId === req.userId) return fail(res, '不能举报自己')
       const [users] = await pool.query('SELECT id FROM sys_user WHERE id = ? AND status = 1 LIMIT 1', [targetId])
       if (!users.length) return fail(res, '被举报用户不存在')
+    }
+    // 校园摄影大赛：只接受仍公开的作品 / 仍显示的评论（已下架或已删除的无需再受理）
+    if (targetType === 'contest_entry') {
+      const [rows] = await pool.query('SELECT id FROM photo_contest_entry WHERE id = ? AND status = 1 LIMIT 1', [targetId])
+      if (!rows.length) return fail(res, '被举报的作品不存在或已下架')
+    }
+    if (targetType === 'contest_comment') {
+      const [rows] = await pool.query('SELECT id FROM photo_contest_comment WHERE id = ? AND status = 1 LIMIT 1', [targetId])
+      if (!rows.length) return fail(res, '被举报的评论不存在或已删除')
     }
     const [result] = await pool.query(
       'INSERT INTO content_report (reporter_id, target_type, target_id, reason) VALUES (?, ?, ?, ?)',

@@ -32,6 +32,8 @@ function read(rel) { return fs.readFileSync(path.join(ROOT, rel), 'utf8') }
 function readMini(rel) { return fs.readFileSync(path.join(MINI_ROOT, rel), 'utf8') }
 
 const config = require('../utils/levelConfig')
+// 评论 WXML 已抽到共享模板 templates/comment-shared.wxml
+const { composeWxml } = require('./_wxml-compose')
 
 // ===== A. levelConfig 纯函数 =====
 check(() => {
@@ -298,7 +300,7 @@ check(() => {
 }, 'E1. post-card：等级徽标（分身隐藏、作者标签互斥、title-color 配色）')
 
 check(() => {
-  const detail = readMini('pkg-post/pages/post-detail/index.wxml')
+  const detail = composeWxml('pkg-post/pages/post-detail/index.wxml')
   const indexWxml = readMini('pages/index/index.wxml')
   // 2026-11-25c：渲染收敛到 title-chip，判据改为「组件 + level 入参」，
   // 仍锁住「匿名隐藏 + 仅佩戴时显示」这两个行为（组件内部再按 authorLevel.color / custom 分支渲染）

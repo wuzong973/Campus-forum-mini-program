@@ -58,20 +58,22 @@ function run() {
     assert.ok(!/ctx\.fillStyle = '#E5E7EB'\s*\n\s*ctx\.fill\(\)\s*\n\s*\n\s*const nick/.test(posterJs), '头像不得只有灰底占位')
   }, 'B. 分享海报真实展示头像/标题/正文/配图')
 
-  // C. 主题分类校验：未选分类时点发布必须阻止并提示「请选择分类」
+  // C. 主题分类已取消选择（2026-12-17）：发布统一固定为「树洞消息」，不再有分类校验/选择弹层
   check(() => {
     assert.ok(!/if\s*\(!this\.data\.canSubmit \|\| this\.data\.submitting\)\s*return/.test(publishJs),
       'onSubmit 不得因 canSubmit=false 直接 return（会导致点了没反应）')
     assert.ok(/if \(this\.data\.submitting\) return/.test(publishJs), 'onSubmit 仍需防重复提交')
-    assert.ok(/title: '请选择分类'/.test(publishJs), '未选主题分类需提示「请选择分类」')
+    assert.ok(!/title: '请选择分类'/.test(publishJs), '主题分类已固定为「树洞消息」，不应再有「请选择分类」校验')
     assert.ok(!/title: '请选择标签'/.test(publishJs), '旧文案「请选择标签」应已替换')
-    // 分类校验必须排在提交动作（上传/请求）之前
+    assert.ok(publishJs.indexOf("const FIXED_CATEGORY = '树洞消息'") >= 0, '发布主题必须固定为「树洞消息」')
     const submitIndex = publishJs.indexOf('async onSubmit()')
-    const block = publishJs.slice(submitIndex, submitIndex + 1200)
-    const categoryIndex = block.indexOf("title: '请选择分类'")
-    assert.ok(categoryIndex > -1, 'onSubmit 内需包含分类校验')
-    assert.ok(block.indexOf('request.post') === -1 || categoryIndex < block.indexOf('uploadImages'), '分类校验需早于上传与请求')
-  }, 'C. 未选主题分类阻止发布并提示')
+    const submitEnd = publishJs.indexOf("request.post('/post'", submitIndex)
+    const block = publishJs.slice(submitIndex, submitEnd > submitIndex ? submitEnd : submitIndex + 4000)
+    assert.ok(block.indexOf('category: FIXED_CATEGORY') >= 0, 'onSubmit 提交的 category 必须固定为「树洞消息」')
+    assert.ok(block.indexOf('categoryIndex') < 0, 'onSubmit 不应再依赖 categoryIndex 选择分类')
+    const publishWxml = read('pkg-post', 'pages', 'post-publish', 'index.wxml')
+    assert.ok(publishWxml.indexOf('主题分类') < 0 && publishWxml.indexOf('openTagPicker') < 0, '发布页不应再有主题分类选择入口/弹层')
+  }, 'C. 发布页取消主题分类选择，固定「树洞消息」')
 
   console.log(count + ' tests passed.')
 }

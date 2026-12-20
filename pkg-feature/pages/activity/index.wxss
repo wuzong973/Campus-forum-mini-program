@@ -276,6 +276,21 @@
   line-height: 1.3;
 }
 
+/* 「我的参与」tab 里已参加的摄影大赛卡片左上角「已参与」标识 */
+.act-joined-chip {
+  position: absolute;
+  top: 14rpx;
+  left: 14rpx;
+  z-index: 2;
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #ffffff;
+  background: rgba(0, 180, 90, 0.9);
+  border-radius: 8rpx;
+  padding: 5rpx 14rpx;
+  line-height: 1.3;
+}
+
 /* ===== 首次入驻引导弹窗（与群聊分类页图五弹窗同款样式） ===== */
 .modal-mask {
   position: fixed;

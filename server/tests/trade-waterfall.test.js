@@ -220,9 +220,11 @@ check(() => {
 check(() => {
   const js = read('pages/index/index.js')
   assert.ok(/isTradeCategory: false/.test(js), 'data 里要有 isTradeCategory 初始值')
-  assert.ok(/const isTradeCategory = this\.data\.categories\[index\] === '校园交易'/.test(js),
+  assert.ok(/const isTradeCategory = (?:this\.data\.categories\[index\]|name) === '校园交易'/.test(js),
     '切 tab 时按分类名判定，不能写死下标（tab 顺序会变）')
-  assert.ok(/skeleton: !isHotCategory, isHotCategory, isTradeCategory/.test(js),
+  assert.ok(/skeleton: !isHotCategory && !isPhotoCategory/.test(js),
+    '热榜/摄影分类不显示帖子骨架屏')
+  assert.ok(/isHotCategory,\s*isTradeCategory,\s*isPhotoCategory/.test(js),
     'isTradeCategory 必须与 isHotCategory 一起 setData，漏一个就会停在旧分类的版式')
 }, 'E2. 首页：分类判定与状态写入在位')
 

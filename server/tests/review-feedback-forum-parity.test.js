@@ -17,6 +17,8 @@ const path = require('path')
 
 const ROOT = path.join(__dirname, '..', '..')
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8')
+// 评论面板 WXML 已抽到共享模板 templates/comment-shared.wxml
+const { composeWxml } = require('./_wxml-compose')
 
 const FORUM_CARD = read('components/post-card/post-card.wxss')
 const FORUM_DETAIL = read('pkg-post/pages/post-detail/index.wxss')
@@ -230,7 +232,7 @@ check(() => {
   })
   // 根本手段：面板输入框开 hold-keyboard，点面板内按钮时微信不收起键盘
   ;[
-    ['帖子详情', read('pkg-post/pages/post-detail/index.wxml')],
+    ['帖子详情', composeWxml('pkg-post/pages/post-detail/index.wxml')],
     ['评价详情', TARGET_WXML],
     ['意见页', FB_WXML]
   ].forEach(([name, src]) => {
@@ -312,7 +314,7 @@ check(() => {
 // 三页必须同款；任一边把预览区挪回表情行下面或去掉角标都要失败。
 check(() => {
   ;[
-    ['帖子详情', read('pkg-post/pages/post-detail/index.wxml')],
+    ['帖子详情', composeWxml('pkg-post/pages/post-detail/index.wxml')],
     ['评价详情', TARGET_WXML],
     ['意见页', FB_WXML]
   ].forEach(([name, src]) => {
